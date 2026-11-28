@@ -278,3 +278,22 @@ Feature: Remote download tasks
     Given a downloader configured with a qBittorrent API key
     When its config is written and loaded again
     Then the API key is still set
+
+  @download-tasks/downloader-drain-uploads @downloader
+  Scenario: A stopping downloader finishes its uploads before it exits
+    Given a downloader uploading one finished download and still downloading another
+    When it is asked to stop
+    Then it takes no new tasks and reports the unfinished download interrupted
+    And the upload completes before the downloader exits
+
+  @download-tasks/downloader-drain-timeout @downloader
+  Scenario: A stopping downloader gives up on an upload that outlasts its grace period
+    Given a downloader uploading a finished download
+    When it is asked to stop and the upload is still running when the shutdown grace period ends
+    Then the upload stops and the task is reported interrupted so it can run again
+
+  @download-tasks/downloader-stop-at-once @downloader
+  Scenario: A second stop request stops the downloader at once
+    Given a downloader finishing an upload after a stop request
+    When it is asked to stop again
+    Then it exits without waiting for the grace period and reports the task interrupted

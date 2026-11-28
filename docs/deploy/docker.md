@@ -96,6 +96,12 @@ volumes:
 
 On Linux hosts, this makes first-time downloader registration use the host machine name automatically. If the mount is unavailable, the downloader falls back to the container hostname.
 
+### Remote downloader shutdown
+
+On the first `SIGTERM` or `SIGINT` the downloader drains. It takes no new tasks and closes its wake socket. Tasks that are still downloading stop and are reported interrupted, and the download resumes on the next start. Uploads already in flight get up to `downloader.shutdown_timeout` (`ZPAN_DOWNLOADER_SHUTDOWN_TIMEOUT`, default `5m`) to finish. An upload still running when that time runs out stops and is reported interrupted, and the next start uploads it again from the local file. A second signal skips the wait and stops at once. Set the timeout to `0s` to stop at once on the first signal.
+
+The container runtime must wait at least that long before it kills the process. Docker waits only 10 seconds by default, so the compose files set `stop_grace_period: 6m`. With `docker run`, pass `--stop-timeout 360`. Under systemd, set `TimeoutStopSec=6min`. Keep the setting a little longer than `downloader.shutdown_timeout`, so the final reports get through.
+
 ## Turso (libSQL) opt-in
 
 Set `TURSO_DATABASE_URL` to switch from local SQLite to a Turso (or self-hosted libSQL) database. `TURSO_AUTH_TOKEN` is required for remote URLs; it can be omitted for local `file://` URLs.

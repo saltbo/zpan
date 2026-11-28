@@ -492,3 +492,29 @@ func TestWriteConfigKeepsTheStreamingEngineSettings(t *testing.T) {
 		t.Fatalf("reloaded stream config = %v %d %d %d", loaded.StreamEnabled, loaded.StreamListenPort, loaded.StreamDownloadLimit, loaded.StreamUploadLimit)
 	}
 }
+
+func TestLoadShutdownTimeout(t *testing.T) {
+	v := viper.New()
+	v.Set("server_url", "http://localhost:5173")
+	cfg, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ShutdownTimeout != 5*time.Minute {
+		t.Fatalf("expected default shutdown timeout 5m, got %s", cfg.ShutdownTimeout)
+	}
+
+	t.Setenv("ZPAN_DOWNLOADER_SHUTDOWN_TIMEOUT", "30s")
+	cfg, err = Load(viper.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ShutdownTimeout != 30*time.Second {
+		t.Fatalf("expected shutdown timeout from the environment, got %s", cfg.ShutdownTimeout)
+	}
+
+	t.Setenv("ZPAN_DOWNLOADER_SHUTDOWN_TIMEOUT", "-1s")
+	if _, err := Load(viper.New()); err == nil {
+		t.Fatal("expected a negative shutdown timeout to be rejected")
+	}
+}

@@ -26,6 +26,12 @@ var errTaskCanceling = errors.New("task canceling")
 var errTaskSuspended = errors.New("task suspended")
 var errEngineExited = errors.New("managed downloader engine exited")
 
+// The shutdown causes wrap context.Canceled: an HTTP request stopped with a
+// cause returns the cause, and the task paths treat context.Canceled as "the
+// downloader stopped, report the task interrupted".
+var errDownloaderDraining = fmt.Errorf("downloader is shutting down: %w", context.Canceled)
+var errShutdownGraceExpired = fmt.Errorf("shutdown grace period expired: %w", context.Canceled)
+
 type taskWorkStage int
 
 const (
@@ -47,6 +53,8 @@ type TaskRunner struct {
 	streams    map[string]*torrentStreamer
 	speeds     map[string]transferSpeeds
 	attempts   map[string]int
+	uploading  map[string]bool
+	draining   bool
 	wg         sync.WaitGroup
 	mu         sync.Mutex
 	attemptMu  sync.Mutex
@@ -101,7 +109,17 @@ func NewTaskRunnerWithAPI(cfg config.Config, api apiClient) *TaskRunner {
 	return runner
 }
 
+// Run stops at once when ctx ends.
 func (w *TaskRunner) Run(ctx context.Context) error {
+	return w.RunGraceful(ctx, ctx)
+}
+
+// RunGraceful drains when drainCtx ends: it takes no new tasks, closes the
+// wake socket, stops tasks that are still downloading, and lets uploads finish
+// for up to cfg.ShutdownTimeout. When forceCtx ends, or the grace period runs
+// out, every remaining task stops and is reported interrupted so the server
+// can run it again.
+func (w *TaskRunner) RunGraceful(drainCtx, forceCtx context.Context) error {
 	if err := os.MkdirAll(w.cfg.DownloadDir, 0o755); err != nil {
 		return err
 	}
@@ -127,10 +145,10 @@ func (w *TaskRunner) Run(ctx context.Context) error {
 		w.logger.Info("geoip database loaded", "path", w.cfg.GeoIPDBPath)
 		defer w.geoIP.Close()
 	}
-	// runCtx is cancelled either by the parent ctx (signal-driven shutdown) or
-	// by the downloader manager when a managed subprocess dies. The latter
-	// surfaces errEngineExited so the supervisor restarts this process.
-	runCtx, cancelRun := context.WithCancelCause(ctx)
+	// runCtx is cancelled by forceCtx, by the end of a drain, or by the
+	// downloader manager when a managed subprocess dies. The latter surfaces
+	// errEngineExited so the supervisor restarts this process.
+	runCtx, cancelRun := context.WithCancelCause(forceCtx)
 	defer cancelRun(nil)
 
 	w.downloader = NewManager(w.cfg, w.geoIP, w.logger)
@@ -152,21 +170,44 @@ func (w *TaskRunner) Run(ctx context.Context) error {
 	seedReportTicker := time.NewTicker(retainedSeedReportInterval)
 	defer seedReportTicker.Stop()
 	var wakeSignals <-chan struct{}
+	wakeCtx, stopWake := context.WithCancel(runCtx)
+	defer stopWake()
 	if w.wake != nil {
 		wakeSignals = w.wake.Signals()
 		wakeDone := make(chan struct{})
 		go func() {
 			defer close(wakeDone)
-			w.wake.Run(runCtx)
+			w.wake.Run(wakeCtx)
 		}()
 		defer func() {
-			cancelRun(nil)
+			stopWake()
 			<-wakeDone
 		}()
 	}
 
+	drainRequested := drainCtx.Done()
+	var drained <-chan struct{}
+	var graceExpired <-chan time.Time
 	for {
 		select {
+		case <-drainRequested:
+			drainRequested = nil
+			stopWake()
+			drained = w.drain()
+			if w.cfg.ShutdownTimeout > 0 {
+				graceTimer := time.NewTimer(w.cfg.ShutdownTimeout)
+				defer graceTimer.Stop()
+				graceExpired = graceTimer.C
+			} else {
+				cancelRun(context.Cause(drainCtx))
+			}
+		case <-drained:
+			drained = nil
+			w.logger.Info("in-flight uploads finished")
+			cancelRun(context.Cause(drainCtx))
+		case <-graceExpired:
+			w.logger.Warn("shutdown grace period expired; interrupting remaining tasks", "running", w.currentTasks())
+			cancelRun(errShutdownGraceExpired)
 		case <-runCtx.Done():
 			cause := context.Cause(runCtx)
 			w.seeds.ReportStopped(context.WithoutCancel(runCtx))
@@ -209,6 +250,10 @@ func (w *TaskRunner) tick(ctx context.Context) error {
 }
 
 func (w *TaskRunner) tickAndNextPoll(ctx context.Context) (time.Duration, error) {
+	if w.isDraining() && w.currentTasks() == 0 {
+		// The drain is over and the runner is about to stop.
+		return w.localPollInterval(), nil
+	}
 	var heartbeat client.HeartbeatResult
 	if err := callAPI(ctx, w.logger, "heartbeat", func(ctx context.Context) error {
 		var err error
@@ -589,6 +634,7 @@ func (w *TaskRunner) uploadAndComplete(
 	result Result,
 	currentDetail *client.DownloadTaskRuntime,
 ) {
+	w.markUploading(task.ID)
 	zero := int64(0)
 	report := w.reportState(task.ID)
 	var reportErr error
@@ -778,7 +824,7 @@ func (w *TaskRunner) startTask(ctx context.Context, taskID string) (context.Cont
 	if _, exists := w.running[taskID]; exists {
 		return nil, false
 	}
-	if len(w.running) >= w.cfg.MaxConcurrentTasks {
+	if w.draining || len(w.running) >= w.cfg.MaxConcurrentTasks {
 		return nil, false
 	}
 	taskCtx, cancel := context.WithCancelCause(ctx)
@@ -795,6 +841,7 @@ func (w *TaskRunner) finish(taskID string) {
 		delete(w.running, taskID)
 		delete(w.speeds, taskID)
 		delete(w.reports, taskID)
+		delete(w.uploading, taskID)
 	}
 	w.mu.Unlock()
 	if exists {
@@ -825,6 +872,55 @@ func (w *TaskRunner) cancelFunc(taskID string) context.CancelCauseFunc {
 		return cancel
 	}
 	return func(error) {}
+}
+
+// markUploading records that a task reached its upload. A task the runner
+// already stopped for a drain finds its context cancelled and reports itself
+// interrupted.
+func (w *TaskRunner) markUploading(taskID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, exists := w.running[taskID]; !exists {
+		return
+	}
+	if w.uploading == nil {
+		w.uploading = map[string]bool{}
+	}
+	w.uploading[taskID] = true
+}
+
+func (w *TaskRunner) isDraining() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.draining
+}
+
+// drain stops taking tasks and stops every running task that has not reached
+// its upload. The returned channel closes once no task is running.
+func (w *TaskRunner) drain() <-chan struct{} {
+	w.mu.Lock()
+	w.draining = true
+	uploads := 0
+	for id, cancel := range w.running {
+		if w.uploading[id] {
+			uploads++
+			continue
+		}
+		cancel(errDownloaderDraining)
+	}
+	running := len(w.running)
+	w.mu.Unlock()
+	w.logger.Info("downloader draining; send the signal again to stop at once",
+		"uploading", uploads,
+		"interrupted", running-uploads,
+		"grace_period", w.cfg.ShutdownTimeout.String(),
+	)
+	done := make(chan struct{})
+	go func() {
+		w.wg.Wait()
+		close(done)
+	}()
+	return done
 }
 
 func (w *TaskRunner) waitForTasks() {
@@ -898,6 +994,12 @@ func (w *TaskRunner) heartbeat() client.Heartbeat {
 		capabilities = w.downloader.Capabilities()
 	}
 	speeds := w.currentTransferSpeeds()
+	currentTasks := w.currentTasks()
+	maxConcurrentTasks := w.cfg.MaxConcurrentTasks
+	if w.isDraining() {
+		// No free slots, so the server assigns this downloader nothing new.
+		maxConcurrentTasks = max(currentTasks, 1)
+	}
 	freeDiskBytes, err := system.FreeDiskBytes(w.cfg.DownloadDir)
 	if err != nil {
 		w.logger.Warn("failed to inspect downloader free disk space", "download_dir", w.cfg.DownloadDir, "error", err)
@@ -909,8 +1011,8 @@ func (w *TaskRunner) heartbeat() client.Heartbeat {
 		Arch:               runtime.GOARCH,
 		Engine:             engineName,
 		Capabilities:       capabilities,
-		MaxConcurrentTasks: w.cfg.MaxConcurrentTasks,
-		CurrentTasks:       w.currentTasks(),
+		MaxConcurrentTasks: maxConcurrentTasks,
+		CurrentTasks:       currentTasks,
 		DownloadBps:        speeds.downloadBps,
 		UploadBps:          speeds.uploadBps,
 		FreeDiskBytes:      freeDiskBytes,
