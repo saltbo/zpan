@@ -119,6 +119,22 @@ The command reads `DEV_ADMIN_PASSWORD` from the shell environment or the gitigno
 To rotate the shared preview password intentionally, run the same command with the new non-production
 `DEV_ADMIN_PASSWORD` value and update the private maintainer credential source in the same change.
 
+### Media data
+
+The reviewer account holds a scraped movie (*Big Buck Bunny*) and a TV show with episodes (*ZPan Preview Series*),
+each with poster and fanart, under `Preview Media`. Check a Movies or TV change against them on the preview: the
+Movies and TV Shows pages, the movie sheet, and the show page with its seasons. Only a downloader can write media
+metadata, so if they are missing, recreate them through a preview:
+
+```sh
+pnpm seed:preview-media --url https://<branch>-zpan.saltbo.workers.dev
+```
+
+The command acts as a temporary downloader approved by `admin@zpan.space` (`DEV_ADMIN_PASSWORD`, as above), uploads
+the files and sets their metadata through the task upload token, and then deletes the downloader. It refuses any
+host other than a branch preview or `localhost`, and does nothing when the items are already there. The video
+files are placeholders, so playback is not testable with them.
+
 ## Database Migrations
 
 Schema is defined in `server/db/schema.ts` and `server/db/auth-schema.ts`.
