@@ -31,6 +31,14 @@ pnpm test:cf          # Integration tests (Cloudflare Workers runtime)
 pnpm e2e              # Playwright E2E tests
 ```
 
+The downloader in `cmd/` has its own Go gates, which CI runs from `cmd/`:
+
+```sh
+gofmt -l .            # Formatting; lists files that need gofmt -w
+go fix -diff ./...    # Modernizations for the Go version in go.mod; apply with go fix ./...
+bash scripts/test-coverage.sh   # Tests with the coverage threshold
+```
+
 ### Test boundaries
 
 - Backend unit tests use `*.test.ts`, run in Node, and must not create a database-backed application.

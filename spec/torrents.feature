@@ -142,6 +142,24 @@ Feature: Torrents
     When the downloader asks the server what to upload
     Then it switches the engine to download in order once, and uploads the intact pieces from the wanted one on, in chunks, skipping pieces the server holds and stopping at the first piece not on disk
 
+  @torrents/stream-engine-runs-stremthru-adds @downloader
+  Scenario: StremThru adds run on the downloader's streaming engine, remote downloads on its BitTorrent engine
+    Given a downloader with qBittorrent and its streaming engine
+    When it takes a StremThru add and a remote download of a torrent
+    Then the StremThru add downloads on the streaming engine, whose verified pieces are uploaded for streaming, and the remote download runs in qBittorrent
+
+  @torrents/stream-engine-follows-the-player @downloader
+  Scenario: The streaming engine fetches the pieces players want first
+    Given a StremThru add downloading on the streaming engine
+    When players want a piece far from the start
+    Then that piece and its readahead are fetched first, and every piece handed over matches the torrent, also after the engine let the finished torrent go
+
+  @torrents/stream-engine-hands-over-to-qbittorrent @downloader
+  Scenario: A finished StremThru add is handed to qBittorrent for seeding
+    Given a downloader with seeding on and qBittorrent configured
+    When a StremThru add finishes on the streaming engine
+    Then its files stay in the task folder in the torrent's own tree, qBittorrent adds it from its .torrent file at that folder with hash checking skipped and the task's tracking tag, and seeds it as one of its tasks
+
   @torrents/remote-download-in-list @api
   Scenario: A remote download lands in the drive and in the Torrents list
     Given a ready torrent

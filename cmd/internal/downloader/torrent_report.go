@@ -173,8 +173,7 @@ func (w *TaskRunner) reportAfterDownload(ctx context.Context, log *slog.Logger, 
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		var metaErr *metadataError
-		if !errors.As(err, &metaErr) {
+		if _, ok := errors.AsType[*metadataError](err); !ok {
 			log.Warn("failed to report torrent metadata; uploading into the drive", "error", err)
 			state.giveUp()
 			return nil

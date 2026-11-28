@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -293,12 +294,7 @@ func readConfigFile(t *testing.T, path string) string {
 }
 
 func hasConfigLine(text string, line string) bool {
-	for _, candidate := range strings.Split(text, "\n") {
-		if candidate == line {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Split(text, "\n"), line)
 }
 
 func TestLoadScrapeConfig(t *testing.T) {
@@ -430,5 +426,69 @@ func TestWriteConfigStoresQBittorrentAPIKey(t *testing.T) {
 	}
 	if loaded.QBittorrentAPIKey != "api-key" || !loaded.QBittorrentConfigured {
 		t.Fatalf("expected written api key to round-trip, got %#v", loaded)
+	}
+}
+
+func TestLoadParsesStreamingEngine(t *testing.T) {
+	v := viper.New()
+	v.Set("server_url", "http://localhost:5173")
+	cfg, err := Load(v)
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if !cfg.StreamEnabled || cfg.StreamListenPort != 6882 || cfg.StreamDownloadLimit != 0 || cfg.StreamUploadLimit != 0 {
+		t.Fatalf("defaults = %+v", cfg)
+	}
+
+	v = viper.New()
+	v.Set("server_url", "http://localhost:5173")
+	v.Set("downloader.stream.enabled", false)
+	v.Set("downloader.stream.download_limit", "2MB")
+	v.Set("downloader.stream.upload_limit", "500KB")
+	cfg, err = Load(v)
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.StreamEnabled || cfg.StreamDownloadLimit != 2_000_000 || cfg.StreamUploadLimit != 500_000 {
+		t.Fatalf("stream config = enabled %v, limits %d/%d", cfg.StreamEnabled, cfg.StreamDownloadLimit, cfg.StreamUploadLimit)
+	}
+
+	for key, value := range map[string]any{
+		"downloader.stream.download_limit": "fast",
+		"downloader.stream.upload_limit":   "slow",
+		"downloader.stream.listen_port":    70000,
+	} {
+		v = viper.New()
+		v.Set("server_url", "http://localhost:5173")
+		v.Set(key, value)
+		if _, err := Load(v); err == nil {
+			t.Errorf("%s = %v loaded", key, value)
+		}
+	}
+}
+
+func TestWriteConfigKeepsTheStreamingEngineSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := Config{
+		ServerURL:           "http://localhost:5173",
+		DownloadDir:         "/downloads",
+		StateDir:            "/state",
+		MaxConcurrentTasks:  1,
+		StreamEnabled:       false,
+		StreamListenPort:    7000,
+		StreamDownloadLimit: 2_000_000,
+		StreamUploadLimit:   500_000,
+	}
+	if err := WriteConfig(path, cfg, "token"); err != nil {
+		t.Fatal(err)
+	}
+	v := viper.New()
+	v.SetConfigFile(path)
+	loaded, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.StreamEnabled || loaded.StreamListenPort != 7000 || loaded.StreamDownloadLimit != 2_000_000 || loaded.StreamUploadLimit != 500_000 {
+		t.Fatalf("reloaded stream config = %v %d %d %d", loaded.StreamEnabled, loaded.StreamListenPort, loaded.StreamDownloadLimit, loaded.StreamUploadLimit)
 	}
 }

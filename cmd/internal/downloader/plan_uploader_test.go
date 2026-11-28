@@ -340,7 +340,7 @@ func TestUploadPlanCreatesTheMovieFolder(t *testing.T) {
 	drive.add("", "Movies", true, "")
 	uploader := NewUploader(drive, nil)
 
-	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(moviePlan(t, t.TempDir(), "bbb.1080p.mkv"))})
+	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.1080p.mkv"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestUploadPlanReusesTheFolderAndFollowsTheVideosNewName(t *testing.T) {
 	drive.add("Movies/big buck bunny (2008)", "bbb.mkv", false, "first version")
 	uploader := NewUploader(drive, nil)
 
-	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(moviePlan(t, t.TempDir(), "bbb.mkv"))})
+	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.mkv"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +400,7 @@ func TestUploadPlanUsesAFolderAnotherTaskCreatedFirst(t *testing.T) {
 	drive.raceFolder = "Big Buck Bunny (2008)"
 	uploader := NewUploader(drive, nil)
 
-	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(moviePlan(t, t.TempDir(), "bbb.mkv"))}); err != nil {
+	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.mkv"))}); err != nil {
 		t.Fatal(err)
 	}
 	if drive.entry("Movies/Big Buck Bunny (2008) (1)") != nil || drive.entry("Movies/Big Buck Bunny (2008)/bbb.mkv") == nil {
@@ -416,7 +416,7 @@ func TestUploadPlanKeepsExistingSidecars(t *testing.T) {
 	poster := drive.add("Movies/Big Buck Bunny (2008)", "bbb-poster.jpg", false, "their poster")
 	uploader := NewUploader(drive, nil)
 
-	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(moviePlan(t, t.TempDir(), "bbb.mkv"))}); err != nil {
+	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.mkv"))}); err != nil {
 		t.Fatal(err)
 	}
 	if got := drive.entry("Movies/Big Buck Bunny (2008)/bbb-poster.jpg"); got.id != poster.id || got.content != "their poster" {
@@ -516,6 +516,7 @@ func TestUploadPlanDeletesWhatItCreatedOnFailure(t *testing.T) {
 	}
 }
 
+//go:fix inline
 func ptr[T any](value T) *T {
-	return &value
+	return new(value)
 }

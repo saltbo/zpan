@@ -314,6 +314,7 @@ function toDownloadTask(row: DownloadTaskRow, control?: { action: 'delete'; requ
       destination: {
         folder: row.targetFolder,
         name: row.displayName,
+        listOnly: row.listOnly,
       },
       labels: {
         category: row.category,

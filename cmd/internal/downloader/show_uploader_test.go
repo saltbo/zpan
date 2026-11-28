@@ -60,7 +60,7 @@ func TestUploadPlanCreatesTheShowLayout(t *testing.T) {
 	drive.add("", "Movies", true, "")
 	uploader := NewUploader(drive, nil)
 
-	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(showPlan(t, t.TempDir(), "Breaking.Bad.S01E02.mkv"))})
+	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(showPlan(t, t.TempDir(), "Breaking.Bad.S01E02.mkv"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestUploadPlanJoinsTheExistingShowAndSeason(t *testing.T) {
 	drive.hasMedia = map[string]bool{folder.id: true}
 	uploader := NewUploader(drive, nil)
 
-	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(showPlan(t, t.TempDir(), "Breaking.Bad.S01E02.mkv"))})
+	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(showPlan(t, t.TempDir(), "Breaking.Bad.S01E02.mkv"))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestUploadPlanUsesASeasonFolderAnotherTaskCreatedFirst(t *testing.T) {
 	drive.raceFolder = "Season 01"
 	uploader := NewUploader(drive, nil)
 
-	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(showPlan(t, t.TempDir(), "e.mkv"))}); err != nil {
+	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(showPlan(t, t.TempDir(), "e.mkv"))}); err != nil {
 		t.Fatal(err)
 	}
 	if drive.entry("Movies/Breaking Bad (2008)/Season 01 (1)") != nil || drive.entry("Movies/Breaking Bad (2008)/Season 01/e.mkv") == nil {
@@ -170,7 +170,7 @@ func TestUploadPlanUsesANewShowFolderAnotherTaskCreatedFirst(t *testing.T) {
 	drive.raceFolder = "Breaking Bad (2008)"
 	uploader := NewUploader(drive, nil)
 
-	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(showPlan(t, t.TempDir(), "e.mkv"))}); err != nil {
+	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(showPlan(t, t.TempDir(), "e.mkv"))}); err != nil {
 		t.Fatal(err)
 	}
 	show := drive.entry("Movies/Breaking Bad (2008)")
@@ -220,7 +220,7 @@ func TestUploadPlanKeepsAShowFileAnotherTaskUploadedAtOnce(t *testing.T) {
 	drive.raceComplete = mediascrape.SeasonPosterName(1)
 	uploader := NewUploader(drive, nil)
 
-	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: ptr(showPlan(t, t.TempDir(), "e.mkv"))}); err != nil {
+	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(showPlan(t, t.TempDir(), "e.mkv"))}); err != nil {
 		t.Fatal(err)
 	}
 	if got := drive.entry("Movies/Breaking Bad (2008)/season01-poster.jpg"); got == nil || got.content != "another task" {

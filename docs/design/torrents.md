@@ -442,7 +442,8 @@ on the downloader's bandwidth in both directions, because every streamed byte
 is downloaded and uploaded at once.
 
 **Which torrents stream.** A downloader whose engine hands over torrent
-metadata (qBittorrent and Aria2) reports the `torrent_stream` capability. A
+metadata (qBittorrent and Aria2, and the built-in streaming engine below)
+reports the `torrent_stream` capability. A
 `downloading` or `verifying` torrent whose source downloader reports it streams,
 in every workspace that holds it: the bytes it serves are verified pieces, so
 decision 7 holds without waiting for the whole torrent.
@@ -454,16 +455,41 @@ players wait for or read from in the last two minutes, the chunks already
 stored, and a readahead of 64 MiB. A StremThru add is wanted at the first and
 last piece of its largest file as soon as the dictionary is reported, so the
 start and the container index (which MP4 and MKV often keep at the end) are on
-their way before the player asks. When a piece is first wanted, the downloader
-switches qBittorrent to sequential download with each file's first and last
-pieces first; Aria2 has no such switch and streams only what it happens to have.
-From each wanted piece to the end of its readahead, the downloader reads pieces
-from the engine's files, keeps those whose SHA-1 matches the dictionary, and
-uploads runs of them, at most 32 MiB or one piece each
-(`PUT …/torrent-stream/chunks/{firstPiece}`), stopping at the first piece not on
-disk. The server hashes every piece again before it stores the chunk at
-`bt/<infoHash>/stream/<first>-<count>` and records it in
+their way before the player asks. From each wanted piece to the end of its
+readahead, the downloader takes the verified pieces the engine has and uploads
+runs of them (`PUT …/torrent-stream/chunks/{firstPiece}`), stopping at the
+first piece not downloaded yet. The first run after a wanted piece is at most
+1 MiB, because a player waits for it, and each next one doubles up to 32 MiB;
+a run always holds at least one piece. The server hashes every piece again before it stores the chunk
+at `bt/<infoHash>/stream/<first>-<count>` and records it in
 `torrent_stream_chunks`; a piece that does not match refuses the chunk.
+
+**Engines.** A task carries `listOnly` for a StremThru add, and the downloader
+runs those on its built-in streaming engine, a BitTorrent client in the
+downloader process (`anacrolix/torrent`), on by default
+(`downloader.stream.enabled`, listening on `downloader.stream.listen_port`,
+6882). The configured engine's speed limits do not reach it, so it has its own,
+`downloader.stream.download_limit` and `upload_limit`, unlimited by default. It gives the most recent want, where a player just sought or reads now, the
+highest priority and its readahead the next, ahead of older positions and the
+rest of the torrent, and hands over pieces it verified itself; the server lists
+wants most recent first for this. Neither
+qBittorrent's Web API nor Aria2 can prioritize single pieces, which is why the
+StremThru adds run elsewhere. The engine stores a torrent under its task folder
+in the torrent's own tree, as qBittorrent's Original layout does, adds the
+downloader's tracker list, and keeps piece completion in the state folder, so a
+restarted downloader resumes a task from its kept `.torrent` file. While it
+downloads, a StremThru add shows in ZPan's task and Torrents pages, not in
+qBittorrent. Once complete, the engine lets the torrent go and, with seeding on,
+hands it to the configured qBittorrent, which adds it from its `.torrent` file
+at the same folder with hash checking skipped (every piece was verified on the
+way in) and under the task's tracking tag. From then on qBittorrent seeds and
+manages it like any of its tasks, within the downloader's seeding limits. A
+downloader without qBittorrent does not seed StremThru adds after they finish.
+
+Remote downloads stay on the configured engine and in its own UI. They stream
+too: the downloader reads their pieces from the engine's files and checks each
+SHA-1, and when a piece is first wanted it switches qBittorrent to sequential
+download with each file's first and last pieces first.
 
 **The player's side.** For a torrent that streams, `link/generate` returns
 `/stremthru/stream/<token>`, charged like any link. The token is an HMAC over
@@ -495,8 +521,12 @@ are deleted. Eviction removes any chunk left under `bt/<infoHash>/`.
 - A streamed piece is uploaded twice, once in a chunk and once in its file.
 - Bytes of a streaming torrent pass through the server, and a storage other
   than R2 charges its egress for them as it would for a presigned read.
-- qBittorrent's Web API has no per-piece priority, so a seek past what the
-  sequential download reached waits until it gets there.
+- A remote download streams from qBittorrent's sequential download, so a seek
+  past what it reached waits until it gets there; Aria2 streams only what it
+  happens to have.
+- The streaming engine brings WebRTC (WebTorrent peers) with it, which the
+  library cannot leave out: the downloader binary grows from about 10 MB to
+  27 MB.
 
 ## 15. Phases
 

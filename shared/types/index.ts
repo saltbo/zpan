@@ -264,7 +264,7 @@ export type {
 } from './admin-stats'
 
 export type DownloaderStatus = 'online' | 'offline' | 'disabled'
-export type DownloaderEngine = 'http' | 'aria2' | 'qbittorrent'
+export type DownloaderEngine = 'http' | 'aria2' | 'qbittorrent' | 'stream'
 
 // `Downloader` is inferred from `downloaderSchema` (the wire contract) in
 // shared/schemas/downloads.ts — one source of truth for the OpenAPI document,

@@ -36,7 +36,7 @@ RUN pnpm build:node \
 # Build on the native build platform and cross-compile to the target arch, so
 # the arm64 image doesn't go through slow QEMU emulation. CGO is off, so Go
 # cross-compiles cleanly. Build/mod caches make incremental rebuilds fast.
-FROM --platform=$BUILDPLATFORM golang:1.25 AS cli-builder
+FROM --platform=$BUILDPLATFORM golang:1.27 AS cli-builder
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /app/cmd

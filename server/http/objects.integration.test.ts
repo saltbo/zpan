@@ -1431,6 +1431,7 @@ describe('Objects API — name conflict (409 responses)', () => {
     await insertStorage(db)
     const orgId = await getOrgId(db)
     await insertFile(db, orgId, { id: 'm1', name: 'file.txt' })
+    await insertFolder(db, orgId, { id: 'Destm2', name: 'Dest' })
     await insertFile(db, orgId, { id: 'm2', name: 'file.txt', parent: 'Dest' })
 
     const res = await app.request('/api/objects/m1', {
@@ -1450,6 +1451,7 @@ describe('Objects API — name conflict (409 responses)', () => {
     await insertStorage(db)
     const orgId = await getOrgId(db)
     await insertFile(db, orgId, { id: 'm1', name: 'file.txt' })
+    await insertFolder(db, orgId, { id: 'Destm2', name: 'Dest' })
     await insertFile(db, orgId, { id: 'm2', name: 'file.txt', parent: 'Dest' })
 
     const res = await app.request('/api/objects/m1', {
@@ -1520,7 +1522,8 @@ describe('Objects API — name conflict (409 responses)', () => {
     const { app, db } = await createTestApp()
     const headers = await authedHeaders(app)
     await insertStorage(db)
-    await getOrgId(db)
+    const orgId = await getOrgId(db)
+    await insertFolder(db, orgId, { id: 'TVFolder', name: 'TV' })
     const create = () =>
       app.request('/api/objects', {
         method: 'POST',
@@ -1541,6 +1544,7 @@ describe('Objects API — name conflict (409 responses)', () => {
       const headers = await authedHeaders(app)
       await insertStorage(db)
       const orgId = await getOrgId(db)
+      await insertFolder(db, orgId, { id: 'TVFolder', name: 'TV' })
       await raceSameName(db, orgId, 'INSERT', 'Fleabag (2016)', 'TV')
 
       const res = await app.request('/api/objects', {
@@ -1623,6 +1627,7 @@ describe('Objects API — name conflict (409 responses)', () => {
     await insertStorage(db)
     const orgId = await getOrgId(db)
     await insertFile(db, orgId, { id: 'src1', name: 'doc.txt' })
+    await insertFolder(db, orgId, { id: 'Destdst1', name: 'Dest' })
     await insertFile(db, orgId, { id: 'dst1', name: 'doc.txt', parent: 'Dest' })
 
     const res = await app.request('/api/objects/src1/copies', {
@@ -1642,6 +1647,7 @@ describe('Objects API — name conflict (409 responses)', () => {
     await insertStorage(db)
     const orgId = await getOrgId(db)
     await insertFile(db, orgId, { id: 'src2', name: 'photo.jpg' })
+    await insertFolder(db, orgId, { id: 'Destdst2', name: 'Dest' })
     await insertFile(db, orgId, { id: 'dst2', name: 'photo.jpg', parent: 'Dest' })
 
     const res = await app.request('/api/objects/src2/copies', {
@@ -2370,6 +2376,7 @@ describe('Objects API — quota enforcement', () => {
       const orgId = await getOrgId(db)
       await setOrgQuota(db, orgId, 1000, 100)
       await insertFile(db, orgId, { id: 'Mcopys3fail', name: 'fail.txt', size: 200 })
+      await insertFolder(db, orgId, { id: 'Archivefolder', name: 'Archive' })
       vi.mocked(S3Service.prototype.copyObject).mockRejectedValueOnce(new Error('copy failed'))
 
       const res = await app.request('/api/objects/Mcopys3fail/copies', {
@@ -3631,5 +3638,176 @@ describe('Objects API — error branches', () => {
     })
     expect(second.status).toBe(204)
     void db
+  })
+})
+
+describe('Objects API — writes need a live parent folder [spec: objects/parent-must-exist]', () => {
+  async function setup() {
+    const ctx = await createTestApp()
+    const headers = { ...(await authedHeaders(ctx.app)), 'Content-Type': 'application/json' }
+    await insertStorage(ctx.db)
+    const orgId = await getOrgId(ctx.db)
+    await insertFolder(ctx.db, orgId, { id: 'Docs', name: 'Docs' })
+    return { ...ctx, headers, orgId }
+  }
+
+  async function expectParentNotFound(res: Response) {
+    expect(res.status).toBe(409)
+    const body = (await res.json()) as { error: { message: string; details?: Array<{ reason: string }> } }
+    expect(body.error.details?.[0]?.reason).toBe('PARENT_FOLDER_NOT_FOUND')
+    expect(body.error.message).toBe('The destination folder does not exist')
+  }
+
+  async function countRows(db: TestDbForMatter, orgId: string): Promise<number> {
+    const rows = await db.all<{ n: number }>(sql`SELECT COUNT(*) AS n FROM matters WHERE org_id = ${orgId}`)
+    return Number(rows[0]?.n ?? 0)
+  }
+
+  it('refuses a folder created in a folder that does not exist', async () => {
+    const { app, db, headers, orgId } = await setup()
+    const before = await countRows(db, orgId)
+
+    const res = await app.request('/api/objects', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: 'child', type: 'folder', dirtype: 1, parent: 'Docs/ghost' }),
+    })
+
+    await expectParentNotFound(res)
+    expect(await countRows(db, orgId)).toBe(before)
+  })
+
+  it('refuses a file upload into a folder that does not exist, leaving no draft and no quota used', async () => {
+    const { app, db, headers, orgId } = await setup()
+    const before = await countRows(db, orgId)
+    const usedBefore = (await getOrgQuota(db, orgId))?.used ?? 0
+
+    const res = await app.request('/api/objects', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'orphan.bin',
+        type: 'application/octet-stream',
+        size: 300_000,
+        dirtype: 0,
+        parent: 'Docs/ghost2',
+      }),
+    })
+
+    await expectParentNotFound(res)
+    expect(await countRows(db, orgId)).toBe(before)
+    expect((await getOrgQuota(db, orgId))?.used ?? 0).toBe(usedBefore)
+  })
+
+  it('answers in Chinese when the request asks for it', async () => {
+    const { app, headers } = await setup()
+    const res = await app.request('/api/objects', {
+      method: 'POST',
+      headers: { ...headers, 'Accept-Language': 'zh-CN' },
+      body: JSON.stringify({ name: 'child', type: 'folder', dirtype: 1, parent: 'ghost' }),
+    })
+    expect(res.status).toBe(409)
+    const body = (await res.json()) as { error: { message: string } }
+    expect(body.error.message).toBe('目标文件夹不存在')
+  })
+
+  it('refuses a parent that differs from the live folder only in case', async () => {
+    const { app, headers } = await setup()
+    const res = await app.request('/api/objects', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: 'child', type: 'folder', dirtype: 1, parent: 'docs' }),
+    })
+    await expectParentNotFound(res)
+  })
+
+  it('refuses a parent that is a file or a trashed folder', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFile(db, orgId, { id: 'Plain', name: 'plain.txt' })
+    await insertFolder(db, orgId, { id: 'Gone', name: 'Gone', trashedAt: Date.now() })
+
+    for (const parent of ['plain.txt', 'Gone']) {
+      const res = await app.request('/api/objects', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: 'child', type: 'folder', dirtype: 1, parent }),
+      })
+      await expectParentNotFound(res)
+    }
+  })
+
+  it('still creates into the root and into a nested live folder', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFolder(db, orgId, { id: 'Inner', name: 'Inner', parent: 'Docs' })
+
+    for (const parent of ['', 'Docs', 'Docs/Inner']) {
+      const res = await app.request('/api/objects', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name: 'child', type: 'folder', dirtype: 1, parent }),
+      })
+      expect(res.status).toBe(201)
+    }
+  })
+
+  it('refuses a move into a folder that does not exist and leaves the object in place', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFile(db, orgId, { id: 'Mover', name: 'move.txt', parent: 'Docs' })
+
+    const res = await app.request('/api/objects/Mover', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ parent: 'Docs/ghost' }),
+    })
+
+    await expectParentNotFound(res)
+    expect((await getMatter(db, 'Mover', orgId))?.parent).toBe('Docs')
+  })
+
+  it('still renames an object whose own folder is missing', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFile(db, orgId, { id: 'Stray', name: 'stray.txt', parent: 'ghost' })
+
+    const res = await app.request('/api/objects/Stray', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ name: 'renamed.txt' }),
+    })
+
+    expect(res.status).toBe(200)
+  })
+
+  it('refuses a copy into a folder that does not exist', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFile(db, orgId, { id: 'Copied', name: 'copy.txt', parent: 'Docs' })
+    const before = await countRows(db, orgId)
+
+    const res = await app.request('/api/objects/Copied/copies', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ parent: 'Docs/ghost' }),
+    })
+
+    await expectParentNotFound(res)
+    expect(await countRows(db, orgId)).toBe(before)
+  })
+
+  it('refuses a transfer into a folder that does not exist in the target space', async () => {
+    const { app, db, headers, orgId } = await setup()
+    const userId = await getUserIdByEmail(db, 'test@example.com')
+    await insertTeamOrg(db, 'Teamghost')
+    await insertMember(db, 'Teamghost', userId, 'editor')
+    await insertStorageEntitlement(db, 'Teamghost', 10_000_000)
+    await insertFile(db, orgId, { id: 'Shipped', name: 'ship.txt' })
+
+    const res = await transferRequest(app, headers, 'Shipped', {
+      targetOrgId: 'Teamghost',
+      targetParent: 'ghost',
+      mode: 'move',
+    })
+
+    await expectParentNotFound(res)
+    expect(await countRows(db, 'Teamghost')).toBe(0)
+    expect(await getMatter(db, 'Shipped', orgId)).not.toBeNull()
   })
 })

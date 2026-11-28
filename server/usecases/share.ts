@@ -17,6 +17,7 @@ import { escapeHtml } from '../lib/html'
 import { verifyPassword as verifyPasswordHash } from '../lib/password'
 import type { Platform } from '../platform/interface'
 import { type SaveToDriveDeps, saveShareToDrive } from './object'
+import { findMissingParentFolder } from './parent-folder'
 import {
   type ActorIdentity,
   AppError,
@@ -672,6 +673,8 @@ export async function saveShare(deps: ShareDeps, params: SaveShareParams): Promi
 
   if (params.boundTargetOrgId && targetOrgId !== params.boundTargetOrgId) return { ok: false, error: forbidden() }
   if (!(await deps.org.canWriteToOrg(currentUserId, targetOrgId))) return { ok: false, error: forbidden() }
+  const missingParent = await findMissingParentFolder(deps, { orgId: targetOrgId, parent: targetParent })
+  if (missingParent) return { ok: false, error: missingParent }
 
   const totalBytes = await deps.share.computeSourceBytes(matter)
   if (!(await deps.share.hasQuotaForBytes(targetOrgId, totalBytes))) return { ok: false, error: quotaExceeded() }

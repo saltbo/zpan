@@ -1443,6 +1443,7 @@ const (
 	DownloadTaskStatusRuntimeEngineAria2       DownloadTaskStatusRuntimeEngine = "aria2"
 	DownloadTaskStatusRuntimeEngineHttp        DownloadTaskStatusRuntimeEngine = "http"
 	DownloadTaskStatusRuntimeEngineQbittorrent DownloadTaskStatusRuntimeEngine = "qbittorrent"
+	DownloadTaskStatusRuntimeEngineStream      DownloadTaskStatusRuntimeEngine = "stream"
 )
 
 // Valid indicates whether the value is a known member of the DownloadTaskStatusRuntimeEngine enum.
@@ -1453,6 +1454,8 @@ func (e DownloadTaskStatusRuntimeEngine) Valid() bool {
 	case DownloadTaskStatusRuntimeEngineHttp:
 		return true
 	case DownloadTaskStatusRuntimeEngineQbittorrent:
+		return true
+	case DownloadTaskStatusRuntimeEngineStream:
 		return true
 	default:
 		return false
@@ -1683,6 +1686,7 @@ const (
 	DownloaderEngineAria2       DownloaderEngine = "aria2"
 	DownloaderEngineHttp        DownloaderEngine = "http"
 	DownloaderEngineQbittorrent DownloaderEngine = "qbittorrent"
+	DownloaderEngineStream      DownloaderEngine = "stream"
 )
 
 // Valid indicates whether the value is a known member of the DownloaderEngine enum.
@@ -1693,6 +1697,8 @@ func (e DownloaderEngine) Valid() bool {
 	case DownloaderEngineHttp:
 		return true
 	case DownloaderEngineQbittorrent:
+		return true
+	case DownloaderEngineStream:
 		return true
 	default:
 		return false
@@ -1725,6 +1731,7 @@ const (
 	DownloaderHeartbeatResultEngineAria2       DownloaderHeartbeatResultEngine = "aria2"
 	DownloaderHeartbeatResultEngineHttp        DownloaderHeartbeatResultEngine = "http"
 	DownloaderHeartbeatResultEngineQbittorrent DownloaderHeartbeatResultEngine = "qbittorrent"
+	DownloaderHeartbeatResultEngineStream      DownloaderHeartbeatResultEngine = "stream"
 )
 
 // Valid indicates whether the value is a known member of the DownloaderHeartbeatResultEngine enum.
@@ -1735,6 +1742,8 @@ func (e DownloaderHeartbeatResultEngine) Valid() bool {
 	case DownloaderHeartbeatResultEngineHttp:
 		return true
 	case DownloaderHeartbeatResultEngineQbittorrent:
+		return true
+	case DownloaderHeartbeatResultEngineStream:
 		return true
 	default:
 		return false
@@ -2754,6 +2763,7 @@ const (
 	CreateDownloaderJSONBodyHeartbeatEngineAria2       CreateDownloaderJSONBodyHeartbeatEngine = "aria2"
 	CreateDownloaderJSONBodyHeartbeatEngineHttp        CreateDownloaderJSONBodyHeartbeatEngine = "http"
 	CreateDownloaderJSONBodyHeartbeatEngineQbittorrent CreateDownloaderJSONBodyHeartbeatEngine = "qbittorrent"
+	CreateDownloaderJSONBodyHeartbeatEngineStream      CreateDownloaderJSONBodyHeartbeatEngine = "stream"
 )
 
 // Valid indicates whether the value is a known member of the CreateDownloaderJSONBodyHeartbeatEngine enum.
@@ -2765,6 +2775,8 @@ func (e CreateDownloaderJSONBodyHeartbeatEngine) Valid() bool {
 		return true
 	case CreateDownloaderJSONBodyHeartbeatEngineQbittorrent:
 		return true
+	case CreateDownloaderJSONBodyHeartbeatEngineStream:
+		return true
 	default:
 		return false
 	}
@@ -2775,6 +2787,7 @@ const (
 	RecordDownloaderHeartbeatJSONBodyEngineAria2       RecordDownloaderHeartbeatJSONBodyEngine = "aria2"
 	RecordDownloaderHeartbeatJSONBodyEngineHttp        RecordDownloaderHeartbeatJSONBodyEngine = "http"
 	RecordDownloaderHeartbeatJSONBodyEngineQbittorrent RecordDownloaderHeartbeatJSONBodyEngine = "qbittorrent"
+	RecordDownloaderHeartbeatJSONBodyEngineStream      RecordDownloaderHeartbeatJSONBodyEngine = "stream"
 )
 
 // Valid indicates whether the value is a known member of the RecordDownloaderHeartbeatJSONBodyEngine enum.
@@ -2785,6 +2798,8 @@ func (e RecordDownloaderHeartbeatJSONBodyEngine) Valid() bool {
 	case RecordDownloaderHeartbeatJSONBodyEngineHttp:
 		return true
 	case RecordDownloaderHeartbeatJSONBodyEngineQbittorrent:
+		return true
+	case RecordDownloaderHeartbeatJSONBodyEngineStream:
 		return true
 	default:
 		return false
@@ -2832,6 +2847,7 @@ const (
 	UpdateDownloadTaskJSONBodyRuntimeEngineAria2       UpdateDownloadTaskJSONBodyRuntimeEngine = "aria2"
 	UpdateDownloadTaskJSONBodyRuntimeEngineHttp        UpdateDownloadTaskJSONBodyRuntimeEngine = "http"
 	UpdateDownloadTaskJSONBodyRuntimeEngineQbittorrent UpdateDownloadTaskJSONBodyRuntimeEngine = "qbittorrent"
+	UpdateDownloadTaskJSONBodyRuntimeEngineStream      UpdateDownloadTaskJSONBodyRuntimeEngine = "stream"
 )
 
 // Valid indicates whether the value is a known member of the UpdateDownloadTaskJSONBodyRuntimeEngine enum.
@@ -2842,6 +2858,8 @@ func (e UpdateDownloadTaskJSONBodyRuntimeEngine) Valid() bool {
 	case UpdateDownloadTaskJSONBodyRuntimeEngineHttp:
 		return true
 	case UpdateDownloadTaskJSONBodyRuntimeEngineQbittorrent:
+		return true
+	case UpdateDownloadTaskJSONBodyRuntimeEngineStream:
 		return true
 	default:
 		return false
@@ -5710,8 +5728,11 @@ type DownloadTask struct {
 	RequestedBy *ActorAttribution `json:"requestedBy,omitempty"`
 	Spec        struct {
 		Destination struct {
-			Folder string  `json:"folder"`
-			Name   *string `json:"name"`
+			Folder string `json:"folder"`
+
+			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).
+			ListOnly *bool   `json:"listOnly,omitempty"`
+			Name     *string `json:"name"`
 		} `json:"destination"`
 		Labels struct {
 			Category *string  `json:"category"`
@@ -5853,8 +5874,11 @@ type DownloadTaskListItem struct {
 	Id        string `json:"id"`
 	Spec      struct {
 		Destination struct {
-			Folder string  `json:"folder"`
-			Name   *string `json:"name"`
+			Folder string `json:"folder"`
+
+			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).
+			ListOnly *bool   `json:"listOnly,omitempty"`
+			Name     *string `json:"name"`
 		} `json:"destination"`
 		Labels struct {
 			Category *string  `json:"category"`
@@ -7052,7 +7076,7 @@ type TorrentStreamState struct {
 	// ReadaheadBytes How far past each wanted piece to upload, in bytes.
 	ReadaheadBytes int `json:"readaheadBytes"`
 
-	// Wants Pieces players wait for or read from, ascending. Empty when nobody streams the torrent.
+	// Wants Pieces players wait for or read from, the most recently wanted first: where a player just sought or reads now. Empty when nobody streams the torrent.
 	Wants []int `json:"wants"`
 }
 
@@ -26778,6 +26802,7 @@ type UpdateObjectResponse struct {
 	JSON200      *Matter
 	JSON400      *Error
 	JSON404      *Error
+	JSON409      *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -26810,6 +26835,7 @@ type CopyObjectResponse struct {
 	JSON201      *Matter
 	JSON400      *Error
 	JSON404      *Error
+	JSON409      *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -26908,6 +26934,7 @@ type TransferObjectResponse struct {
 	JSON400      *Error
 	JSON403      *Error
 	JSON404      *Error
+	JSON409      *Error
 	JSON422      *Error
 }
 
@@ -27249,6 +27276,7 @@ type SaveShareResponse struct {
 	JSON401      *Error
 	JSON403      *Error
 	JSON404      *Error
+	JSON409      *Error
 	JSON410      *Error
 	JSON422      *Error
 }
@@ -35659,6 +35687,13 @@ func ParseUpdateObjectResponse(rsp *http.Response) (*UpdateObjectResponse, error
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -35698,6 +35733,13 @@ func ParseCopyObjectResponse(rsp *http.Response) (*CopyObjectResponse, error) {
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -35832,6 +35874,13 @@ func ParseTransferObjectResponse(rsp *http.Response) (*TransferObjectResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest Error
@@ -36289,6 +36338,13 @@ func ParseSaveShareResponse(rsp *http.Response) (*SaveShareResponse, error) {
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
 		var dest Error
