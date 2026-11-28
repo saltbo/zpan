@@ -97,13 +97,16 @@ func upCommand(v *viper.Viper, cfgFile *string) *cobra.Command {
 				"engine", cfg.Engine,
 				"download_dir", cfg.DownloadDir,
 				"poll_interval", cfg.PollInterval.String(),
+				"shutdown_timeout", cfg.ShutdownTimeout.String(),
 				"max_concurrent_tasks", cfg.MaxConcurrentTasks,
 				"seed_enabled", cfg.SeedEnabled,
 				"seed_duration", cfg.SeedDuration.String(),
 				"seed_cache_limit", cfg.SeedCacheLimit,
 			)
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-			defer stop()
+			signals := make(chan os.Signal, 2)
+			signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+			defer signal.Stop(signals)
+			ctx, forceCtx := shutdownContexts(signals)
 			if cfg.Token == "" {
 				registered, err := registerDownloaderWithDeviceLogin(ctx, cmd, cfg, *cfgFile)
 				if err != nil {
@@ -115,9 +118,25 @@ func upCommand(v *viper.Viper, cfgFile *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runner.Run(ctx)
+			return runner.RunGraceful(ctx, forceCtx)
 		},
 	}
+}
+
+// shutdownContexts turns the first signal into a drain and the second into an
+// immediate stop.
+func shutdownContexts(signals <-chan os.Signal) (drain context.Context, force context.Context) {
+	drainCtx, startDrain := context.WithCancel(context.Background())
+	forceCtx, forceStop := context.WithCancel(context.Background())
+	go func() {
+		sig := <-signals
+		slog.Info("shutdown requested; finishing in-flight uploads", "signal", sig.String())
+		startDrain()
+		sig = <-signals
+		slog.Warn("second shutdown signal; stopping at once", "signal", sig.String())
+		forceStop()
+	}()
+	return drainCtx, forceCtx
 }
 
 func configCommand(v *viper.Viper, cfgFile *string) *cobra.Command {

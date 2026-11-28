@@ -73,6 +73,7 @@ export const ZH_ERROR_MESSAGES = {
   // Files and folders
   'Matter not found': '未找到文件',
   'Folder not found': '未找到文件夹',
+  'The destination folder does not exist': '目标文件夹不存在',
   'File not found or not accessible': '文件不存在或无权访问',
   'Cannot download a folder directly': '无法直接下载文件夹',
   'Folder is in use by a download task': '该文件夹正被下载任务使用',

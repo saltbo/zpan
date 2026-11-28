@@ -73,11 +73,11 @@ func TestRuntimeMapperPreservesFullDetail(t *testing.T) {
 		Message:     "ok",
 		UpdatedAt:   time.Now().UTC().Format(time.RFC3339),
 		Progress:    &RuntimeProgress{Download: TransferProgress{Bytes: 80, TotalBytes: &total, Bps: downBps}, Upload: TransferProgress{Bytes: 40, TotalBytes: &total, Bps: upBps}},
-		ETASeconds:  ptrInt64(5),
-		Connections: ptrInt64(9),
-		Torrent:     &TorrentRuntime{InfoHash: "abc", Name: "torrent", Seeders: ptrInt64(10), Leechers: ptrInt64(2), Peers: ptrInt64(12)},
+		ETASeconds:  new(int64(5)),
+		Connections: new(int64(9)),
+		Torrent:     &TorrentRuntime{InfoHash: "abc", Name: "torrent", Seeders: new(int64(10)), Leechers: new(int64(2)), Peers: new(int64(12))},
 		Seeding:     &SeedingRuntime{Enabled: &enabled, Active: &active, UploadedBytes: &uploaded, UploadBytesPerSecond: &upBps, Ratio: &ratio, StartedAt: "start", ExpiresAt: "end"},
-		Trackers:    []Tracker{{URL: "udp://tracker", Status: "working", Peers: ptrInt64(3), Seeds: ptrInt64(2), Leechers: ptrInt64(1), Message: "ok"}},
+		Trackers:    []Tracker{{URL: "udp://tracker", Status: "working", Peers: new(int64(3)), Seeds: new(int64(2)), Leechers: new(int64(1)), Message: "ok"}},
 		Peers:       []Peer{{Address: "1.1.1.1:6881", Client: "peer", CountryCode: "US", RegionCode: "CA", Progress: &progress, DownloadBps: &downBps, UploadBps: &upBps}},
 		Files:       []File{{Path: "movie.mkv", Size: total, CompletedBytes: &completed, Selected: &selected}},
 	}
@@ -985,8 +985,9 @@ func (a *happyPathAPI) DeleteObject(context.Context, string, string) error {
 	return nil
 }
 
+//go:fix inline
 func ptrInt64(value int64) *int64 {
-	return &value
+	return new(value)
 }
 
 func mustPanic(t *testing.T, fn func()) {

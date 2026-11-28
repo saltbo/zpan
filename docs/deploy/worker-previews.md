@@ -54,9 +54,11 @@ Preview hostname, including `/api/auth/callback/github` and
 registered with external OAuth providers. Use staging for full external-provider
 verification. Preview authentication uses the request origin; verify each ZPan
 instance's authorized hosts and Cloud fulfillment callback URL when pairing.
-Staging Cloud issues each Preview a certificate for its exact hostname; ZPan
-accepts staging-signed certificates only for `<label>.saltbo.workers.dev` hosts
-(see [license key trust](../design/license-key-trust.md)).
+Previews share one staging license binding. Staging Cloud signs it a certificate
+listing the preview hosts it has recently seen, and a new Preview adds its own host
+by refreshing on its first licensing read; ZPan accepts staging-signed
+certificates only for `<label>.saltbo.workers.dev` hosts (see
+[license key trust](../design/license-key-trust.md#previews)).
 
 Preview secrets added to Base apply to **new** Previews. Update existing Preview
 secrets explicitly when rotating them.

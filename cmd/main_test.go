@@ -236,3 +236,18 @@ func readFile(t *testing.T, path string) string {
 func serverURL(r *http.Request) string {
 	return "http://" + r.Host
 }
+
+// [spec: download-tasks/downloader-stop-at-once]
+func TestShutdownContextsDrainOnFirstSignalAndForceOnSecond(t *testing.T) {
+	signals := make(chan os.Signal, 2)
+	drain, force := shutdownContexts(signals)
+
+	signals <- os.Interrupt
+	<-drain.Done()
+	if force.Err() != nil {
+		t.Fatal("expected the first signal to drain without forcing")
+	}
+
+	signals <- os.Interrupt
+	<-force.Done()
+}

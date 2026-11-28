@@ -305,7 +305,7 @@ func isVideo(rel string) bool {
 	if sampleName.MatchString(baseName(path.Base(rel))) {
 		return false
 	}
-	for _, folder := range strings.Split(path.Dir(rel), "/") {
+	for folder := range strings.SplitSeq(path.Dir(rel), "/") {
 		if strings.EqualFold(folder, "sample") || strings.EqualFold(folder, "samples") {
 			return false
 		}
@@ -443,8 +443,8 @@ func (s *Scraper) plan(
 		if base == "" {
 			return rel
 		}
-		if strings.HasPrefix(rel, base+"/") {
-			return strings.TrimPrefix(rel, base+"/")
+		if after, ok := strings.CutPrefix(rel, base+"/"); ok {
+			return after
 		}
 		return rel
 	}

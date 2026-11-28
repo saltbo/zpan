@@ -107,15 +107,13 @@ func TestConcurrentSeedRetentionSurvivesRestartAndExpiresFiles(t *testing.T) {
 	const count = 24
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	for i := 0; i < count; i++ {
+	for i := range count {
 		id := fmt.Sprintf("task-%d", i)
 		path := filepath.Join(filesDir, id)
 		if err := os.WriteFile(path, []byte("uploaded payload"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			if !w.seeds.Retain(context.Background(), clientTask(id), Result{
 				Path: path, Size: 16,
@@ -126,7 +124,7 @@ func TestConcurrentSeedRetentionSurvivesRestartAndExpiresFiles(t *testing.T) {
 			}, w.logger) {
 				t.Errorf("failed to persist %s", id)
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

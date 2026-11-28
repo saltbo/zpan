@@ -45,6 +45,7 @@ import {
   disconnectCloud,
   enableIhostFeature,
   evictTorrent,
+  findFolderByPath,
   generateInviteCodes,
   getActiveBackgroundJobCount,
   getAdminDashboardGrowthStats,
@@ -210,6 +211,51 @@ describe('api', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  describe('findFolderByPath', () => {
+    it('looks the last segment up in its parent with GET /api/objects', async () => {
+      const folder = { id: 'f1', name: 'ghost', parent: 'Docs', dirtype: 1 }
+      const fetchMock = vi.mocked(fetch)
+      fetchMock.mockResolvedValueOnce(makeResponse({ items: [folder], nextPageToken: null }))
+
+      await expect(findFolderByPath('Docs/ghost')).resolves.toEqual(folder)
+
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(url).toContain('/api/objects?')
+      expect(url).toContain('path=Docs')
+      expect(url).toContain('name=ghost')
+      expect(url).toContain('pageSize=1')
+      expect(init.method ?? 'GET').toBe('GET')
+    })
+
+    it('looks a top-level folder up in the root', async () => {
+      const fetchMock = vi.mocked(fetch)
+      fetchMock.mockResolvedValueOnce(makeResponse({ items: [], nextPageToken: null }))
+
+      await expect(findFolderByPath('ghost')).resolves.toBeNull()
+
+      const [url] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(url).toContain('path=&')
+      expect(url).toContain('name=ghost')
+    })
+
+    it('does not count a file, or a folder whose name differs in case', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        makeResponse({ items: [{ id: 'x', name: 'ghost', parent: '', dirtype: 0 }], nextPageToken: null }),
+      )
+      await expect(findFolderByPath('ghost')).resolves.toBeNull()
+
+      vi.mocked(fetch).mockResolvedValueOnce(
+        makeResponse({ items: [{ id: 'y', name: 'Ghost', parent: '', dirtype: 1 }], nextPageToken: null }),
+      )
+      await expect(findFolderByPath('ghost')).resolves.toBeNull()
+    })
+
+    it('throws ApiError when the lookup fails', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ error: 'forbidden' }, false, 403))
+      await expect(findFolderByPath('ghost')).rejects.toBeInstanceOf(ApiError)
+    })
   })
 
   describe('listObjectsByPath (defaults and unwrap edge cases)', () => {

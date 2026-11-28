@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1389,13 +1390,11 @@ func TestResetTaskForAttemptSerializesLedgerUpdates(t *testing.T) {
 	errs := make(chan error, taskCount)
 	var wg sync.WaitGroup
 	for i := range taskCount {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			task := clientTaskWithStatus("task-"+strconv.Itoa(i), "assigned")
 			errs <- w.resetTaskForAttempt(context.Background(), task, w.logger)
-		}()
+		})
 	}
 
 	close(start)
@@ -1928,9 +1927,9 @@ func lastPatchWithStatus(t *testing.T, patches []client.TaskPatch, status string
 }
 
 func findPatchWithStatus(patches []client.TaskPatch, status string) (client.TaskPatch, bool) {
-	for i := len(patches) - 1; i >= 0; i-- {
-		if patches[i].State() == status {
-			return patches[i], true
+	for _, patche := range slices.Backward(patches) {
+		if patche.State() == status {
+			return patche, true
 		}
 	}
 	return client.TaskPatch{}, false

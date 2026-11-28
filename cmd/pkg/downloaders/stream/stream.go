@@ -117,7 +117,7 @@ func (e *Engine) Start(ctx context.Context) error {
 	if clientCfg.DisableTrackers {
 		return nil
 	}
-	for _, tracker := range strings.Split(core.BTTrackers(e.cfg.Aria2.BtTrackers), ",") {
+	for tracker := range strings.SplitSeq(core.BTTrackers(e.cfg.Aria2.BtTrackers), ",") {
 		if tracker = strings.TrimSpace(tracker); tracker != "" {
 			e.trackers = append(e.trackers, []string{tracker})
 		}

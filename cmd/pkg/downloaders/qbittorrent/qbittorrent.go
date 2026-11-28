@@ -514,7 +514,7 @@ func (q QBittorrent) CanExportTorrentMetadata(ctx context.Context) bool {
 
 func webAPIVersionAtLeast(version string, min [3]int) bool {
 	parts := strings.SplitN(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(version), "v")), ".", 3)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		value := 0
 		if i < len(parts) {
 			digits := parts[i]
@@ -675,7 +675,7 @@ func qbittorrentTrackingTag(taskID string) string {
 }
 
 func torrentHasTag(tags string, want string) bool {
-	for _, tag := range strings.Split(tags, ",") {
+	for tag := range strings.SplitSeq(tags, ",") {
 		if strings.TrimSpace(tag) == want {
 			return true
 		}

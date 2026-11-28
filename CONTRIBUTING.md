@@ -31,6 +31,14 @@ pnpm test:cf          # Integration tests (Cloudflare Workers runtime)
 pnpm e2e              # Playwright E2E tests
 ```
 
+The downloader in `cmd/` has its own Go gates, which CI runs from `cmd/`:
+
+```sh
+gofmt -l .            # Formatting; lists files that need gofmt -w
+go fix -diff ./...    # Modernizations for the Go version in go.mod; apply with go fix ./...
+bash scripts/test-coverage.sh   # Tests with the coverage threshold
+```
+
 ### Test boundaries
 
 - Backend unit tests use `*.test.ts`, run in Node, and must not create a database-backed application.
@@ -77,6 +85,7 @@ A code-review-only approval (reading the diff without visiting the preview) is *
 
 - All PRs share one staging D1 database (`zpan-db-preview`) — data persists across deployments
 - A dev storage backend is pre-configured, so file upload works out of the box
+- The staging test license unlocks Pro features on every preview without a manual refresh: a preview reports its host to staging Cloud on its first licensing read, and renews the shared certificate when it has expired. Within a minute of another preview's refresh it waits for the next minute, so reload Admin → Licensing if it shows no unlocked features
 - If you need a clean state, coordinate with maintainers
 
 ### Staging test accounts

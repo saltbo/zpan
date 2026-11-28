@@ -37,6 +37,8 @@ jobs:
             echo "$files"
             exit 1
           fi
+      - name: Check go fix
+        run: go fix -diff ./...
       - name: Test with coverage threshold
         run: bash scripts/test-coverage.sh
       - name: Install live downloader engines

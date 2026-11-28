@@ -111,6 +111,7 @@ function makeBindingRepo(state: Partial<LicenseState> = {}) {
     createLicenseBinding,
     updateLicenseBindingAfterRefresh: vi.fn(async () => {}),
     setLicenseRefreshError: vi.fn(async () => {}),
+    claimLicenseRefresh: vi.fn(async () => true),
     clearLicenseBinding,
   } as unknown as LicenseBindingRepo
   return { licenseBinding, createLicenseBinding, clearLicenseBinding }

@@ -26,11 +26,11 @@ func LookPathAny(names ...string) (string, error) {
 
 func ParseLocalEngineURL(raw string, defaultPort string) (LocalEngineURL, error) {
 	normalized := raw
-	if strings.HasPrefix(normalized, "ws://") {
-		normalized = "http://" + strings.TrimPrefix(normalized, "ws://")
+	if after, ok := strings.CutPrefix(normalized, "ws://"); ok {
+		normalized = "http://" + after
 	}
-	if strings.HasPrefix(normalized, "wss://") {
-		normalized = "https://" + strings.TrimPrefix(normalized, "wss://")
+	if after, ok := strings.CutPrefix(normalized, "wss://"); ok {
+		normalized = "https://" + after
 	}
 	parsed, err := url.Parse(normalized)
 	if err != nil {

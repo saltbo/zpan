@@ -499,6 +499,7 @@ const saveShareRoute = authRoute(
       401: errorResponse('Authentication required'),
       403: errorResponse('Forbidden'),
       404: errorResponse('Share not found'),
+      409: errorResponse('The destination folder does not exist (PARENT_FOLDER_NOT_FOUND)'),
       410: errorResponse('Share target deleted'),
       422: errorResponse('Quota exceeded'),
     },

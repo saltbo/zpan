@@ -39,8 +39,6 @@ const STREAM_CHUNK_BODY_LIMIT = 96 * MiB
 export const STREAM_READAHEAD_BYTES = 64 * MiB
 // A want older than this is no longer anyone's position.
 export const STREAM_WANT_TTL_MS = 2 * 60 * 1000
-// One response carries at most this much; players ask for the next range.
-export const STREAM_RESPONSE_MAX_BYTES = 32 * MiB
 export const STREAM_POLL_INTERVAL_MS = 1500
 // A response waiting this long for a piece gives up.
 export const STREAM_WAIT_LIMIT_MS = 10 * 60 * 1000
@@ -232,9 +230,9 @@ export interface ByteRange {
   end: number
 }
 
-// The part of a requested range one response carries: a Range header the file
-// can serve, capped so a response ends and the player asks for the next part.
-// Null when the header cannot be served.
+// The range a Range header asks for, clamped to the file, or null when the
+// file cannot serve it. A response carries the whole of it: players such as
+// ExoPlayer take the end of a shorter ranged answer for the end of the file.
 export function streamResponseRange(header: string | undefined, size: number): ByteRange | null {
   if (size === 0) return null
   let start = 0
@@ -250,57 +248,52 @@ export function streamResponseRange(header: string | undefined, size: number): B
     }
     if (start > end || start >= size) return null
   }
-  return { start, end: Math.min(end, start + STREAM_RESPONSE_MAX_BYTES - 1) }
+  return { start, end }
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function* readObject(
-  deps: Pick<Deps, 's3'>,
-  storage: S3StorageCredentials,
-  key: string,
-  start: number,
-  end: number,
-): AsyncGenerator<Uint8Array> {
-  const stream = await deps.s3.getObjectStream(storage, key, `bytes=${start}-${end}`)
-  const reader = stream.getReader()
-  let left = end - start + 1
-  try {
-    while (left > 0) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const part = value.length > left ? value.subarray(0, left) : value
-      left -= part.length
-      yield part
-    }
-  } finally {
-    await reader.cancel().catch(() => {})
-  }
-  if (left > 0) throw new Error(`Object ${key} ended early`)
+// One run of the response's bytes, as an object read that pipes into the body.
+export interface StreamSegment {
+  body: ReadableStream<Uint8Array>
+  length: number
 }
 
-// The file's bytes [range.start, range.end], read from the torrent's chunks as
-// they arrive, or from its files once it is ready. A piece nobody uploaded yet
-// is recorded as wanted and waited for.
-export async function* streamFileBytes(
+// How many storage and database calls one response makes at most. Workers
+// allow 10,000 subrequests per invocation; a response that would go past this
+// ends with an error, and the player reconnects from where it stopped.
+export const STREAM_OPERATION_BUDGET = 8000
+
+// The file's bytes [range.start, range.end] as segments, read from the
+// torrent's chunks as they arrive, or from its file once it is ready. A piece
+// nobody uploaded yet is recorded as wanted and waited for.
+export async function* streamFileSegments(
   deps: TorrentStreamDeps,
   target: StreamTarget,
   range: ByteRange,
-  options: { pollMs?: number; waitLimitMs?: number } = {},
-): AsyncGenerator<Uint8Array> {
+  options: { pollMs?: number; waitLimitMs?: number; operationBudget?: number } = {},
+): AsyncGenerator<StreamSegment> {
   const pollMs = options.pollMs ?? STREAM_POLL_INTERVAL_MS
   const waitLimitMs = options.waitLimitMs ?? STREAM_WAIT_LIMIT_MS
+  let budget = options.operationBudget ?? STREAM_OPERATION_BUDGET
+  const spend = (operations: number) => {
+    budget -= operations
+    if (budget < 0) throw new Error('Stream reached its request budget')
+  }
   const { layout, file, storage } = target
   let position = range.start
   let waitingSince: number | null = null
 
   while (position <= range.end) {
+    spend(1)
     const torrent = await deps.torrents.get(target.torrent.id)
     if (!torrent || !['ready', ...STREAMING_STATUSES].includes(torrent.status)) {
       throw new Error('Torrent is no longer available')
     }
     if (torrent.status === 'ready') {
-      yield* readObject(deps, storage, file.objectKey, position, range.end)
+      spend(1)
+      const body = await deps.s3.getObjectStream(storage, file.objectKey, `bytes=${position}-${range.end}`)
+      yield { body, length: range.end - position + 1 }
       return
     }
     if (!layout) throw new Error('Torrent is no longer available')
@@ -308,6 +301,7 @@ export async function* streamFileBytes(
 
     const global = layout.offset + position
     const piece = Math.floor(global / info.pieceLength)
+    spend(2)
     const chunk = await deps.torrentStream.findChunk(torrent.id, piece)
     await deps.torrentStream.want(torrent.id, piece, new Date())
     if (!chunk) {
@@ -319,36 +313,55 @@ export async function* streamFileBytes(
     waitingSince = null
 
     const chunkStart = chunk.firstPiece * info.pieceLength
-    const chunkEnd = chunkStart + chunk.size - 1
-    const last = Math.min(chunkEnd, layout.offset + range.end)
+    const last = Math.min(chunkStart + chunk.size - 1, layout.offset + range.end)
+    spend(1)
+    let body: ReadableStream<Uint8Array>
     try {
-      for await (const part of readObject(deps, storage, chunk.objectKey, global - chunkStart, last - chunkStart)) {
-        position += part.length
-        yield part
-      }
+      body = await deps.s3.getObjectStream(
+        storage,
+        chunk.objectKey,
+        `bytes=${global - chunkStart}-${last - chunkStart}`,
+      )
     } catch (error) {
       // The torrent became ready and its chunks were purged meanwhile: the loop
-      // reads on from its files.
-      if (!(error instanceof S3ObjectNotFoundError)) throw error
+      // reads on from its file.
+      if (error instanceof S3ObjectNotFoundError) continue
+      throw error
     }
+    const length = last - global + 1
+    position += length
+    yield { body, length }
   }
 }
 
-// An async generator as a response body; canceling the body ends it.
-export function generatorStream(generator: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const { done, value } = await generator.next()
-        if (done) controller.close()
-        else controller.enqueue(value)
-      } catch (error) {
-        console.error(`torrents.stream.read_failed error=${(error as Error).message}`)
-        controller.error(error)
+type FixedLengthStreamConstructor = new (length: number) => TransformStream<Uint8Array, Uint8Array>
+
+// The segments piped into one response body of `length` bytes. On Workers the
+// body is a FixedLengthStream: its pipes are the runtime's own, so the bytes
+// cost no script CPU time, and the response keeps its Content-Length, which
+// Workers drops from a body of unknown length. `done` settles when the body is
+// complete, the player went away, or reading failed, which ends the body with
+// an error.
+export function segmentsBody(
+  segments: AsyncGenerator<StreamSegment>,
+  length: number,
+): { body: ReadableStream<Uint8Array>; done: Promise<void> } {
+  const FixedLength = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream
+  const { readable, writable } = FixedLength ? new FixedLength(length) : new TransformStream<Uint8Array, Uint8Array>()
+  const done = (async () => {
+    try {
+      for await (const segment of segments) {
+        await segment.body.pipeTo(writable, { preventClose: true })
       }
-    },
-    async cancel() {
-      await generator.return(undefined)
-    },
-  })
+      await writable.close()
+    } catch (error) {
+      // A player that went away cancels the body with no reason; anything else
+      // is a failed read.
+      if (error !== undefined)
+        console.error(`torrents.stream.read_failed error=${String((error as Error)?.message ?? error)}`)
+      await writable.abort(error).catch(() => {})
+      await segments.return(undefined).catch(() => {})
+    }
+  })()
+  return { body: readable, done }
 }

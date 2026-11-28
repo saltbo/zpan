@@ -10,7 +10,7 @@ import {
   type SortingState,
   useReactTable,
 } from '@tanstack/react-table'
-import { ChevronDown, Clock3, FolderOpen, FolderPlus, FolderUp, Upload } from 'lucide-react'
+import { ChevronDown, Clock3, FolderOpen, FolderPlus, FolderUp, FolderX, Upload } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -34,6 +34,7 @@ import {
   createMediaLibrary,
   deleteMediaLibrary,
   deleteObject,
+  findFolderByPath,
   getObject,
   listMediaLibraries,
   listObjectsByPath,
@@ -277,6 +278,14 @@ export function FileManager({
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
+  })
+  // The listing of a path with no folder is empty, which would read as an empty
+  // folder (issue #784). Children left under a missing folder by older writes
+  // still list, so the not-found state is only for a path with nothing in it.
+  const folderQuery = useQuery({
+    queryKey: ['objects', 'folder', currentPath],
+    queryFn: () => findFolderByPath(currentPath),
+    enabled: !dataSource && currentPath !== '',
   })
   const mutations = useFileMutations(currentPath)
   const conflict = useConflictResolver()
@@ -592,7 +601,7 @@ export function FileManager({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [resolvedCapabilities.selection, selectedIds, table])
 
-  if (query.isLoading) {
+  if (query.isLoading || folderQuery.isLoading) {
     return (
       <div className="flex items-center justify-center py-20 text-muted-foreground">
         <p>{t('common.loading')}</p>
@@ -634,17 +643,21 @@ export function FileManager({
     dropzoneRef.current?.openDirectoryDialog()
   }
 
+  const folderMissing = folderQuery.data === null && items.length === 0
+  const canCreateFolder = resolvedCapabilities.createFolder && !folderMissing
+  const canUpload = resolvedCapabilities.upload && !folderMissing
+
   const fileActions =
-    resolvedCapabilities.createFolder || resolvedCapabilities.upload || extraHeaderActions ? (
+    canCreateFolder || canUpload || extraHeaderActions ? (
       <>
         {extraHeaderActions}
-        {resolvedCapabilities.createFolder && (
+        {canCreateFolder && (
           <Button variant="outline" size="sm" onClick={() => setShowNewFolder(true)}>
             <FolderPlus />
             <span className="sr-only sm:not-sr-only">{t('files.newFolder')}</span>
           </Button>
         )}
-        {resolvedCapabilities.upload && (
+        {canUpload && (
           <DropdownMenu modal={false} open={!dataSource && uploadMenuOpen} onOpenChange={handleUploadMenuOpenChange}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -705,6 +718,15 @@ export function FileManager({
         {listFailed ? (
           <div className="p-4">
             <LoadErrorAlert error={query.error} onRetry={() => query.refetch()} retrying={query.isFetching} />
+          </div>
+        ) : folderMissing ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-20 text-center text-muted-foreground">
+            <FolderX className="h-16 w-16" />
+            <p className="font-medium text-foreground">{t('files.folderNotFound.title')}</p>
+            <p className="text-sm">{t('files.folderNotFound.description')}</p>
+            <Button variant="outline" size="sm" onClick={() => navigateToPath('')}>
+              {t('files.folderNotFound.back', { name: rootName ?? t('files.title') })}
+            </Button>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-muted-foreground">
@@ -856,7 +878,7 @@ export function FileManager({
     </div>
   )
 
-  if (!resolvedCapabilities.upload && !resolvedCapabilities.dragAndDrop) {
+  if (folderMissing || (!resolvedCapabilities.upload && !resolvedCapabilities.dragAndDrop)) {
     return content
   }
 
