@@ -470,3 +470,29 @@ func TestLoadParsesStreamingEngine(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteConfigKeepsTheStreamingEngineSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := Config{
+		ServerURL:           "http://localhost:5173",
+		DownloadDir:         "/downloads",
+		StateDir:            "/state",
+		MaxConcurrentTasks:  1,
+		StreamEnabled:       false,
+		StreamListenPort:    7000,
+		StreamDownloadLimit: 2_000_000,
+		StreamUploadLimit:   500_000,
+	}
+	if err := WriteConfig(path, cfg, "token"); err != nil {
+		t.Fatal(err)
+	}
+	v := viper.New()
+	v.SetConfigFile(path)
+	loaded, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.StreamEnabled || loaded.StreamListenPort != 7000 || loaded.StreamDownloadLimit != 2_000_000 || loaded.StreamUploadLimit != 500_000 {
+		t.Fatalf("reloaded stream config = %v %d %d %d", loaded.StreamEnabled, loaded.StreamListenPort, loaded.StreamDownloadLimit, loaded.StreamUploadLimit)
+	}
+}

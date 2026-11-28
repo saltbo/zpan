@@ -220,6 +220,8 @@ func WriteDefaultConfig(path string, serverURL string) error {
 		PollInterval:       5 * time.Second,
 		MaxConcurrentTasks: 5,
 		BTListenPort:       6881,
+		StreamEnabled:      true,
+		StreamListenPort:   6882,
 		SeedEnabled:        true,
 		SeedDuration:       time.Hour,
 		SeedCacheLimit:     10_000_000_000,
@@ -282,6 +284,15 @@ func configYAML(cfg Config, includeRuntimeHints bool) string {
 	fmt.Fprintf(&b, "    cache_limit: %s\n", yamlString(formatSeedCacheLimit(cfg.SeedCacheLimit)))
 	fmt.Fprintf(&b, "    ratio: %s\n", strconv.FormatFloat(cfg.SeedRatio, 'f', -1, 64))
 	fmt.Fprintf(&b, "    max_concurrent: %d\n", nonZero(cfg.SeedMaxConcurrent, 10))
+	b.WriteString("  stream:\n")
+	fmt.Fprintf(&b, "    enabled: %t\n", cfg.StreamEnabled)
+	fmt.Fprintf(&b, "    listen_port: %d\n", nonZero(cfg.StreamListenPort, 6882))
+	if cfg.StreamDownloadLimit > 0 {
+		fmt.Fprintf(&b, "    download_limit: %s\n", yamlString(strconv.FormatInt(cfg.StreamDownloadLimit, 10)))
+	}
+	if cfg.StreamUploadLimit > 0 {
+		fmt.Fprintf(&b, "    upload_limit: %s\n", yamlString(strconv.FormatInt(cfg.StreamUploadLimit, 10)))
+	}
 	if cfg.Scrape.Enabled {
 		b.WriteString("  scrape:\n")
 		b.WriteString("    enabled: true\n")
