@@ -457,9 +457,10 @@ last piece of its largest file as soon as the dictionary is reported, so the
 start and the container index (which MP4 and MKV often keep at the end) are on
 their way before the player asks. From each wanted piece to the end of its
 readahead, the downloader takes the verified pieces the engine has and uploads
-runs of them, at most 32 MiB or one piece each
-(`PUT …/torrent-stream/chunks/{firstPiece}`), stopping at the first piece not
-downloaded yet. The server hashes every piece again before it stores the chunk
+runs of them (`PUT …/torrent-stream/chunks/{firstPiece}`), stopping at the
+first piece not downloaded yet. The first run after a wanted piece is at most
+1 MiB, because a player waits for it, and each next one doubles up to 32 MiB;
+a run always holds at least one piece. The server hashes every piece again before it stores the chunk
 at `bt/<infoHash>/stream/<first>-<count>` and records it in
 `torrent_stream_chunks`; a piece that does not match refuses the chunk.
 

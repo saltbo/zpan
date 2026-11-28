@@ -199,9 +199,17 @@ func storedPieces(chunks []client.TorrentStreamChunk) map[int]bool {
 	return stored
 }
 
+// firstChunkBytes is how much the first chunk after a wanted piece carries: a
+// player waits for it, so it goes up as soon as it is small enough to arrive
+// quickly. Each next chunk doubles, up to the server's limit.
+var firstChunkBytes int64 = 1 << 20
+
 // uploadRuns uploads pieces [from, to) that the server does not hold, as runs
-// of consecutive intact pieces of at most maxChunkBytes (or one piece).
+// of consecutive intact pieces, the first of at most firstChunkBytes and the
+// next ones twice as large each up to maxChunkBytes (a run always holds at
+// least one piece).
 func (s *torrentStreamer) uploadRuns(ctx context.Context, state client.TorrentStreamState, stored map[int]bool, from, to int) error {
+	limit := min(firstChunkBytes, state.MaxChunkBytes)
 	var run bytes.Buffer
 	first := -1
 	flush := func() error {
@@ -222,6 +230,7 @@ func (s *torrentStreamer) uploadRuns(ctx context.Context, state client.TorrentSt
 		}
 		run.Reset()
 		first = -1
+		limit = min(limit*2, state.MaxChunkBytes)
 		return nil
 	}
 	for piece := from; piece < to; piece++ {
@@ -239,7 +248,7 @@ func (s *torrentStreamer) uploadRuns(ctx context.Context, state client.TorrentSt
 			// The engine fetches from here on; the next tick goes on.
 			break
 		}
-		if first >= 0 && int64(run.Len()+len(data)) > state.MaxChunkBytes {
+		if first >= 0 && int64(run.Len()+len(data)) > limit {
 			if err := flush(); err != nil {
 				return err
 			}
