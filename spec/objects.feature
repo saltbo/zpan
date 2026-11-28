@@ -129,6 +129,21 @@ Feature: Objects
     When it is moved to a new parent
     Then its location is updated
 
+  @objects/parent-must-exist @api
+  Scenario: A write into a folder that does not exist is refused
+    Given a folder path that names no live folder in the space
+    When a folder or file is created there, or an object is moved, copied, transferred, or saved from a share into it
+    Then the API responds 409 with reason PARENT_FOLDER_NOT_FOUND and a message in the request's language
+    And nothing is stored and no quota is used
+
+  @objects/folder-not-found @web
+  Scenario: Opening a folder that does not exist says so
+    Given a link to a folder path that names no live folder, such as a stale bookmark
+    When the user opens it in the file browser
+    Then the page says the folder was not found, not that it is empty
+    And it offers a way back to the space's root
+    And it offers no upload or new-folder action there
+
   @objects/complete-upload @api
   Scenario: An upload is completed
     Given a draft object whose slices were uploaded to S3
