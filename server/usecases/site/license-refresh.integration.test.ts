@@ -481,8 +481,8 @@ describe('runLicensingRefresh', () => {
     const db = makeDb()
     await seedBinding(db, { lastRefreshAt: nowSec() - 600 })
     const repo = createLicenseBindingRepo(db)
-    // Simulate a concurrent disconnect: the binding disappears between the
-    // dedup check and performRefresh reloading the state.
+    // Simulate a concurrent disconnect: the binding disappears right after the
+    // first read, so the refresh claim (which needs an active binding) fails.
     const loadLicenseState = repo.loadLicenseState
     let loads = 0
     const racingRepo = {
@@ -500,7 +500,7 @@ describe('runLicensingRefresh', () => {
 
     await runLicensingRefresh({ licenseBinding: racingRepo, licensingCloud: fakeCloud(refresh) }, CLOUD_URL)
 
-    expect(loads).toBe(2)
+    expect(loads).toBe(1)
     expect(refresh).not.toHaveBeenCalled()
     expect(logSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()

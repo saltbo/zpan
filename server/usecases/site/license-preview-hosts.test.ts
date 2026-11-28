@@ -2,7 +2,7 @@
 import { generateKeys, sign } from 'paseto-ts/v4'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { trustLicenseKeyForTesting, untrustLicenseKeyForTesting } from '../../domain/license-keys'
-import { certificateAwaitsHost, type VerifyCertificateOptions, verifyCertificateResult } from './licensing'
+import { certificateNeedsPreviewRefresh, type VerifyCertificateOptions, verifyCertificateResult } from './licensing'
 
 const STAGING_CLOUD = 'https://staging-zpan-cloud.saltbo.workers.dev'
 const PRODUCTION_CLOUD = 'https://cloud.zpan.space'
@@ -103,10 +103,10 @@ describe('host check for a production certificate', () => {
   })
 })
 
-describe('certificateAwaitsHost', () => {
+describe('certificateNeedsPreviewRefresh', () => {
   const NEW_HOST = 'feat-new-zpan.saltbo.workers.dev'
   const awaits = (cert: string, options: Partial<VerifyCertificateOptions>) =>
-    certificateAwaitsHost(cert, { instanceId: 'inst-1', cloudBaseUrl: STAGING_CLOUD, ...options })
+    certificateNeedsPreviewRefresh(cert, { instanceId: 'inst-1', cloudBaseUrl: STAGING_CLOUD, ...options })
 
   it('is true for an unlisted preview host the staging key may authorize', () => {
     expect(awaits(stagingCert(PREVIEW_HOSTS), { currentHost: NEW_HOST })).toBe(true)
@@ -127,10 +127,15 @@ describe('certificateAwaitsHost', () => {
     expect(awaits(stagingCert(PREVIEW_HOSTS), { currentHost: host })).toBe(false)
   })
 
+  it('is true for an expired certificate, listed host or not', () => {
+    const expired = stagingCert(PREVIEW_HOSTS, { expiresAt: Math.floor(Date.now() / 1000) - 1 })
+    expect(awaits(expired, { currentHost: NEW_HOST })).toBe(true)
+    expect(awaits(expired, { currentHost: PREVIEW_HOSTS[0] })).toBe(true)
+    expect(awaits(expired, { currentHost: 'drive.example.com' })).toBe(false)
+  })
+
   it('is false when another claim fails', () => {
     expect(awaits(stagingCert(PREVIEW_HOSTS), { instanceId: 'other', currentHost: NEW_HOST })).toBe(false)
-    const expired = stagingCert(PREVIEW_HOSTS, { expiresAt: Math.floor(Date.now() / 1000) - 1 })
-    expect(awaits(expired, { currentHost: NEW_HOST })).toBe(false)
     expect(awaits(stagingCert(PREVIEW_HOSTS), { cloudBaseUrl: PRODUCTION_CLOUD, currentHost: NEW_HOST })).toBe(false)
   })
 

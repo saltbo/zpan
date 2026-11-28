@@ -28,7 +28,12 @@ function nowSec(): number {
   return Math.floor(Date.now() / 1000)
 }
 
-function signCert(instanceId: string, authorizedHosts: string[], issuer = STAGING_CLOUD): string {
+function signCert(
+  instanceId: string,
+  authorizedHosts: string[],
+  issuer = STAGING_CLOUD,
+  expiresAt = nowSec() + 3600,
+): string {
   const now = nowSec()
   return sign(TEST_SECRET, {
     type: 'zpan.license',
@@ -39,9 +44,9 @@ function signCert(instanceId: string, authorizedHosts: string[], issuer = STAGIN
     edition: 'business',
     authorizedHosts,
     licenseValidUntil: now + 365 * 24 * 60 * 60,
-    issuedAt: now,
-    notBefore: now,
-    expiresAt: now + 3600,
+    issuedAt: now - 7200,
+    notBefore: now - 7200,
+    expiresAt,
   })
 }
 
@@ -57,7 +62,12 @@ function cloudRefreshResponse(instanceId: string, authorizedHosts: string[], ref
 
 type TestApp = Awaited<ReturnType<typeof createTestApp>>
 
-async function seedBinding(db: TestApp['db'], authorizedHosts: string[], lastRefreshAt = nowSec() - 3600) {
+async function seedBinding(
+  db: TestApp['db'],
+  authorizedHosts: string[],
+  lastRefreshAt = nowSec() - 3600,
+  expiresAt = nowSec() + 3600,
+) {
   const instanceId = await createInstanceRepo(db).getOrCreateInstanceId()
   await createLicenseBindingRepo(db).createLicenseBinding({
     cloudBindingId: 'bind-1',
@@ -65,8 +75,8 @@ async function seedBinding(db: TestApp['db'], authorizedHosts: string[], lastRef
     cloudAccountId: 'acct-1',
     cloudStoreId: 'store-1',
     refreshToken: 'stored-token',
-    cachedCert: signCert(instanceId, authorizedHosts),
-    cachedExpiresAt: nowSec() + 3600,
+    cachedCert: signCert(instanceId, authorizedHosts, STAGING_CLOUD, expiresAt),
+    cachedExpiresAt: expiresAt,
     lastRefreshAt,
   })
   return instanceId
@@ -172,6 +182,43 @@ describe('Licensing on Worker Previews', () => {
 
     expect(await entitlements(app, PREVIEW_B, headers)).toMatchObject({ active: false })
     expect(refreshCalls()).toHaveLength(0)
+  })
+
+  it('renews an expired certificate on a listed preview [spec: licensing/preview-expired]', async () => {
+    const { app, db } = await previewApp()
+    const headers = await authedHeaders(app)
+    const instanceId = await seedBinding(db, [PREVIEW_A, PREVIEW_B], nowSec() - 86400, nowSec() - 60)
+    vi.mocked(fetch).mockResolvedValueOnce(cloudRefreshResponse(instanceId, [PREVIEW_A, PREVIEW_B]))
+
+    expect(await entitlements(app, PREVIEW_A, headers)).toMatchObject({ active: true })
+    expect(refreshCalls()).toHaveLength(1)
+  })
+
+  it('sends one refresh when a manual refresh races a preview refresh [spec: licensing/preview-refresh-throttled]', async () => {
+    const { app, db } = await previewApp()
+    const headers = await adminHeaders(app)
+    const instanceId = await seedBinding(db, [PREVIEW_A])
+    // Cloud answers the first refresh slowly and rejects a second use of the same token.
+    const used = new Set<string>()
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      const token = new Headers((init as RequestInit).headers).get('Authorization') ?? ''
+      if (used.has(token)) return new Response('{}', { status: 401 })
+      used.add(token)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return cloudRefreshResponse(instanceId, [PREVIEW_B, PREVIEW_A])
+    })
+
+    const [auto, manual] = await Promise.all([
+      entitlements(app, PREVIEW_B, headers),
+      app.request(`https://${PREVIEW_B}/api/site/licensing/refresh-runs`, { method: 'POST', headers }),
+    ])
+
+    expect(manual.status).toBe(200)
+    expect(refreshCalls()).toHaveLength(1)
+    const state = await createLicenseBindingRepo(db).loadLicenseState()
+    expect(state.status).toBe('active')
+    expect(state.refreshToken).toBe('rotated-token')
+    expect(auto.active || (await entitlements(app, PREVIEW_B, headers)).active).toBe(true)
   })
 
   it('does not report a host the signing key cannot authorize [spec: licensing/preview-new-host]', async () => {
