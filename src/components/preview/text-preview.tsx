@@ -69,7 +69,7 @@ function MarkdownRenderer({ content }: { content: string }) {
 
   const { Markdown, remarkGfm } = modules
   return (
-    <div className="prose prose-sm dark:prose-invert max-w-none p-4">
+    <div className="prose prose-sm prose-zpan max-w-none p-4">
       <Markdown remarkPlugins={[remarkGfm]}>{content}</Markdown>
     </div>
   )

@@ -115,6 +115,62 @@ test.describe('Preview with mocked files', () => {
     await expect(dialog.locator('p', { hasText: 'config.json' })).toBeVisible()
   })
 
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`desktop: markdown renders as a document in ${colorScheme} theme @desktop [spec: objects/preview-markdown]`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme })
+      await signUpAndGoToFiles(page)
+
+      await setupPreviewMocks(page, { name: 'rich.md', type: 'text/markdown', size: 140, fixture: 'rich.md' })
+      await page.reload()
+      await page.getByRole('button', { name: 'rich.md' }).click()
+
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByRole('heading', { level: 1, name: 'Heading 1' })).toBeVisible({ timeout: 10000 })
+
+      // The rendered document, apart from the dialog's own title.
+      const doc = dialog.locator('.prose')
+      const style = (selector: string, prop: string) =>
+        doc
+          .locator(selector)
+          .first()
+          .evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop)
+      const px = async (selector: string, prop: string) => Number.parseFloat(await style(selector, prop))
+
+      const body = await px(':scope > p', 'font-size')
+      expect(await px('h1', 'font-size')).toBeGreaterThan(body)
+      expect(await px('h2', 'font-size')).toBeGreaterThan(body)
+      expect(Number(await style('h1', 'font-weight'))).toBeGreaterThanOrEqual(600)
+      expect(await style('ul', 'list-style-type')).toBe('disc')
+      expect(await style('ol', 'list-style-type')).toBe('decimal')
+      expect(await px('blockquote', 'border-left-width')).toBeGreaterThan(0)
+      const box = async (selector: string) => (await doc.locator(selector).first().boundingBox())!
+      const [h1, h2, ul, ol] = await Promise.all(['h1', 'h2', 'ul', 'ol'].map(box))
+      expect(h2.y - (h1.y + h1.height)).toBeGreaterThan(8)
+      expect(ol.y - (ul.y + ul.height)).toBeGreaterThan(8)
+      expect(await style('pre', 'background-color')).not.toBe('rgba(0, 0, 0, 0)')
+      expect(await style('p code', 'background-color')).not.toBe('rgba(0, 0, 0, 0)')
+
+      // Colours come from the theme: text is the foreground token, the link is primary.
+      const tokens = await page.evaluate(() => {
+        const probe = document.createElement('span')
+        document.body.append(probe)
+        probe.className = 'text-foreground'
+        const foreground = getComputedStyle(probe).color
+        probe.className = 'text-primary'
+        const primary = getComputedStyle(probe).color
+        probe.remove()
+        return { foreground, primary }
+      })
+      expect(await style(':scope > p', 'color')).toBe(tokens.foreground)
+      expect(await style('a', 'color')).toBe(tokens.primary)
+      await expect(dialog.getByRole('link', { name: 'link' })).toHaveAttribute('href', 'https://zpan.space')
+      if (colorScheme === 'dark') await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+      else await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+    })
+  }
+
   test('desktop: text file renders in centered dialog @desktop', async ({ page }) => {
     await signUpAndGoToFiles(page)
 

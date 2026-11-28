@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -115,6 +116,47 @@
   --color-sidebar-ring: var(--zpan-theme-ring);
   --zpan-scrollbar-thumb: oklch(0.52 0.018 252);
   --zpan-scrollbar-thumb-hover: var(--zpan-theme-primary);
+}
+
+/* Rendered Markdown (the file preview). Pair with `prose`: the plugin sets sizes
+   and spacing, this sets colours from the theme tokens, which already switch in
+   dark mode, so no `prose-invert` is needed. */
+@utility prose-zpan {
+  --tw-prose-body: var(--color-foreground);
+  --tw-prose-headings: var(--color-foreground);
+  --tw-prose-lead: var(--color-muted-foreground);
+  --tw-prose-links: var(--color-primary);
+  --tw-prose-bold: var(--color-foreground);
+  --tw-prose-counters: var(--color-muted-foreground);
+  --tw-prose-bullets: var(--color-muted-foreground);
+  --tw-prose-hr: var(--color-border);
+  --tw-prose-quotes: var(--color-muted-foreground);
+  --tw-prose-quote-borders: var(--color-border);
+  --tw-prose-captions: var(--color-muted-foreground);
+  --tw-prose-kbd: var(--color-foreground);
+  --tw-prose-kbd-shadows: var(--color-border);
+  --tw-prose-code: var(--color-foreground);
+  --tw-prose-pre-code: var(--color-foreground);
+  --tw-prose-pre-bg: var(--color-muted);
+  --tw-prose-th-borders: var(--color-border);
+  --tw-prose-td-borders: var(--color-border);
+
+  /* Titles are semibold across the product. */
+  & :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 600;
+  }
+
+  /* Inline code as a muted chip instead of the plugin's literal backticks. */
+  & code:not(pre code) {
+    border-radius: var(--radius-sm);
+    background-color: var(--color-muted);
+    padding: 0.125rem 0.375rem;
+    font-weight: 400;
+  }
+  & code:not(pre code)::before,
+  & code:not(pre code)::after {
+    content: none;
+  }
 }
 
 @layer base {
