@@ -25,8 +25,13 @@ type Config struct {
 	BTListenPort       int
 	// StreamEnabled runs StremThru adds on the built-in streaming engine,
 	// listening on StreamListenPort (docs/design/torrents.md §14).
-	StreamEnabled         bool
-	StreamListenPort      int
+	StreamEnabled    bool
+	StreamListenPort int
+	// StreamDownloadLimit and StreamUploadLimit cap the streaming engine in
+	// bytes per second; 0 is unlimited. The configured engine's own limits do
+	// not reach it.
+	StreamDownloadLimit   int64
+	StreamUploadLimit     int64
 	Aria2URL              string
 	Aria2Secret           string
 	QBittorrentURL        string
@@ -111,34 +116,44 @@ func Load(v *viper.Viper) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	streamDownloadLimit, err := parseBytes(v.GetString("downloader.stream.download_limit"))
+	if err != nil {
+		return Config{}, fmt.Errorf("downloader.stream.download_limit: %w", err)
+	}
+	streamUploadLimit, err := parseBytes(v.GetString("downloader.stream.upload_limit"))
+	if err != nil {
+		return Config{}, fmt.Errorf("downloader.stream.upload_limit: %w", err)
+	}
 	seedCacheLimit, err := parseBytes(v.GetString("downloader.seed.cache_limit"))
 	if err != nil {
 		return Config{}, err
 	}
 
 	cfg := Config{
-		ServerURL:          strings.TrimRight(v.GetString("server_url"), "/"),
-		Token:              v.GetString("token"),
-		Engine:             v.GetString("downloader.engine"),
-		DownloadDir:        v.GetString("downloader.download_dir"),
-		StateDir:           v.GetString("downloader.state_dir"),
-		GeoIPDBPath:        v.GetString("downloader.geoip_db"),
-		PollInterval:       interval,
-		MaxConcurrentTasks: v.GetInt("downloader.max_concurrent_tasks"),
-		BTListenPort:       v.GetInt("downloader.bt_listen_port"),
-		StreamEnabled:      v.GetBool("downloader.stream.enabled"),
-		StreamListenPort:   v.GetInt("downloader.stream.listen_port"),
-		Aria2URL:           v.GetString("downloader.aria2.url"),
-		Aria2Secret:        v.GetString("downloader.aria2.secret"),
-		QBittorrentURL:     v.GetString("downloader.qbittorrent.url"),
-		QBittorrentUser:    v.GetString("downloader.qbittorrent.username"),
-		QBittorrentPass:    v.GetString("downloader.qbittorrent.password"),
-		QBittorrentAPIKey:  strings.TrimSpace(v.GetString("downloader.qbittorrent.api_key")),
-		SeedEnabled:        v.GetBool("downloader.seed.enabled"),
-		SeedDuration:       seedDuration,
-		SeedCacheLimit:     seedCacheLimit,
-		SeedRatio:          v.GetFloat64("downloader.seed.ratio"),
-		SeedMaxConcurrent:  v.GetInt("downloader.seed.max_concurrent"),
+		ServerURL:           strings.TrimRight(v.GetString("server_url"), "/"),
+		Token:               v.GetString("token"),
+		Engine:              v.GetString("downloader.engine"),
+		DownloadDir:         v.GetString("downloader.download_dir"),
+		StateDir:            v.GetString("downloader.state_dir"),
+		GeoIPDBPath:         v.GetString("downloader.geoip_db"),
+		PollInterval:        interval,
+		MaxConcurrentTasks:  v.GetInt("downloader.max_concurrent_tasks"),
+		BTListenPort:        v.GetInt("downloader.bt_listen_port"),
+		StreamEnabled:       v.GetBool("downloader.stream.enabled"),
+		StreamListenPort:    v.GetInt("downloader.stream.listen_port"),
+		StreamDownloadLimit: streamDownloadLimit,
+		StreamUploadLimit:   streamUploadLimit,
+		Aria2URL:            v.GetString("downloader.aria2.url"),
+		Aria2Secret:         v.GetString("downloader.aria2.secret"),
+		QBittorrentURL:      v.GetString("downloader.qbittorrent.url"),
+		QBittorrentUser:     v.GetString("downloader.qbittorrent.username"),
+		QBittorrentPass:     v.GetString("downloader.qbittorrent.password"),
+		QBittorrentAPIKey:   strings.TrimSpace(v.GetString("downloader.qbittorrent.api_key")),
+		SeedEnabled:         v.GetBool("downloader.seed.enabled"),
+		SeedDuration:        seedDuration,
+		SeedCacheLimit:      seedCacheLimit,
+		SeedRatio:           v.GetFloat64("downloader.seed.ratio"),
+		SeedMaxConcurrent:   v.GetInt("downloader.seed.max_concurrent"),
 		Scrape: ScrapeConfig{
 			Enabled:      v.GetBool("downloader.scrape.enabled"),
 			TMDBToken:    strings.TrimSpace(v.GetString("downloader.scrape.tmdb_token")),

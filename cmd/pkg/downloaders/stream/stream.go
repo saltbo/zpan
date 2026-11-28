@@ -24,6 +24,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
+	"golang.org/x/time/rate"
 
 	"github.com/saltbo/zpan/internal/downloader"
 	"github.com/saltbo/zpan/pkg/downloaders/core"
@@ -96,6 +97,12 @@ func (e *Engine) Start(ctx context.Context) error {
 	clientCfg.DataDir = stateDir
 	clientCfg.ListenPort = e.cfg.StreamListenPort
 	clientCfg.Seed = true
+	if limit := e.cfg.StreamDownloadLimit; limit > 0 {
+		clientCfg.DownloadRateLimiter = rate.NewLimiter(rate.Limit(limit), int(max(limit, 1<<20)))
+	}
+	if limit := e.cfg.StreamUploadLimit; limit > 0 {
+		clientCfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(limit), int(max(limit, 1<<20)))
+	}
 	clientCfg.Slogger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	if e.configure != nil {
 		e.configure(clientCfg)

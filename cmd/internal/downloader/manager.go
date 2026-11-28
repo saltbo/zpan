@@ -483,6 +483,8 @@ func (m *Manager) downloaderConfig() Config {
 		BTListenPort:           m.cfg.BTListenPort,
 		StreamEnabled:          m.cfg.StreamEnabled,
 		StreamListenPort:       m.cfg.StreamListenPort,
+		StreamDownloadLimit:    m.cfg.StreamDownloadLimit,
+		StreamUploadLimit:      m.cfg.StreamUploadLimit,
 		MaxConcurrentDownloads: aria2MaxConcurrentDownloads(m.cfg),
 		SeedEnabled:            m.cfg.SeedEnabled,
 		SeedDuration:           m.cfg.SeedDuration,

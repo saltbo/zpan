@@ -467,7 +467,8 @@ at `bt/<infoHash>/stream/<first>-<count>` and records it in
 runs those on its built-in streaming engine, a BitTorrent client in the
 downloader process (`anacrolix/torrent`), on by default
 (`downloader.stream.enabled`, listening on `downloader.stream.listen_port`,
-6882). It gives the wanted pieces and their readahead the highest priority,
+6882). The configured engine's speed limits do not reach it, so it has its own,
+`downloader.stream.download_limit` and `upload_limit`, unlimited by default. It gives the wanted pieces and their readahead the highest priority,
 wherever a player seeks, and hands over pieces it verified itself. Neither
 qBittorrent's Web API nor Aria2 can prioritize single pieces, which is why the
 StremThru adds run elsewhere. The engine stores a torrent under its task folder

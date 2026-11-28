@@ -15,6 +15,8 @@ type Config struct {
 	BTListenPort           int
 	StreamEnabled          bool
 	StreamListenPort       int
+	StreamDownloadLimit    int64
+	StreamUploadLimit      int64
 	MaxConcurrentDownloads int
 	SeedEnabled            bool
 	SeedDuration           time.Duration
