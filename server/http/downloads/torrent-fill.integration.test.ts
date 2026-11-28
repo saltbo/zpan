@@ -1720,6 +1720,8 @@ describe('streaming a torrent while it downloads', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect((await putChunk(ctx.app, dl, task, 2, pieces(torrent, 2, 3))).status).toBe(201)
     expect(new Uint8Array(await acrossBody)).toEqual(torrent.files[0].bytes.slice(32700, 32800))
+    // The piece a player reads now comes first.
+    expect((await streamState(ctx.app, dl, task)).body.wants[0]).toBe(2)
     expect((await streamState(ctx.app, dl, task)).body.chunks).toEqual([
       { firstPiece: 0, pieceCount: 2 },
       { firstPiece: 2, pieceCount: 1 },

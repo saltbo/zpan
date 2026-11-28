@@ -7076,7 +7076,7 @@ type TorrentStreamState struct {
 	// ReadaheadBytes How far past each wanted piece to upload, in bytes.
 	ReadaheadBytes int `json:"readaheadBytes"`
 
-	// Wants Pieces players wait for or read from, ascending. Empty when nobody streams the torrent.
+	// Wants Pieces players wait for or read from, the most recently wanted first: where a player just sought or reads now. Empty when nobody streams the torrent.
 	Wants []int `json:"wants"`
 }
 

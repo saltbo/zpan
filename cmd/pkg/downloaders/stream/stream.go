@@ -458,12 +458,18 @@ func (s *pieceSource) Want(pieces []int, readahead int64) {
 	}
 	pieceLength := t.Info().PieceLength
 	window := max(1, int((readahead+pieceLength-1)/pieceLength))
+	// The most recent want is where a player just sought or reads now: its
+	// first pieces come before anything else, then its readahead. Older wants,
+	// such as a position the player left or the container index, come next.
 	want := map[int]torrent.PiecePriority{}
-	for _, first := range pieces {
+	for n, first := range pieces {
 		for i := 0; i < window && first+i < t.NumPieces(); i++ {
-			prio := torrent.PiecePriorityReadahead
-			if i < urgentPieces {
+			prio := torrent.PiecePriorityHigh
+			switch {
+			case n == 0 && i < urgentPieces:
 				prio = torrent.PiecePriorityNow
+			case n == 0:
+				prio = torrent.PiecePriorityReadahead
 			}
 			if current, ok := want[first+i]; !ok || prio > current {
 				want[first+i] = prio

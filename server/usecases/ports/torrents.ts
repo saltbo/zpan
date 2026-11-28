@@ -217,7 +217,7 @@ export interface TorrentStreamRepo {
   insertChunk(input: TorrentStreamChunkRecord & { now: Date }): Promise<void>
   // Records that a player waits for or reads from the piece now.
   want(torrentId: string, piece: number, now: Date): Promise<void>
-  // Pieces wanted since `since`, ascending.
+  // Pieces wanted since `since`, the most recently wanted first.
   listWants(torrentId: string, since: Date): Promise<number[]>
   // Forgets the torrent's chunks and wants and returns the chunks it had.
   purge(torrentId: string): Promise<TorrentStreamChunkRecord[]>

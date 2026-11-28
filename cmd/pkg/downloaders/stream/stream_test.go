@@ -259,3 +259,45 @@ func TestEngineRunsOnlyTorrentSources(t *testing.T) {
 		t.Fatal("an engine that was not started passed its check")
 	}
 }
+
+func TestPieceSourceGivesTheNewestWantTheHighestPriority(t *testing.T) {
+	sw := newSwarm(t)
+	engine := startEngine(t, false)
+	task := listOnlyTask(sw.url)
+	held, err := engine.add(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-held.torrent.GotInfo()
+	metadata, err := torrentFile(held.torrent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.sourceFor(engine, metadata)
+	source, ok := engine.PieceSource(task)
+	if !ok {
+		t.Fatal("no piece source")
+	}
+	priority := func(piece int) torrent.PiecePriority { return held.torrent.PieceState(piece).Priority }
+	// Priorities show once the engine knows which pieces it has on disk.
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		state := held.torrent.PieceState(6)
+		if state.Ok && !state.Checking {
+			break
+		}
+	}
+
+	// A player just sought to piece 5; piece 0 is an older position.
+	source.Want([]int{5, 0}, 2*testPieceLength)
+	if priority(5) != torrent.PiecePriorityNow || priority(6) != torrent.PiecePriorityNow {
+		t.Fatalf("seek target priorities = %v, %v", priority(5), priority(6))
+	}
+	if priority(0) != torrent.PiecePriorityHigh {
+		t.Fatalf("older want priority = %v", priority(0))
+	}
+	// Nobody wants piece 5 any more: it falls back to the rest of the torrent.
+	source.Want([]int{0}, testPieceLength)
+	if priority(5) == torrent.PiecePriorityNow || priority(0) != torrent.PiecePriorityNow {
+		t.Fatalf("after the player moved on: piece 5 %v, piece 0 %v", priority(5), priority(0))
+	}
+}

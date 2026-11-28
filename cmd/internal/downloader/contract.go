@@ -312,8 +312,9 @@ const TorrentStreamCapability = "torrent_stream"
 // TorrentPieceSource hands over the verified pieces of a torrent a task is
 // downloading, so they are uploaded for streaming (docs/design/torrents.md §14).
 type TorrentPieceSource interface {
-	// Want tells the engine the pieces players wait for or read from, and how
-	// many bytes past each to fetch first. Each call replaces the last.
+	// Want tells the engine the pieces players wait for or read from, the most
+	// recently wanted first, and how many bytes past each to fetch first. Each
+	// call replaces the last.
 	Want(pieces []int, readahead int64)
 	// ReadPiece returns the piece once the engine holds it verified.
 	ReadPiece(ctx context.Context, piece int) ([]byte, bool)
