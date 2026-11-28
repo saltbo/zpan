@@ -223,7 +223,14 @@ func (e *Engine) add(ctx context.Context, task downloader.DownloadTask) (*torren
 		_ = files.Close()
 		return nil, err
 	}
-	held = &torrentEntry{torrent: t, storage: files, dir: dir}
+	// The piece source exists from the start, so the uploader never misses it
+	// for the disk reader while the metadata is still arriving.
+	held = &torrentEntry{
+		torrent: t,
+		storage: files,
+		dir:     dir,
+		source:  &pieceSource{torrent: t, dir: dir, prioritized: map[int]bool{}},
+	}
 	e.mu.Lock()
 	e.tasks[task.ID] = held
 	e.mu.Unlock()
@@ -274,7 +281,7 @@ func (e *Engine) Download(ctx context.Context, task downloader.DownloadTask, pro
 	if err := core.SaveMetadata(held.dir, metadata); err != nil {
 		return downloader.Result{}, err
 	}
-	held.sourceFor(e, metadata)
+	held.source.setMetadata(metadata)
 	t.DownloadAll()
 
 	ticker := time.NewTicker(time.Second)
@@ -427,20 +434,10 @@ func (e *Engine) PieceSource(task downloader.DownloadTask) (downloader.TorrentPi
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	held := e.tasks[task.ID]
-	if held == nil || held.source == nil {
+	if held == nil {
 		return nil, false
 	}
 	return held.source, true
-}
-
-// sourceFor makes the task's piece source once its metadata is known.
-func (held *torrentEntry) sourceFor(e *Engine, metadata []byte) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if held.source != nil {
-		return
-	}
-	held.source = &pieceSource{torrent: held.torrent, dir: held.dir, metadata: metadata, prioritized: map[int]bool{}}
 }
 
 // pieceSource hands over the verified pieces of a torrent the engine holds,
@@ -453,6 +450,14 @@ type pieceSource struct {
 	metadata    []byte
 	info        *torrentmeta.Info
 	prioritized map[int]bool
+}
+
+// setMetadata keeps the .torrent file, to read pieces from disk once the engine
+// lets the torrent go.
+func (s *pieceSource) setMetadata(metadata []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.metadata = metadata
 }
 
 func (s *pieceSource) detach() {

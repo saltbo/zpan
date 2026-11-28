@@ -282,12 +282,11 @@ func TestPieceSourceGivesTheNewestWantTheHighestPriority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-held.torrent.GotInfo()
-	metadata, err := torrentFile(held.torrent)
-	if err != nil {
-		t.Fatal(err)
+	// The source is there before the metadata is.
+	if _, ok := engine.PieceSource(task); !ok {
+		t.Fatal("no piece source before the metadata")
 	}
-	held.sourceFor(engine, metadata)
+	<-held.torrent.GotInfo()
 	source, ok := engine.PieceSource(task)
 	if !ok {
 		t.Fatal("no piece source")

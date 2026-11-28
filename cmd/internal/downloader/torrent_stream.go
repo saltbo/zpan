@@ -103,6 +103,7 @@ func (w *TaskRunner) streamTorrent(ctx context.Context, log *slog.Logger, task c
 	streamCtx, cancel := context.WithCancel(ctx)
 	streamLog := log.With("stream", true)
 	source, ok := w.downloader.PieceSource(downloadTask(task))
+	streamLog.Info("streaming torrent pieces", "from_engine", ok)
 	if !ok {
 		source = &diskPieceSource{
 			taskDir: filepath.Join(w.cfg.DownloadDir, task.ID),
