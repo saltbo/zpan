@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { opaqueIdSchema } from './id'
+import { refineObjectName } from './object-name'
 import { torrentVerifyJobRequestSchema } from './torrents'
 
 export const backgroundJobStatusSchema = z.enum(['queued', 'running', 'completed', 'failed', 'canceled'])
@@ -14,7 +15,7 @@ export const archiveCompressJobRequestSchema = z.object({
   type: z.literal('archive_compress'),
   matterIds: z.array(matterIdSchema).min(1).max(200),
   targetFolder: z.string().optional(),
-  outputName: z.string().min(1).max(255).optional(),
+  outputName: z.string().min(1).max(255).superRefine(refineObjectName).optional(),
 })
 
 export const archiveExtractJobRequestSchema = z.object({

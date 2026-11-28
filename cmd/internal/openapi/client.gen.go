@@ -7919,7 +7919,9 @@ type ListObjectsParams struct {
 
 // CreateObjectJSONBody defines parameters for CreateObject.
 type CreateObjectJSONBody struct {
-	Dirtype    *int                            `json:"dirtype,omitempty"`
+	Dirtype *int `json:"dirtype,omitempty"`
+
+	// Name One path segment: not empty, not . or .., and without / or \.
 	Name       string                          `json:"name"`
 	OnConflict *CreateObjectJSONBodyOnConflict `json:"onConflict,omitempty"`
 
@@ -7988,6 +7990,7 @@ type CreateObject201JSONResponseBodyUploadWorkflowVersion string
 
 // UpdateObjectJSONBody defines parameters for UpdateObject.
 type UpdateObjectJSONBody struct {
+	// Name One path segment: not empty, not . or .., and without / or \.
 	Name       *string                         `json:"name,omitempty"`
 	OnConflict *UpdateObjectJSONBodyOnConflict `json:"onConflict,omitempty"`
 	Parent     *string                         `json:"parent,omitempty"`

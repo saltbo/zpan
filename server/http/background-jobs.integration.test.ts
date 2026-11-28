@@ -56,6 +56,21 @@ async function activateTeamWorkspace(
 }
 
 describe('background jobs API', () => {
+  it('refuses an archive output name holding a slash [spec: objects/name-one-segment]', async () => {
+    const { app, db } = await createTestApp()
+    const headers = await authedHeaders(app, 'archive-name@example.com')
+    const create = await app.request('/api/background-jobs', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'archive_compress', matterIds: ['test-matter'], outputName: 'a/b.zip' }),
+    })
+    expect(create.status).toBe(400)
+    const body = (await create.json()) as { error: { message: string } }
+    expect(body.error.message).toBe('A name cannot contain / or \\')
+    const jobs = await db.all<{ count: number }>(sql`SELECT count(*) AS count FROM background_jobs`)
+    expect(jobs[0].count).toBe(0)
+  })
+
   it('rejects preview creation and retries before persisting a job', async () => {
     const { app, db } = await createTestApp({ ZPAN_ARCHIVE_JOBS_ENABLED: 'false' })
     const headers = await authedHeaders(app, 'preview-archive@example.com')

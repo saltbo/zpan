@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { objectNameError } from './object-name-error'
 
 interface NewFolderDialogProps {
   open: boolean
@@ -15,6 +16,7 @@ export function NewFolderDialog({ open, onOpenChange, onConfirm, isPending }: Ne
   const { t } = useTranslation()
   const [name, setName] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const nameError = objectNameError(t, name)
 
   useEffect(() => {
     if (open) {
@@ -26,7 +28,7 @@ export function NewFolderDialog({ open, onOpenChange, onConfirm, isPending }: Ne
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const trimmed = name.trim()
-    if (trimmed) onConfirm(trimmed)
+    if (trimmed && !nameError) onConfirm(trimmed)
   }
 
   return (
@@ -41,12 +43,19 @@ export function NewFolderDialog({ open, onOpenChange, onConfirm, isPending }: Ne
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('files.folderNamePlaceholder')}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? 'new-folder-name-error' : undefined}
           />
+          {nameError && (
+            <p id="new-folder-name-error" className="mt-1.5 text-xs text-destructive">
+              {nameError}
+            </p>
+          )}
           <DialogFooter className="mt-4">
             <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={isPending || !name.trim()}>
+            <Button type="submit" disabled={isPending || !name.trim() || Boolean(nameError)}>
               {isPending ? t('common.loading') : t('common.create')}
             </Button>
           </DialogFooter>

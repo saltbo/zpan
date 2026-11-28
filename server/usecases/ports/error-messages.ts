@@ -39,6 +39,8 @@ export const ZH_ERROR_MESSAGES = {
 
   // Request schema checks, shown when a request fails its route's schema
   'Target folder cannot contain ..': '目标文件夹不能包含 ..',
+  'A name cannot contain / or \\': '名称不能包含 / 或 \\',
+  'A name cannot be . or ..': '名称不能是 . 或 ..',
   'Magnet source must be a magnet: URI': '磁力链接须以 magnet: 开头',
   'URL must be a public http(s) address': '链接须为公网 http(s) 地址',
   'At least one field is required': '至少需要填写一个字段',
