@@ -57,6 +57,12 @@ async function route(request, response) {
     })
   }
 
+  // Accepts mail from the HTTP email provider, so invitation E2E needs no outside service.
+  if (method === 'POST' && url.pathname === '/_test/emails') {
+    await readJson(request)
+    return json(response, 202, { status: 'accepted' })
+  }
+
   const approvalMatch = url.pathname.match(/^\/_test\/pairings\/([^/]+)\/approve$/)
   if (approvalMatch && method === 'PATCH') {
     const body = await readJson(request)

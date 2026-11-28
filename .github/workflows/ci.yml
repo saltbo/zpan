@@ -290,12 +290,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: Cloudflare critical (1/2)
+          - label: Cloudflare desktop (1/4)
             shard: 1
             artifact: cf-1
-          - label: Cloudflare critical (2/2)
+          - label: Cloudflare desktop (2/4)
             shard: 2
             artifact: cf-2
+          - label: Cloudflare desktop (3/4)
+            shard: 3
+            artifact: cf-3
+          - label: Cloudflare desktop (4/4)
+            shard: 4
+            artifact: cf-4
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -304,10 +310,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # PR E2E proves only cross-boundary journeys that cannot be covered more
-      # cheaply below the browser. The complete multi-viewport suite runs nightly.
-      - name: Run Cloudflare critical journeys
-        run: E2E_RUNTIME=cf pnpm e2e --project=desktop --grep @critical --shard=${{ matrix.shard }}/2
+      # Every PR runs the whole desktop suite, so a PR that breaks the spec of a
+      # flow it changes cannot merge green. Tablet and mobile run nightly.
+      - name: Run Cloudflare desktop suite
+        run: E2E_RUNTIME=cf pnpm e2e --project=desktop --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

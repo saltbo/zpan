@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 import { expandSignUpForm, signInAsAdmin } from './helpers'
 
 async function saveEmailConfig(page: import('@playwright/test').Page) {
-  const result = await page.evaluate(async () => {
+  const emailUrl = `http://127.0.0.1:${process.env.E2E_CLOUD_FAKE_PORT}/_test/emails`
+  const result = await page.evaluate(async (url) => {
     const res = await fetch('/api/site/settings/email', {
       method: 'PUT',
       credentials: 'include',
@@ -13,43 +14,51 @@ async function saveEmailConfig(page: import('@playwright/test').Page) {
         provider: 'http',
         from: 'no-reply@example.com',
         http: {
-          url: 'https://postman-echo.com/post',
+          url,
           apiKey: 'e2e-test-key',
         },
       }),
     })
     return { ok: res.ok, status: res.status, body: await res.text() }
-  })
+  }, emailUrl)
 
   expect(result.ok, result.body).toBe(true)
 }
 
+async function openInvitationsTab(page: import('@playwright/test').Page) {
+  await page.goto('/admin/users')
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/site/invitations') && r.request().method() === 'GET'),
+    page.getByRole('tab', { name: 'Invitations' }).click(),
+  ])
+  await expect(page).toHaveURL(/tab=invitations/)
+}
+
 test.describe('Site invitation signup flow', () => {
-  test('admin can inspect invitation and invited user can register with token @desktop', async ({ page }) => {
+  test('admin invites a user from the drawer and the invited user registers with the token @desktop', async ({
+    page,
+  }) => {
     const invitationEmail = `invited-${Date.now()}@example.com`
 
     await signInAsAdmin(page)
     await saveEmailConfig(page)
-    await page.goto('/admin/users')
+    await openInvitationsTab(page)
 
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/site/invitations') && r.request().method() === 'GET'),
-      page.getByRole('button', { name: 'Invite User' }).click(),
-    ])
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Invite Users' })).toBeVisible()
+    await page.getByRole('button', { name: 'Invite User' }).click()
+    const drawer = page.getByRole('dialog')
+    await expect(drawer.getByRole('heading', { name: 'Invite User' })).toBeVisible()
+    await expect(drawer.locator('table')).toHaveCount(0)
 
-    await page.getByLabel('Invite email').fill(invitationEmail)
+    await drawer.getByLabel('Invite email').fill(invitationEmail)
     const [createResp] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/site/invitations') && r.request().method() === 'POST'),
-      page.getByRole('button', { name: 'Send Invite', exact: true }).click(),
+      drawer.getByRole('button', { name: 'Send Invite', exact: true }).click(),
     ])
-    expect(createResp.status()).toBe(201)
+    expect(createResp.status(), await createResp.text()).toBe(201)
     const invitation = (await createResp.json()) as { email: string; token: string }
-    const invitationRow = dialog.locator('tr', { hasText: invitation.email })
+    await expect(drawer).toBeHidden()
 
-    await expect(page.getByText(invitation.email)).toBeVisible()
+    const invitationRow = page.locator('tr', { hasText: invitation.email })
     await expect(invitationRow.getByText('Pending', { exact: true })).toBeVisible()
 
     await page.context().clearCookies()
@@ -74,14 +83,8 @@ test.describe('Site invitation signup flow', () => {
 
     await page.context().clearCookies()
     await signInAsAdmin(page)
-    await page.goto('/admin/users')
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/site/invitations') && r.request().method() === 'GET'),
-      page.getByRole('button', { name: 'Invite User' }).click(),
-    ])
-    const acceptedDialog = page.getByRole('dialog')
-    const acceptedRow = acceptedDialog.locator('tr', { hasText: invitation.email })
-    await expect(acceptedRow).toBeVisible()
+    await openInvitationsTab(page)
+    const acceptedRow = page.locator('tr', { hasText: invitation.email })
     await expect(acceptedRow.getByText('Accepted', { exact: true })).toBeVisible()
   })
 })
