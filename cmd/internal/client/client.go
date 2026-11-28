@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -92,6 +93,9 @@ type DownloadTaskSource struct {
 type DownloadTaskDestination struct {
 	Folder string `json:"folder"`
 	Name   string `json:"name"`
+	// ListOnly marks a torrent downloaded for Torrents lists alone (a
+	// StremThru add): it writes no drive files.
+	ListOnly bool `json:"listOnly,omitempty"`
 }
 
 type DownloadTaskLabels struct {
@@ -846,10 +850,8 @@ func IsStatus(err error, status int) bool {
 }
 
 func expectStatus(method string, path string, actual int, body []byte, expected ...int) error {
-	for _, status := range expected {
-		if actual == status {
-			return nil
-		}
+	if slices.Contains(expected, actual) {
+		return nil
 	}
 	return &StatusError{Method: method, Path: path, Status: actual, Message: responseError(body)}
 }
@@ -874,7 +876,8 @@ type TorrentStreamState struct {
 	PieceCount     int
 	ReadaheadBytes int64
 	MaxChunkBytes  int64
-	// Wants are the pieces players wait for or read from, ascending.
+	// Wants are the pieces players wait for or read from, the most recently
+	// wanted first.
 	Wants []int
 	// Chunks are the piece ranges already stored.
 	Chunks []TorrentStreamChunk

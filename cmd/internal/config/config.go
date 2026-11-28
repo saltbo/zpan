@@ -14,15 +14,24 @@ import (
 )
 
 type Config struct {
-	ServerURL             string
-	Token                 string
-	Engine                string
-	DownloadDir           string
-	StateDir              string
-	GeoIPDBPath           string
-	PollInterval          time.Duration
-	MaxConcurrentTasks    int
-	BTListenPort          int
+	ServerURL          string
+	Token              string
+	Engine             string
+	DownloadDir        string
+	StateDir           string
+	GeoIPDBPath        string
+	PollInterval       time.Duration
+	MaxConcurrentTasks int
+	BTListenPort       int
+	// StreamEnabled runs StremThru adds on the built-in streaming engine,
+	// listening on StreamListenPort (docs/design/torrents.md §14).
+	StreamEnabled    bool
+	StreamListenPort int
+	// StreamDownloadLimit and StreamUploadLimit cap the streaming engine in
+	// bytes per second; 0 is unlimited. The configured engine's own limits do
+	// not reach it.
+	StreamDownloadLimit   int64
+	StreamUploadLimit     int64
 	Aria2URL              string
 	Aria2Secret           string
 	QBittorrentURL        string
@@ -68,6 +77,8 @@ func Defaults(v *viper.Viper) {
 	v.SetDefault("downloader.poll_interval", "5s")
 	v.SetDefault("downloader.max_concurrent_tasks", 5)
 	v.SetDefault("downloader.bt_listen_port", 6881)
+	v.SetDefault("downloader.stream.enabled", true)
+	v.SetDefault("downloader.stream.listen_port", 6882)
 	v.SetDefault("downloader.aria2.url", DefaultAria2URL)
 	v.SetDefault("downloader.qbittorrent.url", DefaultQBittorrentURL)
 	v.SetDefault("downloader.seed.enabled", true)
@@ -105,32 +116,44 @@ func Load(v *viper.Viper) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	streamDownloadLimit, err := parseBytes(v.GetString("downloader.stream.download_limit"))
+	if err != nil {
+		return Config{}, fmt.Errorf("downloader.stream.download_limit: %w", err)
+	}
+	streamUploadLimit, err := parseBytes(v.GetString("downloader.stream.upload_limit"))
+	if err != nil {
+		return Config{}, fmt.Errorf("downloader.stream.upload_limit: %w", err)
+	}
 	seedCacheLimit, err := parseBytes(v.GetString("downloader.seed.cache_limit"))
 	if err != nil {
 		return Config{}, err
 	}
 
 	cfg := Config{
-		ServerURL:          strings.TrimRight(v.GetString("server_url"), "/"),
-		Token:              v.GetString("token"),
-		Engine:             v.GetString("downloader.engine"),
-		DownloadDir:        v.GetString("downloader.download_dir"),
-		StateDir:           v.GetString("downloader.state_dir"),
-		GeoIPDBPath:        v.GetString("downloader.geoip_db"),
-		PollInterval:       interval,
-		MaxConcurrentTasks: v.GetInt("downloader.max_concurrent_tasks"),
-		BTListenPort:       v.GetInt("downloader.bt_listen_port"),
-		Aria2URL:           v.GetString("downloader.aria2.url"),
-		Aria2Secret:        v.GetString("downloader.aria2.secret"),
-		QBittorrentURL:     v.GetString("downloader.qbittorrent.url"),
-		QBittorrentUser:    v.GetString("downloader.qbittorrent.username"),
-		QBittorrentPass:    v.GetString("downloader.qbittorrent.password"),
-		QBittorrentAPIKey:  strings.TrimSpace(v.GetString("downloader.qbittorrent.api_key")),
-		SeedEnabled:        v.GetBool("downloader.seed.enabled"),
-		SeedDuration:       seedDuration,
-		SeedCacheLimit:     seedCacheLimit,
-		SeedRatio:          v.GetFloat64("downloader.seed.ratio"),
-		SeedMaxConcurrent:  v.GetInt("downloader.seed.max_concurrent"),
+		ServerURL:           strings.TrimRight(v.GetString("server_url"), "/"),
+		Token:               v.GetString("token"),
+		Engine:              v.GetString("downloader.engine"),
+		DownloadDir:         v.GetString("downloader.download_dir"),
+		StateDir:            v.GetString("downloader.state_dir"),
+		GeoIPDBPath:         v.GetString("downloader.geoip_db"),
+		PollInterval:        interval,
+		MaxConcurrentTasks:  v.GetInt("downloader.max_concurrent_tasks"),
+		BTListenPort:        v.GetInt("downloader.bt_listen_port"),
+		StreamEnabled:       v.GetBool("downloader.stream.enabled"),
+		StreamListenPort:    v.GetInt("downloader.stream.listen_port"),
+		StreamDownloadLimit: streamDownloadLimit,
+		StreamUploadLimit:   streamUploadLimit,
+		Aria2URL:            v.GetString("downloader.aria2.url"),
+		Aria2Secret:         v.GetString("downloader.aria2.secret"),
+		QBittorrentURL:      v.GetString("downloader.qbittorrent.url"),
+		QBittorrentUser:     v.GetString("downloader.qbittorrent.username"),
+		QBittorrentPass:     v.GetString("downloader.qbittorrent.password"),
+		QBittorrentAPIKey:   strings.TrimSpace(v.GetString("downloader.qbittorrent.api_key")),
+		SeedEnabled:         v.GetBool("downloader.seed.enabled"),
+		SeedDuration:        seedDuration,
+		SeedCacheLimit:      seedCacheLimit,
+		SeedRatio:           v.GetFloat64("downloader.seed.ratio"),
+		SeedMaxConcurrent:   v.GetInt("downloader.seed.max_concurrent"),
 		Scrape: ScrapeConfig{
 			Enabled:      v.GetBool("downloader.scrape.enabled"),
 			TMDBToken:    strings.TrimSpace(v.GetString("downloader.scrape.tmdb_token")),
@@ -154,6 +177,9 @@ func Load(v *viper.Viper) (Config, error) {
 	}
 	if cfg.BTListenPort < 1 || cfg.BTListenPort > 65535 {
 		return Config{}, errors.New("downloader.bt_listen_port must be between 1 and 65535")
+	}
+	if cfg.StreamEnabled && (cfg.StreamListenPort < 1 || cfg.StreamListenPort > 65535) {
+		return Config{}, errors.New("downloader.stream.listen_port must be between 1 and 65535")
 	}
 	if cfg.StateDir == "" {
 		return Config{}, errors.New("state_dir is required")
@@ -194,6 +220,8 @@ func WriteDefaultConfig(path string, serverURL string) error {
 		PollInterval:       5 * time.Second,
 		MaxConcurrentTasks: 5,
 		BTListenPort:       6881,
+		StreamEnabled:      true,
+		StreamListenPort:   6882,
 		SeedEnabled:        true,
 		SeedDuration:       time.Hour,
 		SeedCacheLimit:     10_000_000_000,
@@ -256,6 +284,15 @@ func configYAML(cfg Config, includeRuntimeHints bool) string {
 	fmt.Fprintf(&b, "    cache_limit: %s\n", yamlString(formatSeedCacheLimit(cfg.SeedCacheLimit)))
 	fmt.Fprintf(&b, "    ratio: %s\n", strconv.FormatFloat(cfg.SeedRatio, 'f', -1, 64))
 	fmt.Fprintf(&b, "    max_concurrent: %d\n", nonZero(cfg.SeedMaxConcurrent, 10))
+	b.WriteString("  stream:\n")
+	fmt.Fprintf(&b, "    enabled: %t\n", cfg.StreamEnabled)
+	fmt.Fprintf(&b, "    listen_port: %d\n", nonZero(cfg.StreamListenPort, 6882))
+	if cfg.StreamDownloadLimit > 0 {
+		fmt.Fprintf(&b, "    download_limit: %s\n", yamlString(strconv.FormatInt(cfg.StreamDownloadLimit, 10)))
+	}
+	if cfg.StreamUploadLimit > 0 {
+		fmt.Fprintf(&b, "    upload_limit: %s\n", yamlString(strconv.FormatInt(cfg.StreamUploadLimit, 10)))
+	}
 	if cfg.Scrape.Enabled {
 		b.WriteString("  scrape:\n")
 		b.WriteString("    enabled: true\n")

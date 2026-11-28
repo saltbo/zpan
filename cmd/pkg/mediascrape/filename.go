@@ -2,6 +2,7 @@ package mediascrape
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -127,11 +128,11 @@ func ParsePath(folders []string, fileName string) Info {
 	if info.Kind != KindEpisode || info.Title != "" {
 		return info
 	}
-	for i := len(folders) - 1; i >= 0; i-- {
-		if IsSeasonFolder(folders[i]) {
+	for _, folder := range slices.Backward(folders) {
+		if IsSeasonFolder(folder) {
 			continue
 		}
-		show := TitleAndYear(folders[i])
+		show := TitleAndYear(folder)
 		info.Title = show.Title
 		info.Year = show.Year
 		return info

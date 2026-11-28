@@ -12,7 +12,8 @@ func downloadTask(task client.DownloadTask) DownloadTask {
 			URI:  task.SourceURI(),
 		},
 		Destination: Destination{
-			Name: task.Name(),
+			Name:     task.Name(),
+			ListOnly: task.Spec.Destination.ListOnly,
 		},
 		Labels: Labels{
 			Category: task.Category(),

@@ -17,6 +17,7 @@ import (
 	_ "github.com/saltbo/zpan/pkg/downloaders/aria2"
 	_ "github.com/saltbo/zpan/pkg/downloaders/httpdl"
 	_ "github.com/saltbo/zpan/pkg/downloaders/qbittorrent"
+	_ "github.com/saltbo/zpan/pkg/downloaders/stream"
 	"github.com/saltbo/zpan/pkg/system"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"

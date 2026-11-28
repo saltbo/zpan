@@ -140,8 +140,8 @@ func TestManagerSelectsDownloaderBySourceType(t *testing.T) {
 }
 
 func TestManagerRestoreSeedRequiresMatchingEngine(t *testing.T) {
-	aria2 := &seedRestoringTestDownloader{testDownloader: testDownloader{name: "aria2"}}
-	qbit := &seedRestoringTestDownloader{testDownloader: testDownloader{name: "qbittorrent"}}
+	aria2 := &seedRestoringTestDownloader{name: "aria2"}
+	qbit := &seedRestoringTestDownloader{name: "qbittorrent"}
 	manager := NewManagerWithDownloaders(aria2, qbit)
 
 	seed, supported, err := manager.RestoreSeed(context.Background(), SeedRef{Engine: "qbittorrent", ID: "seed-1"})
@@ -163,7 +163,7 @@ func TestManagerRestoreSeedRequiresMatchingEngine(t *testing.T) {
 }
 
 func TestManagerRestoreSeedDoesNotFallbackWhenEngineIsMissing(t *testing.T) {
-	aria2 := &seedRestoringTestDownloader{testDownloader: testDownloader{name: "aria2"}}
+	aria2 := &seedRestoringTestDownloader{name: "aria2"}
 	manager := NewManagerWithDownloaders(aria2)
 
 	seed, supported, err := manager.RestoreSeed(context.Background(), SeedRef{Engine: "qbittorrent", ID: "seed-1"})

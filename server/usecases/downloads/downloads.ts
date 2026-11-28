@@ -1218,6 +1218,7 @@ function downloadTaskFromRecord(row: DownloadTaskRecord): DownloadTask {
       destination: {
         folder: row.targetFolder,
         name: row.displayName,
+        listOnly: row.listOnly,
       },
       labels: {
         category: row.category,

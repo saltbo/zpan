@@ -90,7 +90,7 @@ export interface TaskStreamState {
   pieceCount: number
   readaheadBytes: number
   maxChunkBytes: number
-  // Pieces players wait for or read from, ascending.
+  // Pieces players wait for or read from, the most recently wanted first.
   wants: number[]
   // Chunks already stored.
   chunks: Array<{ firstPiece: number; pieceCount: number }>

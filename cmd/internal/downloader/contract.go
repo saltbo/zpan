@@ -13,6 +13,10 @@ type Config struct {
 	DownloadDir            string
 	StateDir               string
 	BTListenPort           int
+	StreamEnabled          bool
+	StreamListenPort       int
+	StreamDownloadLimit    int64
+	StreamUploadLimit      int64
 	MaxConcurrentDownloads int
 	SeedEnabled            bool
 	SeedDuration           time.Duration
@@ -80,6 +84,9 @@ type Source struct {
 
 type Destination struct {
 	Name string
+	// ListOnly marks a torrent downloaded for Torrents lists alone (a
+	// StremThru add), which the streaming engine runs where there is one.
+	ListOnly bool
 }
 
 type Labels struct {
@@ -301,6 +308,43 @@ type TorrentMetadataExportProbe interface {
 // TorrentStreamCapability is reported by a downloader that uploads a torrent's
 // pieces for streaming while it downloads (docs/design/torrents.md §14).
 const TorrentStreamCapability = "torrent_stream"
+
+// TorrentPieceSource hands over the verified pieces of a torrent a task is
+// downloading, so they are uploaded for streaming (docs/design/torrents.md §14).
+type TorrentPieceSource interface {
+	// Want tells the engine the pieces players wait for or read from, the most
+	// recently wanted first, and how many bytes past each to fetch first. Each
+	// call replaces the last.
+	Want(pieces []int, readahead int64)
+	// ReadPiece returns the piece once the engine holds it verified.
+	ReadPiece(ctx context.Context, piece int) ([]byte, bool)
+}
+
+// TorrentStreamEngine is an engine that serves a running task's pieces itself:
+// it downloads them in the order players want and verifies them.
+type TorrentStreamEngine interface {
+	PieceSource(task DownloadTask) (TorrentPieceSource, bool)
+}
+
+// TorrentAdopter is an engine that takes over a torrent another engine
+// downloaded in full, from its .torrent file and the task folder holding its
+// files, and seeds it as its own task. The seed it returns is managed like any.
+type TorrentAdopter interface {
+	AdoptTorrent(ctx context.Context, task DownloadTask, metadata []byte) (*Seed, error)
+}
+
+// AdopterAware is an engine that hands finished torrents to an adopter.
+type AdopterAware interface {
+	SetAdopter(TorrentAdopter)
+}
+
+var streamEngine func(Config) (Downloader, error)
+
+// RegisterStreamEngine registers the built-in streaming engine, which runs
+// StremThru adds next to the configured BitTorrent engine.
+func RegisterStreamEngine(new func(Config) (Downloader, error)) {
+	streamEngine = new
+}
 
 // TorrentStreamPreparer is an engine that can download a torrent in order, from
 // its first pieces on and with each file's first and last pieces early, so the

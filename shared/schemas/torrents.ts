@@ -40,7 +40,9 @@ export const torrentStreamStateSchema = z
       .describe('The largest chunk to upload, in bytes; a chunk always holds at least one whole piece.'),
     wants: z
       .array(z.number().int().nonnegative())
-      .describe('Pieces players wait for or read from, ascending. Empty when nobody streams the torrent.'),
+      .describe(
+        'Pieces players wait for or read from, the most recently wanted first: where a player just sought or reads now. Empty when nobody streams the torrent.',
+      ),
     chunks: z.array(streamChunkSchema).describe('Chunks already stored.'),
   })
   .openapi('TorrentStreamState')

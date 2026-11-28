@@ -353,7 +353,7 @@ func readShowMedia(nfoPath string) (tvShowMedia, error) {
 // there is none. A create that loses a race to another task answers 409, and
 // the folder that task made is used.
 func (u *Uploader) ensureFolder(ctx context.Context, token string, parent string, name string) (client.ObjectEntry, error) {
-	for attempt := 0; attempt < 2; attempt++ {
+	for range 2 {
 		existing, found, err := u.findObject(ctx, token, parent, name)
 		if err != nil {
 			return client.ObjectEntry{}, err
