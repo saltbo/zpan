@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { STREAM_RESPONSE_MAX_BYTES, streamResponseRange } from './stream'
+import { streamResponseRange } from './stream'
 
 describe('streamResponseRange', () => {
-  it('answers a whole or open-ended request with at most one response worth', () => {
+  it('answers a whole or open-ended request to the end of the file', () => {
     expect(streamResponseRange(undefined, 1000)).toEqual({ start: 0, end: 999 })
     expect(streamResponseRange('bytes=10-', 1000)).toEqual({ start: 10, end: 999 })
-    const size = STREAM_RESPONSE_MAX_BYTES * 3
-    expect(streamResponseRange('bytes=0-', size)).toEqual({ start: 0, end: STREAM_RESPONSE_MAX_BYTES - 1 })
+    const size = 13 * 1024 ** 3
+    expect(streamResponseRange('bytes=0-', size)).toEqual({ start: 0, end: size - 1 })
   })
 
   it('serves closed and suffix ranges, clamped to the file', () => {
@@ -32,12 +32,13 @@ import { parseTorrentInfo } from '../../domain/torrent-info'
 import { buildTorrent, fileBytes } from '../../test/torrent-fixture'
 import { S3ObjectNotFoundError, type TorrentRecord, type TorrentStreamChunkRecord } from '../ports'
 import {
-  generatorStream,
   purgeStreamChunks,
   putTaskStreamChunk,
   resolveStream,
+  type StreamSegment,
   type StreamTarget,
-  streamFileBytes,
+  segmentsBody,
+  streamFileSegments,
   type TorrentStreamDeps,
 } from './stream'
 
@@ -114,9 +115,14 @@ function fakeDeps(
   return { deps: deps as unknown as TorrentStreamDeps, raw: deps, objects }
 }
 
-async function collect(generator: AsyncGenerator<Uint8Array>): Promise<Uint8Array> {
+// Reads every segment's bytes, checking each delivers its stated length.
+async function collect(segments: AsyncGenerator<StreamSegment>): Promise<Uint8Array> {
   const parts: Uint8Array[] = []
-  for await (const part of generator) parts.push(part)
+  for await (const segment of segments) {
+    const bytes = new Uint8Array(await new Response(segment.body).arrayBuffer())
+    expect(bytes.length).toBe(segment.length)
+    parts.push(bytes)
+  }
   return new Uint8Array(Buffer.concat(parts))
 }
 
@@ -180,62 +186,92 @@ describe('resolveStream', () => {
   })
 })
 
-describe('streamFileBytes', () => {
+describe('streamFileSegments', () => {
+  const chunk = { torrentId: 't1', firstPiece: 0, pieceCount: 2, objectKey: 'bt/x/stream/0-2', size: 32_768 }
+
+  it('reads a range across chunks and then from the file once the torrent is ready', async () => {
+    const second = { torrentId: 't1', firstPiece: 2, pieceCount: 1, objectKey: 'bt/x/stream/2-1', size: 16_384 }
+    const { deps, objects } = fakeDeps({ chunks: [chunk, second] })
+    objects.set(chunk.objectKey, concat.subarray(0, 32_768))
+    objects.set(second.objectKey, concat.subarray(32_768, 49_152))
+    expect(await collect(streamFileSegments(deps, target(), { start: 30_000, end: 39_999 }))).toEqual(
+      fixture.files[0].bytes.slice(30_000, 40_000),
+    )
+  })
+
   it('ends when the torrent is gone, or when a piece does not arrive in time', async () => {
     const gone = fakeDeps({ status: ['gone'] })
-    await expect(collect(streamFileBytes(gone.deps, target(), { start: 0, end: 9 }))).rejects.toThrow(
+    await expect(collect(streamFileSegments(gone.deps, target(), { start: 0, end: 9 }))).rejects.toThrow(
       'no longer available',
     )
     const waiting = fakeDeps()
     await expect(
-      collect(streamFileBytes(waiting.deps, target(), { start: 0, end: 9 }, { pollMs: 1, waitLimitMs: 5 })),
+      collect(streamFileSegments(waiting.deps, target(), { start: 0, end: 9 }, { pollMs: 1, waitLimitMs: 5 })),
     ).rejects.toThrow('Piece 0 did not arrive')
   })
 
   it('reads on from the file when the chunk was purged because the torrent became ready', async () => {
-    const chunk = { torrentId: 't1', firstPiece: 0, pieceCount: 1, objectKey: 'bt/x/stream/0-1', size: 16_384 }
     const { deps, objects } = fakeDeps({ status: ['downloading', 'ready'], chunks: [chunk] })
     objects.set(file.objectKey, fixture.files[0].bytes)
-    expect(await collect(streamFileBytes(deps, target(), { start: 10, end: 19 }))).toEqual(
+    expect(await collect(streamFileSegments(deps, target(), { start: 10, end: 19 }))).toEqual(
       fixture.files[0].bytes.slice(10, 20),
     )
   })
 
-  it('fails on an object shorter than its range, and on a ready torrent without layout going back', async () => {
-    const chunk = { torrentId: 't1', firstPiece: 0, pieceCount: 1, objectKey: 'bt/x/stream/0-1', size: 16_384 }
-    const short = fakeDeps({ chunks: [chunk] })
-    short.objects.set(chunk.objectKey, concat.subarray(0, 5))
-    await expect(collect(streamFileBytes(short.deps, target(), { start: 0, end: 9 }))).rejects.toThrow('ended early')
+  it('stops at its request budget, and when a ready torrent has no layout to go back to', async () => {
+    const waiting = fakeDeps()
+    await expect(
+      collect(streamFileSegments(waiting.deps, target(), { start: 0, end: 9 }, { pollMs: 1, operationBudget: 10 })),
+    ).rejects.toThrow('request budget')
 
     const { deps } = fakeDeps()
-    await expect(collect(streamFileBytes(deps, { ...target(), layout: null }, { start: 0, end: 9 }))).rejects.toThrow(
-      'no longer available',
-    )
+    await expect(
+      collect(streamFileSegments(deps, { ...target(), layout: null }, { start: 0, end: 9 })),
+    ).rejects.toThrow('no longer available')
   })
 })
 
-describe('generatorStream', () => {
-  it('errors the body when reading fails, and ends the generator when the body is canceled', async () => {
+describe('segmentsBody', () => {
+  const segment = (bytes: number[]): StreamSegment => ({
+    body: new Response(new Uint8Array(bytes)).body as ReadableStream<Uint8Array>,
+    length: bytes.length,
+  })
+
+  it('pipes the segments into one body', async () => {
+    async function* two(): AsyncGenerator<StreamSegment> {
+      yield segment([1, 2])
+      yield segment([3])
+    }
+    const { body, done } = segmentsBody(two())
+    expect(new Uint8Array(await new Response(body).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
+    await done
+  })
+
+  it('errors the body when reading fails, and ends the segments when the player goes away', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    async function* failing(): AsyncGenerator<Uint8Array> {
-      yield new Uint8Array([1])
+    async function* failing(): AsyncGenerator<StreamSegment> {
+      yield segment([1])
       throw new Error('read failed')
     }
-    await expect(new Response(generatorStream(failing())).arrayBuffer()).rejects.toThrow()
+    const failed = segmentsBody(failing())
+    await expect(new Response(failed.body).arrayBuffer()).rejects.toThrow()
+    await failed.done
     expect(log).toHaveBeenCalledWith(expect.stringContaining('torrents.stream.read_failed'))
-    log.mockRestore()
 
     let finished = false
-    async function* endless(): AsyncGenerator<Uint8Array> {
+    async function* endless(): AsyncGenerator<StreamSegment> {
       try {
-        for (;;) yield new Uint8Array([1])
+        for (;;) yield segment([1])
       } finally {
         finished = true
       }
     }
-    const reader = generatorStream(endless()).getReader()
+    const { body, done } = segmentsBody(endless())
+    const reader = body.getReader()
     await reader.read()
     await reader.cancel()
+    await done
     expect(finished).toBe(true)
+    log.mockRestore()
   })
 })

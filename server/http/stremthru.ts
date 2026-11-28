@@ -11,10 +11,10 @@ import { StremThruError, storeToken } from '../domain/stremthru'
 import { formatError } from '../lib/errors'
 import type { Env } from '../middleware/platform'
 import {
-  generatorStream,
   resolveStream,
   STREAM_LINK_PATH,
-  streamFileBytes,
+  segmentsBody,
+  streamFileSegments,
   streamResponseRange,
 } from '../usecases/torrents/stream'
 import {
@@ -79,8 +79,8 @@ async function generateLink(c: StoreContext) {
 }
 
 // A stream link (docs/design/torrents.md §14): a downloading torrent is read
-// from its verified chunks as they arrive, and a ready one from its file. Every
-// answer is a ranged one, capped so the player asks for the next part.
+// from its verified chunks as they arrive, and a ready one from its file. A
+// response carries the whole range asked for, the whole file without a Range.
 async function streamFile(c: StoreContext) {
   const ref = await decodeStreamToken(c.get('platform'), c.req.param('token') ?? '')
   if (!ref) return c.json({ error: { code: 'NOT_FOUND', message: 'Stream link is invalid or expired' } }, 404)
@@ -95,9 +95,13 @@ async function streamFile(c: StoreContext) {
   if (c.req.method === 'HEAD') {
     return new Response(null, { status: 200, headers: { ...headers, 'Content-Length': String(size) } })
   }
-  const range = streamResponseRange(c.req.header('Range'), size)
+  const header = c.req.header('Range')
+  const range = streamResponseRange(header, size)
   if (!range) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
-  return new Response(generatorStream(streamFileBytes(deps, target, range)), {
+  const { body, done } = segmentsBody(streamFileSegments(deps, target, range))
+  keepAlive(c, done)
+  if (!header) return new Response(body, { status: 200, headers: { ...headers, 'Content-Length': String(size) } })
+  return new Response(body, {
     status: 206,
     headers: {
       ...headers,
@@ -105,6 +109,15 @@ async function streamFile(c: StoreContext) {
       'Content-Range': `bytes ${range.start}-${range.end}/${size}`,
     },
   })
+}
+
+// Keeps a Worker running until a streamed body is complete; Node needs nothing.
+function keepAlive(c: StoreContext, done: Promise<void>) {
+  try {
+    c.executionCtx.waitUntil(done)
+  } catch {
+    // No execution context outside Workers.
+  }
 }
 
 const stremthru = new Hono<StoreEnv>()

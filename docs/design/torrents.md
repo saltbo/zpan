@@ -495,10 +495,15 @@ download with each file's first and last pieces first.
 `/stremthru/stream/<token>`, charged like any link. The token is an HMAC over
 the torrent file and the link's expiry, because players send no headers. `HEAD`
 answers the file's size at once, because MediaFusion's HEAD gives up after eight
-seconds. `GET` answers `206` for at most 32 MiB of the requested range, so the
-player asks for the next part. It reads the range from the chunks as they
-arrive, records the piece it reads in `torrent_stream_wants`, and waits for a
-missing piece, checking every 1.5 seconds, for up to ten minutes. Once the
+seconds. `GET` answers the whole range asked for, `206` for a Range header and
+`200` for the whole file without one, because players such as ExoPlayer take
+the end of a shorter ranged answer for the end of the file and stop there. It
+pipes the range from the chunks as they arrive with the runtime's own streams,
+so the bytes cost no script CPU time, records the piece it reads in
+`torrent_stream_wants`, and waits for a missing piece, checking every 1.5
+seconds, for up to ten minutes. One response makes at most 8,000 storage and
+database calls, under the Workers limit of 10,000 subrequests, and past that
+ends with an error, from where the player reconnects. Once the
 torrent is ready the link reads the file instead, and does not redirect to the
 bucket: a browser's media element refuses ranges of one resource that arrive
 from different origins, and Stremio Web stops with a download error. Generating
