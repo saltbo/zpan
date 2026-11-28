@@ -104,6 +104,11 @@ func (m *Manager) Name() string {
 			fallbackName = downloader.Name()
 			continue
 		}
+		// The streaming engine runs next to the configured engine, which is
+		// the one the server knows the downloader by.
+		if downloader.Name() == streamEngineName {
+			continue
+		}
 		names = append(names, downloader.Name())
 	}
 	if len(names) > 0 {
@@ -179,6 +184,20 @@ func (m *Manager) TorrentMetadata(ctx context.Context, task DownloadTask) ([]byt
 		return nil, fmt.Errorf("downloader %s cannot export torrent metadata", downloader.Name())
 	}
 	return source.TorrentMetadata(ctx, task)
+}
+
+// PieceSource is the task's engine's own source of verified pieces, when it
+// serves them itself.
+func (m *Manager) PieceSource(task DownloadTask) (TorrentPieceSource, bool) {
+	downloader, err := m.selectDownloader(task)
+	if err != nil {
+		return nil, false
+	}
+	engine, ok := downloader.(TorrentStreamEngine)
+	if !ok {
+		return nil, false
+	}
+	return engine.PieceSource(task)
 }
 
 // PrepareTorrentStream has the task's engine download the torrent in order for
@@ -275,9 +294,17 @@ func (m *Manager) selectDownloader(task DownloadTask) (Downloader, error) {
 	sourceType := task.SourceType()
 	var candidates []Downloader
 	for _, downloader := range m.currentDownloaders() {
-		if supportsSourceType(downloader.Capabilities(), sourceType) {
-			candidates = append(candidates, downloader)
+		if !supportsSourceType(downloader.Capabilities(), sourceType) {
+			continue
 		}
+		// The streaming engine runs StremThru adds, and only those.
+		if (downloader.Name() == streamEngineName) != task.Destination.ListOnly {
+			continue
+		}
+		candidates = append(candidates, downloader)
+	}
+	if len(candidates) == 0 && task.Destination.ListOnly {
+		return m.selectDownloader(DownloadTask{ID: task.ID, Source: task.Source, Destination: Destination{Name: task.Destination.Name}})
 	}
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("no downloader supports source type %q", sourceType)
@@ -313,6 +340,9 @@ func (m *Manager) resolveDownloaders(ctx context.Context) ([]Downloader, error) 
 	if hasBT {
 		entries = append(entries, btEntry)
 	}
+	if cfg.StreamEnabled && streamEngine != nil {
+		entries = append(entries, registration{name: streamEngineName, new: streamEngine})
+	}
 	httpEntry, err := fallbackRegistration()
 	if err != nil {
 		return nil, err
@@ -332,7 +362,31 @@ func (m *Manager) resolveDownloaders(ctx context.Context) ([]Downloader, error) 
 		}
 		started = append(started, downloader)
 	}
+	wireAdopter(started)
 	return started, nil
+}
+
+// streamEngineName is the name the built-in streaming engine registers under.
+const streamEngineName = "stream"
+
+// wireAdopter lets the streaming engine hand finished torrents to the
+// configured BitTorrent engine, which then seeds and manages them.
+func wireAdopter(downloaders []Downloader) {
+	var adopter TorrentAdopter
+	for _, downloader := range downloaders {
+		if candidate, ok := downloader.(TorrentAdopter); ok && downloader.Name() != streamEngineName {
+			adopter = candidate
+			break
+		}
+	}
+	if adopter == nil {
+		return
+	}
+	for _, downloader := range downloaders {
+		if aware, ok := downloader.(AdopterAware); ok {
+			aware.SetAdopter(adopter)
+		}
+	}
 }
 
 func (m *Manager) startDownloader(ctx context.Context, downloader Downloader, required bool) error {
@@ -427,6 +481,10 @@ func (m *Manager) downloaderConfig() Config {
 		DownloadDir:            m.cfg.DownloadDir,
 		StateDir:               m.cfg.StateDir,
 		BTListenPort:           m.cfg.BTListenPort,
+		StreamEnabled:          m.cfg.StreamEnabled,
+		StreamListenPort:       m.cfg.StreamListenPort,
+		StreamDownloadLimit:    m.cfg.StreamDownloadLimit,
+		StreamUploadLimit:      m.cfg.StreamUploadLimit,
 		MaxConcurrentDownloads: aria2MaxConcurrentDownloads(m.cfg),
 		SeedEnabled:            m.cfg.SeedEnabled,
 		SeedDuration:           m.cfg.SeedDuration,

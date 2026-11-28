@@ -1,7 +1,7 @@
 // Chunks and wants of torrents streamed while they download
 // (docs/design/torrents.md §14).
 
-import { and, asc, eq, gte, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import { generateId } from '../../../shared/ids'
 import { torrentStreamChunks, torrentStreamWants } from '../../db/schema'
 import type { Database } from '../../platform/interface'
@@ -71,7 +71,7 @@ export function createTorrentStreamRepo(db: Database): TorrentStreamRepo {
         .select({ piece: torrentStreamWants.piece })
         .from(torrentStreamWants)
         .where(and(eq(torrentStreamWants.torrentId, torrentId), gte(torrentStreamWants.wantedAt, since)))
-        .orderBy(asc(torrentStreamWants.piece))
+        .orderBy(desc(torrentStreamWants.wantedAt), asc(torrentStreamWants.piece))
       return rows.map((row) => row.piece)
     },
 

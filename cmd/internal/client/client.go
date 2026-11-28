@@ -92,6 +92,9 @@ type DownloadTaskSource struct {
 type DownloadTaskDestination struct {
 	Folder string `json:"folder"`
 	Name   string `json:"name"`
+	// ListOnly marks a torrent downloaded for Torrents lists alone (a
+	// StremThru add): it writes no drive files.
+	ListOnly bool `json:"listOnly,omitempty"`
 }
 
 type DownloadTaskLabels struct {
@@ -874,7 +877,8 @@ type TorrentStreamState struct {
 	PieceCount     int
 	ReadaheadBytes int64
 	MaxChunkBytes  int64
-	// Wants are the pieces players wait for or read from, ascending.
+	// Wants are the pieces players wait for or read from, the most recently
+	// wanted first.
 	Wants []int
 	// Chunks are the piece ranges already stored.
 	Chunks []TorrentStreamChunk
