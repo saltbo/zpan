@@ -96,6 +96,8 @@ export const ZH_ERROR_MESSAGES = {
   'Chunk runs past the torrent': '分块超出了种子的末尾',
   'Chunk does not end on a piece': '分块没有结束在分片边界上',
   'Piece {piece} does not match the torrent': '分片 {piece} 与种子不一致',
+  'Expected a WebSocket upgrade': '需要 WebSocket 升级请求',
+  'Wake sockets are not available on this deployment': '当前部署不支持唤醒连接',
   'Torrent is still being downloaded or verified': '种子仍在下载或校验中',
   'Torrent is already being evicted': '种子正在被清除',
   'Torrent changed while it was being evicted; try again': '清除期间种子发生了变化，请重试',

@@ -14,8 +14,9 @@ import (
 )
 
 type Client struct {
-	token string
-	api   *openapi.ClientWithResponses
+	baseURL string
+	token   string
+	api     *openapi.ClientWithResponses
 }
 
 type DownloadTask struct {
@@ -211,6 +212,7 @@ type Heartbeat struct {
 	DownloadBps        int64    `json:"downloadBps"`
 	UploadBps          int64    `json:"uploadBps"`
 	FreeDiskBytes      int64    `json:"freeDiskBytes"`
+	WakeConnected      bool     `json:"wakeConnected"`
 }
 
 type HeartbeatResult struct {
@@ -312,8 +314,9 @@ func New(baseURL, token string) (*Client, error) {
 		return nil, err
 	}
 	return &Client{
-		token: token,
-		api:   api,
+		baseURL: strings.TrimRight(baseURL, "/"),
+		token:   token,
+		api:     api,
 	}, nil
 }
 
@@ -499,6 +502,7 @@ func heartbeatRequestBody(heartbeat Heartbeat) openapi.RecordDownloaderHeartbeat
 		Platform:           heartbeat.Platform,
 		UploadBps:          &heartbeat.UploadBps,
 		Version:            heartbeat.Version,
+		WakeConnected:      &heartbeat.WakeConnected,
 	}
 }
 
@@ -517,6 +521,7 @@ func createDownloaderRequestBody(req CreateDownloaderRequest) openapi.CreateDown
 			Platform           string                                          `json:"platform"`
 			UploadBps          *int64                                          `json:"uploadBps,omitempty"`
 			Version            string                                          `json:"version"`
+			WakeConnected      *bool                                           `json:"wakeConnected,omitempty"`
 		}{
 			Arch:               req.Heartbeat.Arch,
 			Capabilities:       req.Heartbeat.Capabilities,

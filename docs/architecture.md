@@ -273,7 +273,9 @@ requires it.
 ### Remote Download
 
 1. A user creates a `download_tasks` row.
-2. A registered downloader agent heartbeats to `/api/downloads/downloaders`.
+2. A registered downloader agent heartbeats to `/api/downloads/downloaders`; on
+   Workers the server rings it over a [wake socket](design/downloader-wake.md)
+   when work arrives.
 3. The server assigns queued tasks based on availability/capabilities.
 4. The downloader fetches source bytes outside the main ZPan runtime.
 5. The downloader uploads completed output back through a scoped task-upload

@@ -18,6 +18,8 @@ import type { BackgroundJobMessage, CacheService } from '../server/usecases/port
 import { DirType } from '../shared/constants'
 import { handleScheduled } from './scheduled'
 
+export { DownloaderWake } from './downloader-wake'
+
 interface Env {
   DB: D1Database
   BETTER_AUTH_SECRET: string

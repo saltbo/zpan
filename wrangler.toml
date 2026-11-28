@@ -64,6 +64,16 @@ max_retries = 3
 binding = "PUBLIC_IMAGES"
 bucket_name = "zpan-public-images"
 
+# Downloaders keep a hibernating WebSocket here so the server can ring them when
+# work arrives instead of them polling fast (docs/design/downloader-wake.md).
+[[durable_objects.bindings]]
+name = "DOWNLOADER_WAKE"
+class_name = "DownloaderWake"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DownloaderWake"]
+
 [observability]
 enabled = true
 
@@ -107,3 +117,7 @@ bucket_name = "zpan-public-images-staging"
 
 [[previews.send_email]]
 name = "EMAIL"
+
+[[previews.durable_objects.bindings]]
+name = "DOWNLOADER_WAKE"
+class_name = "DownloaderWake"
