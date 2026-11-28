@@ -81,6 +81,16 @@ Before merging, the reviewer **must** verify in the preview environment and post
 
 A code-review-only approval (reading the diff without visiting the preview) is **not sufficient** to merge.
 
+### Background jobs
+
+Previews run no background jobs: they consume no Queue messages ([Preview limitations](docs/deploy/worker-previews.md#preview-limitations)), so `[previews.vars]` in `wrangler.toml` sets `ZPAN_ARCHIVE_JOBS_ENABLED = "false"`. The API then refuses to create jobs, and the file manager hides the archive and media library actions. A change to a job type registered in `JOB_PROCESSORS` (`server/usecases/background-job.ts`) — `archive_compress`, `archive_extract`, `media_library_scan`, `torrent_verify` — is proved on the Workers runtime through the E2E harness instead. The harness runs the app on the local Workers runtime with its queue consumer, a fake ZPan Cloud, and an S3 mock:
+
+```sh
+E2E_RUNTIME=cf pnpm e2e <spec>.spec.ts --project=desktop   # archive jobs: pnpm e2e:archive:cf
+```
+
+The spec drives the job from the UI to its finished result; when no spec covers the job, the PR adds one. Consumer behavior a browser cannot observe goes in a `*.cf-test.ts`. The verification comment states that previews cannot run the job, and gives the command, the spec, and its result, as [#589](https://github.com/saltbo/zpan/pull/589) did. The rest of the change is still verified on the preview.
+
 ### Preview environment details
 
 - All PRs share one staging D1 database (`zpan-db-preview`) — data persists across deployments
