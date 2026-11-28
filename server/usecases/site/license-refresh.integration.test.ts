@@ -203,6 +203,36 @@ describe('performRefresh', () => {
     expect(state.refreshToken).toBeNull()
   })
 
+  it('keeps the binding when a concurrent refresh already rotated the token', async () => {
+    const db = makeDb()
+    await seedBinding(db)
+    const repo = createLicenseBindingRepo(db)
+    const { id } = await repo.loadLicenseState()
+
+    // Another refresh rotates the token while this one is in flight; Cloud then
+    // rejects the old token this request sent.
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      await repo.updateLicenseBindingAfterRefresh({
+        id,
+        refreshToken: 'winner-rt',
+        cachedCert: signAssertion(),
+        cachedExpiresAt: nowSec() + 3600,
+        lastRefreshAt: nowSec(),
+      })
+      return { ok: false, status: 401, json: async () => ({}), text: async () => '' } as unknown as Response
+    })
+
+    const outcome = await performRefresh(
+      { licensingCloud: createLicensingCloudGateway(), licenseBinding: repo },
+      'https://cloud.zpan.space',
+    )
+
+    expect(outcome).toEqual({ status: 'error', error: 'Refresh token was rotated by a concurrent refresh' })
+    const state = await repo.loadLicenseState()
+    expect(state.status).toBe('active')
+    expect(state.refreshToken).toBe('winner-rt')
+  })
+
   it('records a network error as a product message, keeps binding [spec: error-messages/license-refresh]', async () => {
     const db = makeDb()
     await seedBinding(db)

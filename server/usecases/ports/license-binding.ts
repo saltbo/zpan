@@ -45,6 +45,9 @@ export interface LicenseBindingRepo {
   createLicenseBinding(input: CreateLicenseBindingInput): Promise<void>
   updateLicenseBindingAfterRefresh(input: UpdateLicenseBindingInput): Promise<void>
   setLicenseRefreshError(id: string, error: string): Promise<void>
+  // Atomically marks the binding as refreshing now when its last refresh is older
+  // than `staleBefore` (or absent). Returns whether this caller won the claim.
+  claimLicenseRefresh(id: string, now: number, staleBefore: number): Promise<boolean>
   clearLicenseBinding(status?: LicenseBindingStatus): Promise<void>
 }
 

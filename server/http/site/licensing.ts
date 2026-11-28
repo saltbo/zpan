@@ -5,17 +5,11 @@ import { ZPAN_CLOUD_URL_DEFAULT } from '../../../shared/constants'
 import type { BindingState } from '../../../shared/types'
 import { originFromRequestUrl } from '../../domain/site-public-origin'
 import { requestLanguage } from '../../middleware/error-handler'
-import { licenseRequestHost } from '../../middleware/license-host'
+import { licenseRequestHost, loadRequestBindingState } from '../../middleware/license-host'
 import type { Env } from '../../middleware/platform'
 import { localizeMessage, textMessage } from '../../usecases/ports'
 import { runtimeInfo } from '../../usecases/site/instance-info'
-import {
-  initiatePairing,
-  loadBindingState,
-  pollPairing,
-  triggerRefresh,
-  unbindLicense,
-} from '../../usecases/site/licensing'
+import { initiatePairing, pollPairing, triggerRefresh, unbindLicense } from '../../usecases/site/licensing'
 import { getSitePublicOrigin } from '../../usecases/site/public-origin'
 import { authRoute, errorResponse, jsonContent } from '../openapi'
 import { createRouter } from '../router'
@@ -153,9 +147,8 @@ const unbindRoute = authRoute(
 
 async function loadCurrentBinding(c: Context<Env>) {
   const cloudBaseUrl = getCloudBaseUrl(c)
-  const currentHost = await licenseRequestHost(c)
   return {
-    ...(await loadBindingState(c.get('deps'), { currentHost, cloudBaseUrl })),
+    ...(await loadRequestBindingState(c, cloudBaseUrl)),
     cloud_dashboard_url: cloudDashboardUrl(cloudBaseUrl),
   } satisfies BindingState
 }

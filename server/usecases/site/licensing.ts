@@ -264,6 +264,7 @@ const INVALID_CERTIFICATE_ERROR = 'Invalid certificate from cloud'
 const INVALID_ENTITLEMENT_RESPONSE_ERROR = 'Invalid entitlement response from cloud'
 const INVALID_RESPONSE_MESSAGE: ErrorText = 'ZPan Cloud returned an unexpected response'
 const REFRESH_FAILED_MESSAGE: ErrorText = 'ZPan Cloud could not complete the request. Try again later.'
+const SUPERSEDED_REFRESH_ERROR = 'Refresh token was rotated by a concurrent refresh'
 const DEDUP_WINDOW_SEC = 5 * 60
 
 // The product message for a refresh failure. The binding stores this, never the
@@ -325,6 +326,13 @@ export async function performRefresh(
     return { status: 'ok', certificateExpiresAt }
   } catch (err) {
     if (err instanceof CloudUnboundError) {
+      // Cloud rejects a refresh token that another refresh already rotated. When
+      // the stored token changed while this request was in flight, that refresh
+      // won the race and the binding is still good, so keep it.
+      const current = await deps.licenseBinding.loadLicenseState()
+      if (current.refreshToken && current.refreshToken !== state.refreshToken) {
+        return { status: 'error', error: SUPERSEDED_REFRESH_ERROR }
+      }
       await deps.licenseBinding.clearLicenseBinding('revoked')
       return { status: 'revoked' }
     }
@@ -588,6 +596,59 @@ export async function triggerRefresh(
   const state = await deps.licenseBinding.loadLicenseState()
 
   return { lastRefreshAt: state.lastRefreshAt }
+}
+
+// ─── Worker Preview hosts ────────────────────────────────────────────────────
+//
+// Worker Previews share one staging database and so one license binding. Staging
+// Cloud signs that binding a certificate listing the preview hosts it has seen
+// recently, and it sees a host only when that preview reports itself on a refresh
+// (zpan-cloud docs/license-preview-hosts.md). Previews run no cron, so a preview
+// reports its own host the first time it finds the certificate does not list it.
+
+const PREVIEW_HOST_REFRESH_INTERVAL_SEC = 60
+
+// True when the certificate is valid for this instance in every claim except that
+// it does not list `currentHost`, and the key that signed it may authorize that host.
+export function certificateAwaitsHost(cert: string, options: VerifyCertificateOptions): boolean {
+  const host = normalizeHost(options.currentHost)
+  if (!host) return false
+  for (const key of getTrustedLicenseKeys()) {
+    const outcome = tryVerify(cert, key, { instanceId: options.instanceId, cloudBaseUrl: options.cloudBaseUrl })
+    if (!outcome.ok) continue
+    if (outcome.assertion.authorizedHosts.includes(host)) return false
+    if (licenseKeyAllowsHost(key, host)) return true
+  }
+  return false
+}
+
+export interface ReportPreviewHostParams extends TriggerRefreshParams {
+  currentHost: string
+}
+
+// Refreshes the certificate, reporting this preview's origin, when the stored
+// certificate does not yet list the preview's host. At most one such refresh runs
+// per minute across every preview sharing the binding: the claim is atomic, and a
+// refresh that just ran (from any preview) also holds it. Returns whether a
+// refresh ran and succeeded.
+export async function reportPreviewHost(deps: TriggerRefreshDeps, params: ReportPreviewHostParams): Promise<boolean> {
+  const state = await deps.licenseBinding.loadLicenseState()
+  if (!state.refreshToken || !state.cachedCert || !state.instanceId) return false
+  const awaitsHost = certificateAwaitsHost(state.cachedCert, {
+    instanceId: state.instanceId,
+    currentHost: params.currentHost,
+    cloudBaseUrl: params.baseUrl,
+  })
+  if (!awaitsHost) return false
+
+  const now = Math.floor(Date.now() / 1000)
+  const claimed = await deps.licenseBinding.claimLicenseRefresh(state.id, now, now - PREVIEW_HOST_REFRESH_INTERVAL_SEC)
+  if (!claimed) return false
+
+  const instance = await buildCloudInstanceInfo(deps, { url: params.instanceUrl, runtime: params.runtime })
+  const outcome = await performRefresh(deps, params.baseUrl, instance)
+  logRefreshOutcome(outcome)
+  return outcome.status === 'ok'
 }
 
 export type UnbindLicenseDeps = {
