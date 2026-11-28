@@ -117,6 +117,8 @@
   "files.uploadFolder": "Upload Folder",
   "files.preview": "Preview",
   "files.folderNamePlaceholder": "Folder name",
+  "files.nameHasSeparator": "A name cannot contain / or \\",
+  "files.nameIsDotSegment": "A name cannot be . or ..",
   "files.folderCreated": "Folder created",
   "files.renameSuccess": "Renamed successfully",
   "files.trashSuccess": "Moved to trash",

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { opaqueIdSchema } from './id'
+import { objectNameSchema } from './object-name'
 
 export type { ActorAttribution, ActorIdentity, ActorProfile, ActorType } from './actors'
 export { actorAttributionSchema, actorIdentitySchema, actorProfileSchema, actorTypeSchema } from './actors'
@@ -348,7 +349,7 @@ const matterParentPathSchema = z
   .describe('Slash-delimited parent folder path relative to the workspace root; use an empty string for the root.')
 
 export const createMatterSchema = z.object({
-  name: z.string().min(1),
+  name: objectNameSchema,
   type: z.string().min(1).optional(),
   size: z.number().int().min(0).optional(),
   parent: matterParentPathSchema.default(''),
@@ -373,7 +374,7 @@ export type CreateMatterInput = z.infer<typeof createMatterSchema>
 
 export const updateMatterSchema = z.object({
   action: z.literal('update').optional().default('update'),
-  name: z.string().min(1).optional(),
+  name: objectNameSchema.optional(),
   parent: matterParentPathSchema.optional(),
   onConflict: conflictStrategySchema.optional(),
 })
@@ -447,7 +448,7 @@ export const presignObjectUploadPartsResponseSchema = z.object({
 
 // PATCH /api/objects/:id — partial update of a live object (rename / move).
 export const patchMatterSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: objectNameSchema.optional(),
   parent: z.string().optional(),
   onConflict: conflictStrategySchema.optional(),
 })

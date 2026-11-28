@@ -3811,3 +3811,112 @@ describe('Objects API — writes need a live parent folder [spec: objects/parent
     expect(await getMatter(db, 'Shipped', orgId)).not.toBeNull()
   })
 })
+
+describe('Objects API — a name is one path segment [spec: objects/name-one-segment]', () => {
+  async function setup() {
+    const ctx = await createTestApp()
+    const headers = { ...(await authedHeaders(ctx.app)), 'Content-Type': 'application/json' }
+    await insertStorage(ctx.db)
+    const orgId = await getOrgId(ctx.db)
+    return { ...ctx, headers, orgId }
+  }
+
+  async function expectNameRefused(res: Response, message: string) {
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as {
+      error: { message: string; details?: Array<{ metadata?: { field?: string } }> }
+    }
+    expect(body.error.message).toBe(message)
+    expect(body.error.details?.some((d) => d.metadata?.field === 'name')).toBe(true)
+  }
+
+  async function countRows(db: TestDbForMatter, orgId: string): Promise<number> {
+    const rows = await db.all<{ n: number }>(sql`SELECT COUNT(*) AS n FROM matters WHERE org_id = ${orgId}`)
+    return Number(rows[0]?.n ?? 0)
+  }
+
+  for (const name of ['a/b', 'a\\b']) {
+    it(`refuses a folder named ${JSON.stringify(name)}`, async () => {
+      const { app, db, headers, orgId } = await setup()
+      const res = await app.request('/api/objects', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name, type: 'folder', dirtype: 1, parent: '' }),
+      })
+      await expectNameRefused(res, 'A name cannot contain / or \\')
+      expect(await countRows(db, orgId)).toBe(0)
+    })
+  }
+
+  for (const name of ['.', '..']) {
+    it(`refuses a folder named ${JSON.stringify(name)}`, async () => {
+      const { app, db, headers, orgId } = await setup()
+      const res = await app.request('/api/objects', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name, type: 'folder', dirtype: 1, parent: '' }),
+      })
+      await expectNameRefused(res, 'A name cannot be . or ..')
+      expect(await countRows(db, orgId)).toBe(0)
+    })
+  }
+
+  it('refuses a file upload whose name holds a slash, leaving no draft', async () => {
+    const { app, db, headers, orgId } = await setup()
+    const res = await app.request('/api/objects', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: 'p/q.txt', type: 'text/plain', size: 12, dirtype: 0, parent: '' }),
+    })
+    await expectNameRefused(res, 'A name cannot contain / or \\')
+    expect(await countRows(db, orgId)).toBe(0)
+  })
+
+  it('refuses a rename to a name holding a slash, leaving the old name', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFile(db, orgId, { id: 'Renamed', name: 'q.txt' })
+    const res = await app.request('/api/objects/Renamed', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ name: 'p/q.txt' }),
+    })
+    await expectNameRefused(res, 'A name cannot contain / or \\')
+    expect((await getMatter(db, 'Renamed', orgId))?.name).toBe('q.txt')
+  })
+
+  it('refuses a rename to .., leaving the old name', async () => {
+    const { app, db, headers, orgId } = await setup()
+    await insertFolder(db, orgId, { id: 'Dotted', name: 'Docs' })
+    const res = await app.request('/api/objects/Dotted', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ name: '..' }),
+    })
+    await expectNameRefused(res, 'A name cannot be . or ..')
+    expect((await getMatter(db, 'Dotted', orgId))?.name).toBe('Docs')
+  })
+
+  it("says so in the request's language", async () => {
+    const { app, headers } = await setup()
+    const res = await app.request('/api/objects', {
+      method: 'POST',
+      headers: { ...headers, 'Accept-Language': 'zh-CN' },
+      body: JSON.stringify({ name: 'a/b', type: 'folder', dirtype: 1, parent: '' }),
+    })
+    expect(res.status).toBe(400)
+    const body = (await res.json()) as { error: { message: string } }
+    expect(body.error.message).toBe('名称不能包含 / 或 \\')
+  })
+
+  it('still accepts names that only look like dots', async () => {
+    const { app, headers } = await setup()
+    for (const name of ['...', '.env']) {
+      const res = await app.request('/api/objects', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name, type: 'folder', dirtype: 1, parent: '' }),
+      })
+      expect(res.status).toBe(201)
+    }
+  })
+})

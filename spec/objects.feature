@@ -136,6 +136,14 @@ Feature: Objects
     Then the API responds 409 with reason PARENT_FOLDER_NOT_FOUND and a message in the request's language
     And nothing is stored and no quota is used
 
+  @objects/name-one-segment @api @web
+  Scenario: A folder or file name is one path segment
+    Given a name that contains / or \, or is . or ..
+    When a folder or file is created, uploaded, renamed, or compressed into an archive with that name
+    Then the API responds 400 with a message in the request's language that names the field "name"
+    And nothing is stored or renamed
+    And the new-folder and rename dialogs show that message under the name field and keep their submit button disabled
+
   @objects/folder-not-found @web
   Scenario: Opening a folder that does not exist says so
     Given a link to a folder path that names no live folder, such as a stale bookmark
