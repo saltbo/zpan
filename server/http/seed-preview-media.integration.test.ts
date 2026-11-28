@@ -44,7 +44,7 @@ async function listOf(app: Awaited<ReturnType<typeof createTestApp>>['app'], pat
   return ((await res.json()) as { items: Item[] }).items
 }
 
-async function setup() {
+async function setup({ storageDown = false } = {}) {
   const { app, db } = await createTestApp({ DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' })
   const now = Date.now()
   await db.run(sql`
@@ -64,6 +64,7 @@ async function setup() {
   const fetchImpl = async (url: string, init: RequestInit) => {
     requests.push(`${init.method} ${url.replace(BASE_URL, '').split('?')[0]}`)
     if (url.startsWith(BASE_URL)) return app.request(url.slice(BASE_URL.length), init)
+    if (storageDown) return new Response('unavailable', { status: 503 })
     const key = decodeURIComponent(new URL(url).pathname.slice(1))
     stored.set(key, (init.body as Uint8Array).byteLength)
     return new Response(null, { status: 200, headers: { ETag: '"etag"' } })
@@ -136,6 +137,17 @@ describe('seed:preview-media', () => {
     expect(await listOf(app, '/api/media/shows', reviewer)).toHaveLength(1)
     const trashed = await db.all(sql`SELECT id FROM matters WHERE name = ${showFolder} AND trashed_at IS NOT NULL`)
     expect(trashed).toHaveLength(1)
+  })
+
+  it('ends its task when an upload fails, so no downloader picks the task up later', async () => {
+    const { db, fetchImpl } = await setup({ storageDown: true })
+
+    await expect(
+      seedPreviewMedia({ baseUrl: BASE_URL, adminPassword: ADMIN_PASSWORD, fetch: fetchImpl }),
+    ).rejects.toThrow(/503/)
+
+    expect(await db.all(sql`SELECT status FROM download_tasks`)).toEqual([{ status: 'failed' }])
+    expect(await db.all(sql`SELECT id FROM downloaders`)).toEqual([])
   })
 })
 

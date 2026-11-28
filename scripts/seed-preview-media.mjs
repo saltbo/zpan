@@ -370,6 +370,17 @@ async function uploadShow(up) {
   return showFolder
 }
 
+async function abandonTask(client, { taskId, claimed, downloader, reviewer }) {
+  if (claimed) {
+    await client.call('PATCH', `/api/downloads/tasks/${taskId}`, {
+      headers: bearer(downloader.token),
+      json: { status: 'failed', errorMessage: 'seed:preview-media did not finish' },
+    })
+  } else {
+    await client.call('PUT', `/api/downloads/tasks/${taskId}/status`, { headers: reviewer, json: { status: 'canceled' } })
+  }
+}
+
 // ─── Seed ────────────────────────────────────────────────────────────────────
 
 export async function seedPreviewMedia({ baseUrl, adminPassword, fetch: fetchImpl = fetch, log = () => {} }) {
@@ -389,13 +400,16 @@ export async function seedPreviewMedia({ baseUrl, adminPassword, fetch: fetchImp
   const admin = await signIn(client, origin, ADMIN_EMAIL, adminPassword)
   const downloader = await registerDownloader(client, origin, admin)
   log(`registered downloader ${downloader.id}`)
+  let taskId
+  let claimed = false
   try {
     const task = await client.callJson('POST', '/api/downloads/tasks', {
       headers: reviewer,
       json: { source: { type: 'http', uri: SOURCE_URL }, targetFolder: TARGET_FOLDER, name: 'Preview media seed' },
     })
-    const taskId = task.body.id
+    taskId = task.body.id
     const uploadToken = await claimUploadToken(client, downloader, taskId)
+    claimed = true
     const taskPath = `/api/downloads/tasks/${taskId}`
     await client.call('PATCH', taskPath, { headers: bearer(downloader.token), json: { status: 'uploading' } })
 
@@ -413,6 +427,11 @@ export async function seedPreviewMedia({ baseUrl, adminPassword, fetch: fetchImp
       headers: bearer(downloader.token),
       json: { status: 'completed', resultObjectId },
     })
+  } catch (error) {
+    // Deleting the downloader requeues an unfinished task, and a real
+    // downloader would then fetch the source. End the task first.
+    if (taskId) await abandonTask(client, { taskId, claimed, downloader, reviewer }).catch(() => {})
+    throw error
   } finally {
     await client.call('DELETE', `/api/downloads/downloaders/${downloader.id}`, { headers: admin })
     log(`deleted downloader ${downloader.id}`)
