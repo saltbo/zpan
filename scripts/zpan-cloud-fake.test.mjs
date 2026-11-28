@@ -32,6 +32,14 @@ afterAll(async () => {
 })
 
 describe('zpan-cloud protocol fake', () => {
+  it('accepts mail sent by the HTTP email provider', async () => {
+    const sent = await request('/_test/emails', {
+      method: 'POST',
+      body: { from: 'no-reply@example.com', to: 'invitee@example.com', subject: 'Invite', html: '<p>Hi</p>' },
+    })
+    expect(sent.status).toBe(202)
+  })
+
   it('separates the test approval control plane from production pairing routes', async () => {
     const pairing = await request('/api/pairings', {
       method: 'POST',
