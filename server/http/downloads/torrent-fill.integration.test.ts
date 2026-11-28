@@ -1767,6 +1767,11 @@ describe('streaming a torrent while it downloads', () => {
     // of one file that come from two origins.
     const res = await ctx.app.request(link, { headers: { Range: 'bytes=70000-' } })
     expect(res.status).toBe(416)
+    // Without a Range header the whole file comes back, as a plain 200.
+    const whole = await ctx.app.request(link)
+    expect(whole.status).toBe(200)
+    expect(whole.headers.get('Content-Length')).toBe('70000')
+    expect(new Uint8Array(await whole.arrayBuffer())).toEqual(torrent.files[0].bytes)
     const tail = await ctx.app.request(link, { headers: { Range: 'bytes=69990-' } })
     expect(tail.status).toBe(206)
     expect(tail.headers.get('Content-Range')).toBe('bytes 69990-69999/70000')
