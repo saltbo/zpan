@@ -1728,6 +1728,13 @@ describe('streaming a torrent while it downloads', () => {
 
   it('serves the verified pieces to another workspace that holds the torrent [spec: torrents/stream-shared-across-workspaces]', async () => {
     const { ctx, b, dl, torrent, task } = await streamWhileDownloading()
+    // The downloader's streaming engine reports its progress like any engine.
+    const progress = await ctx.app.request(`/api/downloads/tasks/${task.id}`, {
+      method: 'PATCH',
+      headers: dl.headers,
+      body: JSON.stringify({ runtime: { engine: 'stream', phase: 'downloading', state: 'downloading' } }),
+    })
+    expect(progress.status).toBe(200)
     expect((await putChunk(ctx.app, dl, task, 0, pieces(torrent, 0, 2))).status).toBe(201)
 
     // A second workspace adds the same torrent while it downloads, and plays it at once.

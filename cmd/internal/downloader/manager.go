@@ -104,6 +104,11 @@ func (m *Manager) Name() string {
 			fallbackName = downloader.Name()
 			continue
 		}
+		// The streaming engine runs next to the configured engine, which is
+		// the one the server knows the downloader by.
+		if downloader.Name() == streamEngineName {
+			continue
+		}
 		names = append(names, downloader.Name())
 	}
 	if len(names) > 0 {

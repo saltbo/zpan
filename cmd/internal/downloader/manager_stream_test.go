@@ -55,6 +55,10 @@ func TestManagerRunsStremThruAddsOnTheStreamingEngine(t *testing.T) {
 	stream := &streamingStub{engineStub{name: streamEngineName, sources: []string{"magnet", "torrent", "torrent_url"}, pieces: pieceSourceStub{}}}
 	m := NewManagerWithDownloaders(bt, stream)
 
+	// The server knows the downloader by its configured engine alone.
+	if got := m.Name(); got != "qbittorrent" {
+		t.Fatalf("engine name = %q", got)
+	}
 	if got, _ := m.selectDownloader(magnetTask(true)); got != Downloader(stream) {
 		t.Fatalf("a StremThru add ran on %s", got.Name())
 	}
