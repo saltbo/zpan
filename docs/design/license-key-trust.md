@@ -39,9 +39,27 @@ request origin.
 
 ## Previews
 
-Worker Previews pair with staging Cloud, which issues each Preview a certificate
-whose `authorizedHosts` holds that Preview's exact hostname. The staging key scope
-keeps such certificates confined to single-label `saltbo.workers.dev` hosts.
+Worker Previews share one staging database, so they share one license binding
+and one certificate. Staging Cloud signs that binding a certificate whose
+`authorizedHosts` lists the preview hosts it has seen in the last 30 days, the
+reporting host first (zpan-cloud `docs/license-preview-hosts.md`). Cloud sees a
+host only when that Preview reports its origin on a refresh, and Previews run no
+cron. So when a Preview finds a certificate that is valid in every claim except
+that it does not list the Preview's host or has expired, and the signing key's
+scope allows that host, it refreshes the certificate reporting its own origin
+(`reportPreviewHost` in `server/usecases/site/licensing.ts`). At most one such
+refresh runs per minute across all Previews.
+
+Every refresh path (this one, the manual refresh and the cron) first takes an
+atomic claim on the binding's `last_refresh_at`, so two refreshes never send the
+same refresh token to Cloud at once. A manual refresh within 10 seconds of another
+refresh, or of one still in flight, does not call Cloud. A refresh that Cloud
+rejects because a concurrent one already rotated the token keeps the binding.
+Outside a Preview (`ZPAN_PREVIEW` unset) no request reports a host, and the
+certificate binds to the instance's own host only.
+
+The staging key scope keeps such certificates confined to single-label
+`saltbo.workers.dev` hosts.
 
 ## Tests
 

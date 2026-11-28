@@ -203,6 +203,36 @@ describe('performRefresh', () => {
     expect(state.refreshToken).toBeNull()
   })
 
+  it('keeps the binding when a concurrent refresh already rotated the token', async () => {
+    const db = makeDb()
+    await seedBinding(db)
+    const repo = createLicenseBindingRepo(db)
+    const { id } = await repo.loadLicenseState()
+
+    // Another refresh rotates the token while this one is in flight; Cloud then
+    // rejects the old token this request sent.
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      await repo.updateLicenseBindingAfterRefresh({
+        id,
+        refreshToken: 'winner-rt',
+        cachedCert: signAssertion(),
+        cachedExpiresAt: nowSec() + 3600,
+        lastRefreshAt: nowSec(),
+      })
+      return { ok: false, status: 401, json: async () => ({}), text: async () => '' } as unknown as Response
+    })
+
+    const outcome = await performRefresh(
+      { licensingCloud: createLicensingCloudGateway(), licenseBinding: repo },
+      'https://cloud.zpan.space',
+    )
+
+    expect(outcome).toEqual({ status: 'error', error: 'Refresh token was rotated by a concurrent refresh' })
+    const state = await repo.loadLicenseState()
+    expect(state.status).toBe('active')
+    expect(state.refreshToken).toBe('winner-rt')
+  })
+
   it('records a network error as a product message, keeps binding [spec: error-messages/license-refresh]', async () => {
     const db = makeDb()
     await seedBinding(db)
@@ -451,8 +481,8 @@ describe('runLicensingRefresh', () => {
     const db = makeDb()
     await seedBinding(db, { lastRefreshAt: nowSec() - 600 })
     const repo = createLicenseBindingRepo(db)
-    // Simulate a concurrent disconnect: the binding disappears between the
-    // dedup check and performRefresh reloading the state.
+    // Simulate a concurrent disconnect: the binding disappears right after the
+    // first read, so the refresh claim (which needs an active binding) fails.
     const loadLicenseState = repo.loadLicenseState
     let loads = 0
     const racingRepo = {
@@ -470,7 +500,7 @@ describe('runLicensingRefresh', () => {
 
     await runLicensingRefresh({ licenseBinding: racingRepo, licensingCloud: fakeCloud(refresh) }, CLOUD_URL)
 
-    expect(loads).toBe(2)
+    expect(loads).toBe(1)
     expect(refresh).not.toHaveBeenCalled()
     expect(logSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()

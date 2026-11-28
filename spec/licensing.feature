@@ -51,6 +51,38 @@ Feature: Licensing
     When a licensing refresh run is created
     Then it still responds 200 ok
 
+  @licensing/preview-new-host @api
+  Scenario: A new Worker Preview unlocks the shared license by reporting its host
+    Given Worker Previews share one license binding whose certificate lists other preview hosts
+    When the licensing state is read on a preview host the certificate does not list
+    Then the preview refreshes the certificate, reporting its own origin to Cloud
+    And it reports the plan and features without a manual refresh
+
+  @licensing/preview-listed-hosts @api
+  Scenario: Every preview the certificate lists stays unlocked
+    Given a certificate listing several preview hosts
+    When the licensing state is read on any of them
+    Then each reports the plan and features, and none refreshes
+
+  @licensing/preview-expired @api
+  Scenario: A preview renews an expired shared certificate
+    Given Worker Previews share one license binding whose certificate has expired
+    When the licensing state is read on a preview
+    Then the preview refreshes the certificate and reports the plan and features
+
+  @licensing/preview-refresh-throttled @api
+  Scenario: Previews report unlisted hosts at most once a minute
+    Given a preview host the certificate does not list
+    When the licensing state is read many times, or within a minute of the last refresh, or while a manual refresh runs
+    Then at most one refresh reaches Cloud in that minute, and the binding stays bound
+
+  @licensing/production-exact-host @api
+  Scenario: Outside a preview the certificate binds to the instance's own host
+    Given an instance that is not a Worker Preview
+    When the licensing state is read
+    Then only a certificate listing the instance's own host unlocks features
+    And no request reports another host to Cloud
+
   @licensing/traffic-cron-public @api
   Scenario: The traffic sync run resource is reachable
     Given the traffic sync run resource
