@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -849,10 +850,8 @@ func IsStatus(err error, status int) bool {
 }
 
 func expectStatus(method string, path string, actual int, body []byte, expected ...int) error {
-	for _, status := range expected {
-		if actual == status {
-			return nil
-		}
+	if slices.Contains(expected, actual) {
+		return nil
 	}
 	return &StatusError{Method: method, Path: path, Status: actual, Message: responseError(body)}
 }

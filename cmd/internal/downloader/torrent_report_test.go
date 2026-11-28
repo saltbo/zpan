@@ -31,7 +31,7 @@ func infoDict(name string, files map[string]int) []byte {
 	slices.Sort(paths)
 	for _, p := range paths {
 		fmt.Fprintf(&b, "d6:lengthi%de4:pathl", files[p])
-		for _, segment := range strings.Split(p, "/") {
+		for segment := range strings.SplitSeq(p, "/") {
 			fmt.Fprintf(&b, "%d:%s", len(segment), segment)
 		}
 		b.WriteString("ee")

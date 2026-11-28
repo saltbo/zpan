@@ -15,7 +15,7 @@ type seedLedgerEntry struct {
 	Path         string    `json:"path"`
 	Size         int64     `json:"size"`
 	RetainedAt   time.Time `json:"retainedAt"`
-	ExpiresAt    time.Time `json:"expiresAt,omitempty"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 	Downloaded   int64     `json:"downloaded"`
 	UploadBase   int64     `json:"uploadBase"`
 	SeedDuration string    `json:"seedDuration,omitempty"`

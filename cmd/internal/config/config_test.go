@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -293,12 +294,7 @@ func readConfigFile(t *testing.T, path string) string {
 }
 
 func hasConfigLine(text string, line string) bool {
-	for _, candidate := range strings.Split(text, "\n") {
-		if candidate == line {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Split(text, "\n"), line)
 }
 
 func TestLoadScrapeConfig(t *testing.T) {
