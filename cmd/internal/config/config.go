@@ -21,6 +21,7 @@ type Config struct {
 	StateDir           string
 	GeoIPDBPath        string
 	PollInterval       time.Duration
+	ShutdownTimeout    time.Duration
 	MaxConcurrentTasks int
 	BTListenPort       int
 	// StreamEnabled runs StremThru adds on the built-in streaming engine,
@@ -64,6 +65,9 @@ const (
 	DefaultAria2URL       = "ws://127.0.0.1:6800/jsonrpc"
 	DefaultQBittorrentURL = "http://127.0.0.1:8080"
 	DefaultScrapeLanguage = "en-US"
+	// DefaultShutdownTimeout matches the stop_grace_period of the compose files
+	// in deploy/, which leave a little more for the final reports.
+	DefaultShutdownTimeout = "5m"
 )
 
 func Defaults(v *viper.Viper) {
@@ -75,6 +79,7 @@ func Defaults(v *viper.Viper) {
 	v.SetDefault("downloader.state_dir", defaultStateDir(home))
 	v.SetDefault("downloader.geoip_db", defaultGeoIPDBPath(home))
 	v.SetDefault("downloader.poll_interval", "5s")
+	v.SetDefault("downloader.shutdown_timeout", DefaultShutdownTimeout)
 	v.SetDefault("downloader.max_concurrent_tasks", 5)
 	v.SetDefault("downloader.bt_listen_port", 6881)
 	v.SetDefault("downloader.stream.enabled", true)
@@ -112,6 +117,10 @@ func Load(v *viper.Viper) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	shutdownTimeout, err := time.ParseDuration(v.GetString("downloader.shutdown_timeout"))
+	if err != nil {
+		return Config{}, fmt.Errorf("downloader.shutdown_timeout: %w", err)
+	}
 	seedDuration, err := time.ParseDuration(v.GetString("downloader.seed.duration"))
 	if err != nil {
 		return Config{}, err
@@ -137,6 +146,7 @@ func Load(v *viper.Viper) (Config, error) {
 		StateDir:            v.GetString("downloader.state_dir"),
 		GeoIPDBPath:         v.GetString("downloader.geoip_db"),
 		PollInterval:        interval,
+		ShutdownTimeout:     shutdownTimeout,
 		MaxConcurrentTasks:  v.GetInt("downloader.max_concurrent_tasks"),
 		BTListenPort:        v.GetInt("downloader.bt_listen_port"),
 		StreamEnabled:       v.GetBool("downloader.stream.enabled"),
@@ -184,6 +194,9 @@ func Load(v *viper.Viper) (Config, error) {
 	if cfg.StateDir == "" {
 		return Config{}, errors.New("state_dir is required")
 	}
+	if cfg.ShutdownTimeout < 0 {
+		return Config{}, errors.New("downloader.shutdown_timeout must not be negative")
+	}
 	if cfg.SeedDuration < 0 {
 		return Config{}, errors.New("downloader.seed.duration must not be negative")
 	}
@@ -218,6 +231,7 @@ func WriteDefaultConfig(path string, serverURL string) error {
 		StateDir:           defaultStateDir(home),
 		GeoIPDBPath:        defaultGeoIPDBPath(home),
 		PollInterval:       5 * time.Second,
+		ShutdownTimeout:    5 * time.Minute,
 		MaxConcurrentTasks: 5,
 		BTListenPort:       6881,
 		StreamEnabled:      true,
@@ -276,6 +290,7 @@ func configYAML(cfg Config, includeRuntimeHints bool) string {
 	home, _ := os.UserHomeDir()
 	fmt.Fprintf(&b, "  geoip_db: %s\n", yamlString(nonEmpty(cfg.GeoIPDBPath, defaultGeoIPDBPath(home))))
 	fmt.Fprintf(&b, "  poll_interval: %s\n", yamlString(formatDuration(cfg.PollInterval, "5s")))
+	fmt.Fprintf(&b, "  shutdown_timeout: %s\n", yamlString(formatDuration(cfg.ShutdownTimeout, "0s")))
 	fmt.Fprintf(&b, "  max_concurrent_tasks: %d\n", cfg.MaxConcurrentTasks)
 	fmt.Fprintf(&b, "  bt_listen_port: %d\n", nonZero(cfg.BTListenPort, 6881))
 	b.WriteString("  seed:\n")

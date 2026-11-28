@@ -24,6 +24,8 @@ services:
     volumes:
       - downloader-data:/data
       - /etc/hostname:/host/etc/hostname:ro
+    # Lets in-flight uploads finish on stop: downloader.shutdown_timeout (5m) plus time for the final reports.
+    stop_grace_period: 6m
     restart: unless-stopped
 
 volumes:

@@ -112,6 +112,10 @@ func (l *WakeListener) serve(ctx context.Context, conn *websocket.Conn) error {
 		defer wg.Done()
 		select {
 		case <-ctx.Done():
+			// The downloader is stopping: tell the server so it drops the
+			// socket at once instead of waiting for it to time out.
+			closing := websocket.FormatCloseMessage(websocket.CloseNormalClosure, "downloader stopping")
+			_ = conn.WriteControl(websocket.CloseMessage, closing, time.Now().Add(wakeWriteTimeout))
 		case <-done:
 		}
 		_ = conn.Close()

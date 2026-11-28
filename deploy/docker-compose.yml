@@ -44,6 +44,8 @@ services:
     depends_on:
       zpan:
         condition: service_healthy
+    # Lets in-flight uploads finish on stop: downloader.shutdown_timeout (5m) plus time for the final reports.
+    stop_grace_period: 6m
     restart: unless-stopped
 
 volumes:
