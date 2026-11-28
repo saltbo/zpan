@@ -35,6 +35,7 @@ import type {
   DownloaderBootstrapCredentialRepo,
   DownloaderRecord,
   DownloaderRepo,
+  DownloaderWakeGateway,
   DownloadTaskRecord,
   DownloadTaskRepo,
   DownloadTokenGateway,
@@ -74,6 +75,7 @@ export type DownloadsDeps = {
   auditActorDirectory: AuditActorDirectory
   agentInfo: AgentInfoGateway
   downloaders: DownloaderRepo
+  downloaderWake: DownloaderWakeGateway
   downloaderBootstrapCredentials: DownloaderBootstrapCredentialRepo
   downloadTasks: DownloadTaskRepo
   downloadTokens: DownloadTokenGateway
@@ -95,9 +97,10 @@ const QUEUE_ASSIGN_BATCH = 20
 const CONTROL_TASK_PAGE_SIZE = 100
 const DOWNLOADER_ACTIVE_NEXT_POLL_SECONDS = 5
 const DOWNLOADER_IDLE_NEXT_POLL_SECONDS = 60
-// A downloader that streams torrents polls at the active pace even when idle:
-// an addon gives up on a new torrent after about 20 seconds, so it must start
-// downloading within seconds of the add (docs/design/torrents.md §14).
+// A downloader that streams torrents must start a new add within seconds: an
+// addon gives up on it after about 20 seconds (docs/design/torrents.md §14).
+// One with an open wake socket is rung when work arrives and keeps the idle
+// pace; one without polls at the active pace even when idle.
 const DOWNLOAD_TASK_TARGET_TYPE = 'download_task'
 const TASK_EVENT_PAGE_SIZE = 100
 
@@ -318,7 +321,7 @@ export async function recordDownloaderHeartbeat(
       hasActiveControls ||
       cleanupControls.length > 0 ||
       heartbeat.currentTasks > 0 ||
-      heartbeat.capabilities.includes(TORRENT_STREAM_CAPABILITY)
+      (heartbeat.capabilities.includes(TORRENT_STREAM_CAPABILITY) && !heartbeat.wakeConnected)
         ? DOWNLOADER_ACTIVE_NEXT_POLL_SECONDS
         : DOWNLOADER_IDLE_NEXT_POLL_SECONDS,
   }
@@ -388,7 +391,9 @@ export async function createDownloadTask(
     }
     await serveTaskFromTorrents(deps, task, now)
   }
-  return decorateDownloadTaskActors(deps, await deps.downloadTasks.get(orgId, id))
+  const created = await deps.downloadTasks.get(orgId, id)
+  if (created.status.state === 'queued') await deps.downloaderWake.wake()
+  return decorateDownloadTaskActors(deps, created)
 }
 
 export async function listDownloadTasks(
@@ -651,6 +656,7 @@ export async function performDownloadTaskAction(
       throw new DownloadError('invalid_state', 'Only completed, failed, or canceled tasks can be deleted')
     }
     await deps.downloadTasks.delete(id, now)
+    await wakeAssignedDownloader(deps, task)
     return { id, deleted: true }
   }
 
@@ -665,6 +671,7 @@ export async function performDownloadTaskAction(
       runtime: serializeTaskRuntime(stoppedRuntime(task.runtime)),
       updatedAt: now,
     })
+    if (status === 'pausing') await wakeAssignedDownloader(deps, task)
     return deps.downloadTasks.get(orgId, id)
   }
 
@@ -681,6 +688,7 @@ export async function performDownloadTaskAction(
       runtime: clearTaskRuntimeMessageJson(task.runtime),
       updatedAt: now,
     })
+    await deps.downloaderWake.wake()
     return deps.downloadTasks.get(orgId, id)
   }
 
@@ -703,6 +711,8 @@ export async function performDownloadTaskAction(
     if (status === 'canceled') {
       await purgeCanceledTaskFiles(deps, orgId, id)
       if (isTorrentSource(task.sourceType)) await failWaitingEntries(deps, task, null, now)
+    } else {
+      await wakeAssignedDownloader(deps, task)
     }
     return deps.downloadTasks.get(orgId, id)
   }
@@ -728,6 +738,7 @@ export async function performDownloadTaskAction(
       updatedAt: now,
     })
     await reopenTaskEntry(deps, id, now)
+    await deps.downloaderWake.wake()
     return deps.downloadTasks.get(orgId, id)
   }
 
@@ -757,10 +768,20 @@ export async function performDownloadTaskAction(
       updatedAt: now,
     })
     await reopenTaskEntry(deps, id, now)
+    await deps.downloaderWake.wake()
     return deps.downloadTasks.get(orgId, id)
   }
 
   throw new DownloadError('invalid_state')
+}
+
+// A pause, cancel or cleanup reaches the downloader through its heartbeat's
+// controls; ringing it delivers the command now.
+async function wakeAssignedDownloader(
+  deps: Pick<DownloadsDeps, 'downloaderWake'>,
+  task: Pick<DownloadTaskRecord, 'assignedDownloaderId'>,
+): Promise<void> {
+  if (task.assignedDownloaderId) await deps.downloaderWake.wake([task.assignedDownloaderId])
 }
 
 async function ensureTaskTargetFolder(deps: DownloadsDeps, task: DownloadTaskRecord): Promise<string> {

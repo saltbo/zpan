@@ -272,6 +272,9 @@ export const downloaderHeartbeatSchema = z.object({
   downloadBps: int64Schema().default(0),
   uploadBps: int64Schema().default(0),
   freeDiskBytes: int64Schema().default(0),
+  // The downloader holds an open wake socket (GET /api/downloads/downloaders/me/wake),
+  // so the server rings it when work arrives instead of it polling fast.
+  wakeConnected: z.boolean().optional(),
 })
 
 export const downloaderHeartbeatResponseSchema = z.object({

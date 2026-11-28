@@ -16,7 +16,10 @@ import { runBackgroundJob } from '../server/usecases/background-job'
 import type { Deps } from '../server/usecases/deps'
 import type { BackgroundJobMessage, CacheService } from '../server/usecases/ports'
 import { DirType } from '../shared/constants'
+import { DOWNLOADER_WAKE_PATH, handleDownloaderWakeRequest } from './downloader-wake'
 import { handleScheduled } from './scheduled'
+
+export { DownloaderWake } from './downloader-wake'
 
 interface Env {
   DB: D1Database
@@ -178,6 +181,11 @@ export default {
     const runtime = runtimeFor(env)
     const imageDomainResponse = await handleImageDomainBeforeAuth(request, env, runtime)
     if (imageDomainResponse) return imageDomainResponse
+    if (new URL(request.url).pathname === DOWNLOADER_WAKE_PATH) {
+      return handleDownloaderWakeRequest(request, env, (token) =>
+        runtime.deps.downloadTokens.resolveDownloaderToken(runtime.platform, token),
+      )
+    }
     const edgeCached = await matchConfigzResponseCache(request, runtime.cache)
     if (edgeCached) return edgeCached
     const app = await appForRequest(runtime, request, env)

@@ -39,6 +39,12 @@ Feature: Remote download tasks
     When they are listed with a comma-separated status query
     Then matching statuses are returned and invalid statuses are rejected
 
+  @download-tasks/downloader-wake @api
+  Scenario: Work for a downloader rings its wake socket
+    Given a downloader that keeps a wake socket open
+    When a task is queued, or a task it holds is paused, canceled or deleted
+    Then the server rings the downloaders that can act on it, and an idle one that streams torrents keeps the idle pace
+
   @download-tasks/ssrf-guard @api
   Scenario: Internal-host source URLs are rejected
     Given a source URL targeting an internal host

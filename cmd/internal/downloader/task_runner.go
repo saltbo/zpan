@@ -39,6 +39,7 @@ type TaskRunner struct {
 	downloader *Manager
 	uploader   *Uploader
 	seeds      *SeedManager
+	wake       *WakeListener
 	geoIP      *geoip.DB
 	logger     *slog.Logger
 	running    map[string]context.CancelCauseFunc
@@ -94,6 +95,9 @@ func NewTaskRunnerWithAPI(cfg config.Config, api apiClient) *TaskRunner {
 	}
 	runner.uploader = NewUploader(api, runner.setTaskTransferSpeed)
 	runner.seeds = NewSeedManager(cfg, api, func() *slog.Logger { return runner.logger }, func() *Manager { return runner.downloader }, runner.runningTaskIDs, runner.localResultTaskIDs)
+	if dialer, ok := api.(wakeDialer); ok {
+		runner.wake = NewWakeListener(dialer.DialWake, func() *slog.Logger { return runner.logger })
+	}
 	return runner
 }
 
@@ -147,6 +151,19 @@ func (w *TaskRunner) Run(ctx context.Context) error {
 	defer seedCleanupTicker.Stop()
 	seedReportTicker := time.NewTicker(retainedSeedReportInterval)
 	defer seedReportTicker.Stop()
+	var wakeSignals <-chan struct{}
+	if w.wake != nil {
+		wakeSignals = w.wake.Signals()
+		wakeDone := make(chan struct{})
+		go func() {
+			defer close(wakeDone)
+			w.wake.Run(runCtx)
+		}()
+		defer func() {
+			cancelRun(nil)
+			<-wakeDone
+		}()
+	}
 
 	for {
 		select {
@@ -167,6 +184,15 @@ func (w *TaskRunner) Run(ctx context.Context) error {
 				nextPoll = w.localPollInterval()
 			}
 			pollTimer.Reset(nextPoll)
+		case <-wakeSignals:
+			// The server rang: poll now instead of at the scheduled time.
+			if !pollTimer.Stop() {
+				select {
+				case <-pollTimer.C:
+				default:
+				}
+			}
+			pollTimer.Reset(0)
 		case <-seedCleanupTicker.C:
 			w.seeds.Cleanup(runCtx)
 		case <-seedReportTicker.C:
@@ -888,6 +914,7 @@ func (w *TaskRunner) heartbeat() client.Heartbeat {
 		DownloadBps:        speeds.downloadBps,
 		UploadBps:          speeds.uploadBps,
 		FreeDiskBytes:      freeDiskBytes,
+		WakeConnected:      w.wake != nil && w.wake.Connected(),
 	}
 }
 

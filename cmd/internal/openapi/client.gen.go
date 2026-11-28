@@ -7597,6 +7597,7 @@ type CreateDownloaderJSONBody struct {
 		Platform           string                                  `json:"platform"`
 		UploadBps          *int64                                  `json:"uploadBps,omitempty"`
 		Version            string                                  `json:"version"`
+		WakeConnected      *bool                                   `json:"wakeConnected,omitempty"`
 	} `json:"heartbeat"`
 	Name string `json:"name"`
 }
@@ -7617,6 +7618,7 @@ type RecordDownloaderHeartbeatJSONBody struct {
 	Platform           string                                  `json:"platform"`
 	UploadBps          *int64                                  `json:"uploadBps,omitempty"`
 	Version            string                                  `json:"version"`
+	WakeConnected      *bool                                   `json:"wakeConnected,omitempty"`
 }
 
 // RecordDownloaderHeartbeatJSONBodyEngine defines parameters for RecordDownloaderHeartbeat.

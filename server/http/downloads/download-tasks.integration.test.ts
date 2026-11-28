@@ -183,7 +183,7 @@ async function registerDownloaderThroughDeviceLogin(
 async function recordDownloaderHeartbeat(
   app: Awaited<ReturnType<typeof createTestApp>>['app'],
   token: string,
-  input: typeof heartbeat = heartbeat,
+  input: typeof heartbeat & { wakeConnected?: boolean } = heartbeat,
 ) {
   const res = await app.request('/api/downloads/downloaders/me/heartbeats', {
     method: 'POST',
@@ -522,6 +522,14 @@ describe('Download tasks API integration', () => {
       currentTasks: 0,
     })
     expect(streamingIdle.nextPollAfterSeconds).toBe(5)
+    // One with an open wake socket is rung when work arrives, so it idles slowly.
+    const wakeableStreamingIdle = await recordDownloaderHeartbeat(app, createdDownloader.token, {
+      ...heartbeat,
+      capabilities: [...heartbeat.capabilities, 'torrent_stream'],
+      currentTasks: 0,
+      wakeConnected: true,
+    })
+    expect(wakeableStreamingIdle.nextPollAfterSeconds).toBe(60)
     await recordDownloaderHeartbeat(app, createdDownloader.token, { ...heartbeat, currentTasks: 0 })
 
     const createRes = await app.request('/api/downloads/tasks', {
@@ -555,6 +563,62 @@ describe('Download tasks API integration', () => {
       headers: downloaderHeaders,
     })
     expect(invalidRes.status).toBe(400)
+  })
+
+  it('rings downloaders through the wake namespace when work arrives [spec: download-tasks/downloader-wake]', async () => {
+    const wake = vi.fn(async () => 1)
+    const namespace = { idFromName: vi.fn(() => 'wake-id'), get: vi.fn(() => ({ wake })) }
+    const { app, db } = await createTestApp(
+      { DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' },
+      { DOWNLOADER_WAKE: namespace },
+    )
+    await insertStorage(db)
+    const admin = await adminHeaders(app)
+    const user = await authedHeaders(app, 'wake-user@example.com')
+    const createdDownloader = await registerDownloaderThroughDeviceLogin(app, 'wake-downloader', admin)
+    const createTask = async (uri: string) => {
+      const res = await app.request('/api/downloads/tasks', {
+        method: 'POST',
+        headers: { ...user, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: { type: 'http', uri }, targetFolder: '' }),
+      })
+      expect(res.status).toBe(201)
+      return (await res.json()) as DownloadTask
+    }
+    const setStatus = async (id: string, status: 'paused' | 'queued' | 'canceled') => {
+      const res = await app.request(`/api/downloads/tasks/${id}/status`, {
+        method: 'PUT',
+        headers: { ...user, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      expect(res.status).toBe(200)
+    }
+
+    // A new task rings every downloader; any of them may claim it.
+    const first = await createTask('https://example.com/wake-1.zip')
+    expect(namespace.idFromName).toHaveBeenCalledWith('downloaders')
+    expect(wake).toHaveBeenLastCalledWith(undefined)
+
+    // A cancel reaches only the downloader that holds the task.
+    await claimTaskForDownloader(app, createdDownloader.token, first.id)
+    wake.mockClear()
+    await setStatus(first.id, 'canceled')
+    expect(wake).toHaveBeenCalledExactlyOnceWith([createdDownloader.downloader.id])
+
+    // Pausing a queued task needs no downloader; resuming queues it for all.
+    const second = await createTask('https://example.com/wake-2.zip')
+    wake.mockClear()
+    await setStatus(second.id, 'paused')
+    expect(wake).not.toHaveBeenCalled()
+    await setStatus(second.id, 'queued')
+    expect(wake).toHaveBeenCalledExactlyOnceWith(undefined)
+
+    // A failing ring never fails the request: the downloader polls anyway.
+    wake.mockRejectedValueOnce(new Error('object unavailable'))
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await createTask('https://example.com/wake-3.zip')
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('downloader.wake.error'))
+    errorSpy.mockRestore()
   })
 
   it('rejects download tasks whose source URL targets an internal host [spec: download-tasks/ssrf-guard]', async () => {
