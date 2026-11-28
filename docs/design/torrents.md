@@ -498,8 +498,9 @@ answers the file's size at once, because MediaFusion's HEAD gives up after eight
 seconds. `GET` answers the whole range asked for, `206` for a Range header and
 `200` for the whole file without one, because players such as ExoPlayer take
 the end of a shorter ranged answer for the end of the file and stop there. It
-pipes the range from the chunks as they arrive with the runtime's own streams,
-so the bytes cost no script CPU time, records the piece it reads in
+pipes the range from the chunks as they arrive into a `FixedLengthStream`, so
+the bytes cost no script CPU time and the answer keeps its `Content-Length`,
+which Workers drops from a body of unknown length. It records the piece it reads in
 `torrent_stream_wants`, and waits for a missing piece, checking every 1.5
 seconds, for up to ten minutes. One response makes at most 8,000 storage and
 database calls, under the Workers limit of 10,000 subrequests, and past that

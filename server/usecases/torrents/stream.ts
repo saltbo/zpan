@@ -334,20 +334,20 @@ export async function* streamFileSegments(
   }
 }
 
-type IdentityStreamConstructor = new () => TransformStream<Uint8Array, Uint8Array>
+type FixedLengthStreamConstructor = new (length: number) => TransformStream<Uint8Array, Uint8Array>
 
-// The segments piped into one response body. The pipes are the runtime's own,
-// so the bytes cost no script CPU time on Workers (IdentityTransformStream).
-// `done` settles when the body is complete, the player went away, or reading
-// failed, which ends the body with an error.
-export function segmentsBody(segments: AsyncGenerator<StreamSegment>): {
-  body: ReadableStream<Uint8Array>
-  done: Promise<void>
-} {
-  const Identity =
-    (globalThis as { IdentityTransformStream?: IdentityStreamConstructor }).IdentityTransformStream ??
-    (TransformStream as IdentityStreamConstructor)
-  const { readable, writable } = new Identity()
+// The segments piped into one response body of `length` bytes. On Workers the
+// body is a FixedLengthStream: its pipes are the runtime's own, so the bytes
+// cost no script CPU time, and the response keeps its Content-Length, which
+// Workers drops from a body of unknown length. `done` settles when the body is
+// complete, the player went away, or reading failed, which ends the body with
+// an error.
+export function segmentsBody(
+  segments: AsyncGenerator<StreamSegment>,
+  length: number,
+): { body: ReadableStream<Uint8Array>; done: Promise<void> } {
+  const FixedLength = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream
+  const { readable, writable } = FixedLength ? new FixedLength(length) : new TransformStream<Uint8Array, Uint8Array>()
   const done = (async () => {
     try {
       for await (const segment of segments) {

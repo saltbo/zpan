@@ -98,7 +98,7 @@ async function streamFile(c: StoreContext) {
   const header = c.req.header('Range')
   const range = streamResponseRange(header, size)
   if (!range) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
-  const { body, done } = segmentsBody(streamFileSegments(deps, target, range))
+  const { body, done } = segmentsBody(streamFileSegments(deps, target, range), range.end - range.start + 1)
   keepAlive(c, done)
   if (!header) return new Response(body, { status: 200, headers: { ...headers, 'Content-Length': String(size) } })
   return new Response(body, {

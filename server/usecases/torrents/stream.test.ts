@@ -242,7 +242,7 @@ describe('segmentsBody', () => {
       yield segment([1, 2])
       yield segment([3])
     }
-    const { body, done } = segmentsBody(two())
+    const { body, done } = segmentsBody(two(), 3)
     expect(new Uint8Array(await new Response(body).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
     await done
   })
@@ -253,7 +253,7 @@ describe('segmentsBody', () => {
       yield segment([1])
       throw new Error('read failed')
     }
-    const failed = segmentsBody(failing())
+    const failed = segmentsBody(failing(), 2)
     await expect(new Response(failed.body).arrayBuffer()).rejects.toThrow()
     await failed.done
     expect(log).toHaveBeenCalledWith(expect.stringContaining('torrents.stream.read_failed'))
@@ -266,7 +266,7 @@ describe('segmentsBody', () => {
         finished = true
       }
     }
-    const { body, done } = segmentsBody(endless())
+    const { body, done } = segmentsBody(endless(), 1 << 30)
     const reader = body.getReader()
     await reader.read()
     await reader.cancel()

@@ -6,14 +6,14 @@ const segment = (length: number, value: number): StreamSegment => ({
   length,
 })
 
-// The Workers runtime pipes the segments natively (IdentityTransformStream).
+// The Workers runtime pipes the segments natively into a FixedLengthStream.
 describe('[CF] segmentsBody', () => {
-  it('runs on the native identity stream and pipes every segment into one body', async () => {
-    expect(typeof (globalThis as { IdentityTransformStream?: unknown }).IdentityTransformStream).toBe('function')
+  it('runs on a native fixed-length stream and pipes every segment into one body', async () => {
+    expect(typeof (globalThis as { FixedLengthStream?: unknown }).FixedLengthStream).toBe('function')
     async function* segments(): AsyncGenerator<StreamSegment> {
       for (let i = 0; i < 8; i++) yield segment(1 << 20, i)
     }
-    const { body, done } = segmentsBody(segments())
+    const { body, done } = segmentsBody(segments(), 8 << 20)
     const bytes = new Uint8Array(await new Response(body).arrayBuffer())
     await done
     expect(bytes.length).toBe(8 << 20)
@@ -29,7 +29,7 @@ describe('[CF] segmentsBody', () => {
         finished = true
       }
     }
-    const { body, done } = segmentsBody(endless())
+    const { body, done } = segmentsBody(endless(), 1 << 30)
     const reader = body.getReader()
     await reader.read()
     await reader.cancel()
