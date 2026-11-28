@@ -372,7 +372,7 @@ func TestAria2RuntimeConversionHelpers(t *testing.T) {
 	}
 
 	trackers := make([][]string, 1)
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		trackers[0] = append(trackers[0], fmt.Sprintf("udp://tracker-%02d/announce", i))
 	}
 	trackers[0] = append(trackers[0], "udp://tracker-00/announce", "")

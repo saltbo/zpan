@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -313,12 +314,7 @@ func (m *Manager) selectDownloader(task DownloadTask) (Downloader, error) {
 }
 
 func supportsSourceType(capabilities Capabilities, sourceType string) bool {
-	for _, supported := range capabilities.SourceTypes {
-		if supported == sourceType {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(capabilities.SourceTypes, sourceType)
 }
 
 func (m *Manager) currentDownloaders() []Downloader {

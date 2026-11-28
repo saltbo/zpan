@@ -344,7 +344,7 @@ func TestQBittorrentPhaseVariants(t *testing.T) {
 
 func TestQBittorrentTrackersMapsTorrentTrackersAndLimits(t *testing.T) {
 	trackers := make([]qbittorrent.TorrentTracker, 0, 25)
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		trackers = append(trackers, qbittorrent.TorrentTracker{
 			Url:         fmt.Sprintf("udp://tracker-%02d/announce", i),
 			Status:      qbittorrent.TrackerStatus(i),
