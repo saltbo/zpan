@@ -422,6 +422,7 @@ describe('torrent fill through the object API', () => {
 
     const [assigned] = await dl.poll()
     expect(assigned.id).toBe(submitted.id)
+    expect(assigned.spec.destination.listOnly).toBe(false)
     const completed = await fillTorrent(ctx.app, dl, assigned, torrent)
     expect(completed.status.state).toBe('completed')
 
@@ -1059,6 +1060,8 @@ describe('Torrents lists', () => {
 
     const [task] = await dl.poll()
     expect(task.spec.destination.folder).toBe('')
+    // The downloader runs it on its streaming engine.
+    expect(task.spec.destination.listOnly).toBe(true)
     expect((await reportInfo(ctx.app, dl, task, torrent.infoBase64)).status).toBe(200)
     // The downloader's scraped plan: folders, renamed videos, a sidecar and media.
     const show = await createFolder(ctx.app, task, '', 'Show (2019)')

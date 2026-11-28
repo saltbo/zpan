@@ -5710,8 +5710,11 @@ type DownloadTask struct {
 	RequestedBy *ActorAttribution `json:"requestedBy,omitempty"`
 	Spec        struct {
 		Destination struct {
-			Folder string  `json:"folder"`
-			Name   *string `json:"name"`
+			Folder string `json:"folder"`
+
+			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).
+			ListOnly *bool   `json:"listOnly,omitempty"`
+			Name     *string `json:"name"`
 		} `json:"destination"`
 		Labels struct {
 			Category *string  `json:"category"`
@@ -5853,8 +5856,11 @@ type DownloadTaskListItem struct {
 	Id        string `json:"id"`
 	Spec      struct {
 		Destination struct {
-			Folder string  `json:"folder"`
-			Name   *string `json:"name"`
+			Folder string `json:"folder"`
+
+			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).
+			ListOnly *bool   `json:"listOnly,omitempty"`
+			Name     *string `json:"name"`
 		} `json:"destination"`
 		Labels struct {
 			Category *string  `json:"category"`

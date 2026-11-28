@@ -17,9 +17,11 @@ import (
 
 // Streaming a torrent while it downloads (docs/design/torrents.md §14). While a
 // task fills a torrent, the downloader asks the server which pieces players
-// want, reads the pieces from there on from the engine's files as they
-// complete, checks each against the info dictionary, and uploads runs of them
-// as chunks. The server checks every piece again before it stores a chunk.
+// want, takes the verified pieces from there on as they complete, and uploads
+// runs of them as chunks. The server checks every piece again before it stores
+// a chunk. The built-in streaming engine hands over its pieces and fetches the
+// wanted ones first; for any other engine the pieces are read from its files
+// on disk and checked here, and the engine at most downloads in order.
 
 // torrentStreamAPI is the part of the server API streaming needs. A client
 // without it streams nothing.
@@ -31,8 +33,18 @@ type torrentStreamAPI interface {
 var torrentStreamPollInterval = 2 * time.Second
 
 type torrentStreamer struct {
-	api     torrentStreamAPI
-	taskID  string
+	api    torrentStreamAPI
+	taskID string
+	info   torrentmeta.Info
+	source TorrentPieceSource
+	log    *slog.Logger
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// diskPieceSource reads the pieces of an engine that does not serve them
+// itself from the files it writes, and checks each against the dictionary.
+type diskPieceSource struct {
 	taskDir string
 	info    torrentmeta.Info
 	log     *slog.Logger
@@ -40,11 +52,33 @@ type torrentStreamer struct {
 	// first wants a piece.
 	prepare  func(context.Context) error
 	prepared bool
-	// intact are pieces read from disk whose hash matched; a piece stays intact
-	// once it did.
+	// intact are pieces whose hash matched; a piece stays intact once it did.
 	intact map[int]bool
-	cancel context.CancelFunc
-	done   chan struct{}
+}
+
+func (d *diskPieceSource) Want(pieces []int, _ int64) {
+	if len(pieces) == 0 || d.prepared {
+		return
+	}
+	d.prepared = true
+	if err := d.prepare(context.Background()); err != nil {
+		d.log.Warn("the engine cannot download in order for streaming", "error", err)
+	}
+}
+
+func (d *diskPieceSource) ReadPiece(_ context.Context, piece int) ([]byte, bool) {
+	data, err := ReadTorrentPiece(d.taskDir, d.info, piece)
+	if err != nil {
+		return nil, false
+	}
+	if !d.intact[piece] {
+		sum := sha1.Sum(data)
+		if !bytes.Equal(sum[:], d.info.PieceHash(piece)) {
+			return nil, false
+		}
+		d.intact[piece] = true
+	}
+	return data, true
 }
 
 // streamTorrent starts streaming the task's torrent once its metadata is
@@ -67,16 +101,25 @@ func (w *TaskRunner) streamTorrent(ctx context.Context, log *slog.Logger, task c
 		return
 	}
 	streamCtx, cancel := context.WithCancel(ctx)
+	streamLog := log.With("stream", true)
+	source, ok := w.downloader.PieceSource(downloadTask(task))
+	if !ok {
+		source = &diskPieceSource{
+			taskDir: filepath.Join(w.cfg.DownloadDir, task.ID),
+			info:    *report.info,
+			log:     streamLog,
+			prepare: func(ctx context.Context) error {
+				return w.downloader.PrepareTorrentStream(ctx, downloadTask(task))
+			},
+			intact: map[int]bool{},
+		}
+	}
 	streamer := &torrentStreamer{
-		api:     api,
-		taskID:  task.ID,
-		taskDir: filepath.Join(w.cfg.DownloadDir, task.ID),
-		info:    *report.info,
-		log:     log.With("stream", true),
-		prepare: func(ctx context.Context) error {
-			return w.downloader.PrepareTorrentStream(ctx, downloadTask(task))
-		},
-		intact: map[int]bool{},
+		api:    api,
+		taskID: task.ID,
+		info:   *report.info,
+		source: source,
+		log:    streamLog,
 		cancel: cancel,
 		done:   make(chan struct{}),
 	}
@@ -122,22 +165,17 @@ func (s *torrentStreamer) run(ctx context.Context) {
 	}
 }
 
-// tick uploads, for each wanted piece, the intact pieces from there on that
-// the server does not hold, up to the readahead, stopping at the first piece
-// that is not on disk yet.
+// tick tells the source which pieces are wanted, then uploads, for each wanted
+// piece, the verified pieces from there on that the server does not hold, up
+// to the readahead, stopping at the first piece not downloaded yet.
 func (s *torrentStreamer) tick(ctx context.Context) error {
 	state, err := s.api.TorrentStreamState(ctx, s.taskID)
 	if err != nil {
 		return err
 	}
+	s.source.Want(state.Wants, state.ReadaheadBytes)
 	if len(state.Wants) == 0 {
 		return nil
-	}
-	if !s.prepared {
-		if err := s.prepare(ctx); err != nil {
-			s.log.Warn("the engine cannot download in order for streaming", "error", err)
-		}
-		s.prepared = true
 	}
 	stored := storedPieces(state.Chunks)
 	readahead := max(1, int((state.ReadaheadBytes+state.PieceLength-1)/state.PieceLength))
@@ -195,9 +233,9 @@ func (s *torrentStreamer) uploadRuns(ctx context.Context, state client.TorrentSt
 			}
 			continue
 		}
-		data, ok := s.readIntactPiece(piece)
+		data, ok := s.source.ReadPiece(ctx, piece)
 		if !ok {
-			// Sequential download fills from here on; the next tick goes on.
+			// The engine fetches from here on; the next tick goes on.
 			break
 		}
 		if first >= 0 && int64(run.Len()+len(data)) > state.MaxChunkBytes {
@@ -213,26 +251,9 @@ func (s *torrentStreamer) uploadRuns(ctx context.Context, state client.TorrentSt
 	return flush()
 }
 
-// readIntactPiece reads the piece from the engine's files and returns it when
-// its hash matches the dictionary.
-func (s *torrentStreamer) readIntactPiece(piece int) ([]byte, bool) {
-	data, err := readTorrentPiece(s.taskDir, s.info, piece)
-	if err != nil {
-		return nil, false
-	}
-	if !s.intact[piece] {
-		sum := sha1.Sum(data)
-		if !bytes.Equal(sum[:], s.info.PieceHash(piece)) {
-			return nil, false
-		}
-		s.intact[piece] = true
-	}
-	return data, true
-}
-
-// readTorrentPiece reads the piece's bytes from the files of the torrent under
+// ReadTorrentPiece reads the piece's bytes from the files of the torrent under
 // the task folder; padding files read as zeros.
-func readTorrentPiece(taskDir string, info torrentmeta.Info, piece int) ([]byte, error) {
+func ReadTorrentPiece(taskDir string, info torrentmeta.Info, piece int) ([]byte, error) {
 	start := int64(piece) * info.PieceLength
 	size := info.PieceSize(piece)
 	if piece < 0 || size <= 0 {

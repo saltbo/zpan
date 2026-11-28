@@ -57,7 +57,7 @@ func newStreamFixture(t *testing.T, pieceLength int64) streamFixture {
 func TestReadTorrentPieceSpansFilesAndPadding(t *testing.T) {
 	fx := newStreamFixture(t, 4)
 	// Piece 2 is bytes 8..11: the end of E01.mkv and the padding file.
-	got, err := readTorrentPiece(fx.taskDir, fx.info, 2)
+	got, err := ReadTorrentPiece(fx.taskDir, fx.info, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestReadTorrentPieceSpansFilesAndPadding(t *testing.T) {
 		t.Fatalf("piece 2 = %q, want %q", got, fx.data[8:12])
 	}
 	// The last piece is short: byte 20.
-	got, err = readTorrentPiece(fx.taskDir, fx.info, 5)
+	got, err = ReadTorrentPiece(fx.taskDir, fx.info, 5)
 	if err != nil || !bytes.Equal(got, fx.data[20:]) {
 		t.Fatalf("last piece = %q, %v", got, err)
 	}
@@ -77,7 +77,7 @@ func TestReadTorrentPieceReadsIncompleteQBittorrentFile(t *testing.T) {
 	if err := os.Rename(path, path+".!qB"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := readTorrentPiece(fx.taskDir, fx.info, 4)
+	got, err := ReadTorrentPiece(fx.taskDir, fx.info, 4)
 	if err != nil || !bytes.Equal(got, fx.data[16:20]) {
 		t.Fatalf("piece 4 = %q, %v", got, err)
 	}
@@ -88,7 +88,7 @@ func TestReadTorrentPieceFailsForAFileStillBeingWritten(t *testing.T) {
 	if err := os.Truncate(filepath.Join(fx.taskDir, "Show", "E02.mkv"), 3); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readTorrentPiece(fx.taskDir, fx.info, 4); err == nil {
+	if _, err := ReadTorrentPiece(fx.taskDir, fx.info, 4); err == nil {
 		t.Fatal("read a piece past the end of an incomplete file")
 	}
 }
@@ -110,14 +110,19 @@ func (f *fakeStreamAPI) PutTorrentStreamChunk(_ context.Context, _ string, first
 }
 
 func newTestStreamer(fx streamFixture, api torrentStreamAPI, prepared *int) *torrentStreamer {
+	log := slog.New(slog.DiscardHandler)
 	return &torrentStreamer{
-		api:     api,
-		taskID:  "task-1",
-		taskDir: fx.taskDir,
-		info:    fx.info,
-		log:     slog.New(slog.DiscardHandler),
-		prepare: func(context.Context) error { *prepared++; return nil },
-		intact:  map[int]bool{},
+		api:    api,
+		taskID: "task-1",
+		info:   fx.info,
+		log:    log,
+		source: &diskPieceSource{
+			taskDir: fx.taskDir,
+			info:    fx.info,
+			log:     log,
+			prepare: func(context.Context) error { *prepared++; return nil },
+			intact:  map[int]bool{},
+		},
 	}
 }
 

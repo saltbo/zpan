@@ -144,6 +144,12 @@ export const downloadTaskSchema = z
       destination: z.object({
         folder: z.string(),
         name: z.string().nullable(),
+        listOnly: z
+          .boolean()
+          .optional()
+          .describe(
+            'True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).',
+          ),
       }),
       labels: z.object({
         category: z.string().nullable(),

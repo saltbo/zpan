@@ -92,6 +92,9 @@ type DownloadTaskSource struct {
 type DownloadTaskDestination struct {
 	Folder string `json:"folder"`
 	Name   string `json:"name"`
+	// ListOnly marks a torrent downloaded for Torrents lists alone (a
+	// StremThru add): it writes no drive files.
+	ListOnly bool `json:"listOnly,omitempty"`
 }
 
 type DownloadTaskLabels struct {

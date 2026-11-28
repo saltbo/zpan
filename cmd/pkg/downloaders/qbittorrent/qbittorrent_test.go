@@ -487,3 +487,50 @@ func TestQBittorrentReportsExportOnlyFromWebAPI2814(t *testing.T) {
 		t.Fatal("an unreachable qBittorrent was remembered as able to export")
 	}
 }
+
+func TestQBittorrentAdoptsAFinishedTorrentInPlaceWithoutChecking(t *testing.T) {
+	dir := t.TempDir()
+	added := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/torrents/info":
+			if added {
+				_, _ = w.Write([]byte(`[{"hash":"abc","name":"Show","save_path":"` + filepath.Join(dir, "task-1") + `","tags":"ztid=task-1"}]`))
+				return
+			}
+			_, _ = w.Write([]byte(`[]`))
+		case "/api/v2/torrents/add":
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Fatal(err)
+			}
+			for field, want := range map[string]string{
+				"skip_checking": "true",
+				"contentLayout": "Original",
+				"savepath":      filepath.Join(dir, "task-1"),
+			} {
+				if got := r.FormValue(field); got != want {
+					t.Errorf("%s = %q, want %q", field, got, want)
+				}
+			}
+			if !strings.Contains(r.FormValue("tags"), "ztid=task-1") {
+				t.Errorf("tags = %q", r.FormValue("tags"))
+			}
+			if r.MultipartForm.File["torrents"] == nil {
+				t.Error("no .torrent file")
+			}
+			added = true
+			_, _ = w.Write([]byte("Ok."))
+		default:
+			_, _ = w.Write([]byte("Ok."))
+		}
+	}))
+	defer server.Close()
+
+	seed, err := (QBittorrent{URL: server.URL, Dir: dir}).AdoptTorrent(context.Background(), downloadTask("task-1", "magnet", "magnet:?xt=urn:btih:abc"), []byte("d4:infod4:name4:Showee"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !added || seed.Engine != "qbittorrent" || seed.ID != "abc" || seed.Path != filepath.Join(dir, "task-1") {
+		t.Fatalf("seed = %+v, added = %v", seed, added)
+	}
+}

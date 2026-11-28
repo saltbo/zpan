@@ -14,15 +14,19 @@ import (
 )
 
 type Config struct {
-	ServerURL             string
-	Token                 string
-	Engine                string
-	DownloadDir           string
-	StateDir              string
-	GeoIPDBPath           string
-	PollInterval          time.Duration
-	MaxConcurrentTasks    int
-	BTListenPort          int
+	ServerURL          string
+	Token              string
+	Engine             string
+	DownloadDir        string
+	StateDir           string
+	GeoIPDBPath        string
+	PollInterval       time.Duration
+	MaxConcurrentTasks int
+	BTListenPort       int
+	// StreamEnabled runs StremThru adds on the built-in streaming engine,
+	// listening on StreamListenPort (docs/design/torrents.md §14).
+	StreamEnabled         bool
+	StreamListenPort      int
 	Aria2URL              string
 	Aria2Secret           string
 	QBittorrentURL        string
@@ -68,6 +72,8 @@ func Defaults(v *viper.Viper) {
 	v.SetDefault("downloader.poll_interval", "5s")
 	v.SetDefault("downloader.max_concurrent_tasks", 5)
 	v.SetDefault("downloader.bt_listen_port", 6881)
+	v.SetDefault("downloader.stream.enabled", true)
+	v.SetDefault("downloader.stream.listen_port", 6882)
 	v.SetDefault("downloader.aria2.url", DefaultAria2URL)
 	v.SetDefault("downloader.qbittorrent.url", DefaultQBittorrentURL)
 	v.SetDefault("downloader.seed.enabled", true)
@@ -120,6 +126,8 @@ func Load(v *viper.Viper) (Config, error) {
 		PollInterval:       interval,
 		MaxConcurrentTasks: v.GetInt("downloader.max_concurrent_tasks"),
 		BTListenPort:       v.GetInt("downloader.bt_listen_port"),
+		StreamEnabled:      v.GetBool("downloader.stream.enabled"),
+		StreamListenPort:   v.GetInt("downloader.stream.listen_port"),
 		Aria2URL:           v.GetString("downloader.aria2.url"),
 		Aria2Secret:        v.GetString("downloader.aria2.secret"),
 		QBittorrentURL:     v.GetString("downloader.qbittorrent.url"),
@@ -154,6 +162,9 @@ func Load(v *viper.Viper) (Config, error) {
 	}
 	if cfg.BTListenPort < 1 || cfg.BTListenPort > 65535 {
 		return Config{}, errors.New("downloader.bt_listen_port must be between 1 and 65535")
+	}
+	if cfg.StreamEnabled && (cfg.StreamListenPort < 1 || cfg.StreamListenPort > 65535) {
+		return Config{}, errors.New("downloader.stream.listen_port must be between 1 and 65535")
 	}
 	if cfg.StateDir == "" {
 		return Config{}, errors.New("state_dir is required")

@@ -397,6 +397,63 @@ func (q QBittorrent) TorrentMetadata(ctx context.Context, task downloader.Downlo
 	return data, nil
 }
 
+// AdoptTorrent takes over a torrent the streaming engine downloaded in full
+// (docs/design/torrents.md §14): it is added from its .torrent file at the task
+// folder that holds its files, with hash checking skipped because every piece
+// was verified on the way in, and under the task's tracking tag, so seeding,
+// its limits and its removal are managed here like any task of this engine.
+func (q QBittorrent) AdoptTorrent(ctx context.Context, task downloader.DownloadTask, metadata []byte) (*downloader.Seed, error) {
+	taskDir := filepath.Join(q.Dir, task.ID)
+	qbt, err := q.login(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tag := qbittorrentTrackingTag(task.ID)
+	torrent, ok, err := q.findTask(ctx, qbt, task)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		options := q.qbittorrentAddOptions(task, taskDir, tag)
+		options["skip_checking"] = "true"
+		options["contentLayout"] = string(qbittorrent.ContentLayoutOriginal)
+		delete(options, "rename")
+		if _, err := qbt.AddTorrentFromMemoryCtx(ctx, metadata, options); err != nil {
+			return nil, fmt.Errorf("add torrent to qBittorrent: %w", err)
+		}
+		if torrent, err = waitForTag(ctx, qbt, tag); err != nil {
+			return nil, err
+		}
+	}
+	return &downloader.Seed{
+		Engine:   "qbittorrent",
+		ID:       torrent.Hash,
+		InfoHash: torrent.Hash,
+		Path:     taskDir,
+		Snapshot: q.seedSnapshot(torrent.Hash),
+		Cleanup:  q.cleanupSeed(torrent.Hash, taskDir),
+	}, nil
+}
+
+// waitForTag waits for a torrent just added under the tag to show up.
+func waitForTag(ctx context.Context, qbt *qbittorrent.Client, tag string) (qbittorrent.Torrent, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		torrents, err := qbt.GetTorrentsCtx(ctx, qbittorrent.TorrentFilterOptions{Tag: tag})
+		if err == nil && len(torrents) > 0 {
+			return torrents[0], nil
+		}
+		select {
+		case <-ctx.Done():
+			return qbittorrent.Torrent{}, fmt.Errorf("qBittorrent did not list the adopted torrent: %w", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
 // PrepareTorrentStream switches the task's torrent to sequential download with
 // each file's first and last pieces first, so the pieces a player reads from the
 // start arrive early (docs/design/torrents.md §14). qBittorrent's Web API only
