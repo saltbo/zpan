@@ -35,6 +35,7 @@ import {
   releaseMatterObject,
   releaseMatterObjects,
 } from './matter-objects'
+import { findMissingParentFolder } from './parent-folder'
 import {
   type ActorIdentity,
   type AppError,
@@ -218,6 +219,9 @@ export async function createObject(
       folderPath: parent,
       createdBy,
     })
+  } else {
+    const missingParent = await findMissingParentFolder(deps, { orgId, parent })
+    if (missingParent) return { ok: false, error: missingParent }
   }
 
   // Reject oversize before creating anything, so no orphan draft is left behind.
@@ -851,6 +855,10 @@ export async function updateObject(
   const { name, parent, onConflict } = params.input
   const existing = await deps.matter.get(params.objectId, params.orgId)
   if (!existing) return { ok: false, error: notFound() }
+  if (parent !== undefined && parent !== existing.parent) {
+    const missingParent = await findMissingParentFolder(deps, { orgId: params.orgId, parent })
+    if (missingParent) return { ok: false, error: missingParent }
+  }
   if ((name !== undefined && name !== existing.name) || (parent !== undefined && parent !== existing.parent)) {
     await assertFolderNotUsedByDownload(deps, { orgId: params.orgId, folder: existing })
   }
@@ -999,6 +1007,8 @@ export async function copyObject(
   const { copyFrom, parent, onConflict } = input
   const source = await deps.matter.get(copyFrom, orgId)
   if (!source || source.trashedAt != null) return { ok: false, error: notFound() }
+  const missingParent = await findMissingParentFolder(deps, { orgId, parent })
+  if (missingParent) return { ok: false, error: missingParent }
 
   const sourceSize = source.size ?? 0
   const storage = source.object ? await deps.storages.get(source.storageId) : null
@@ -1061,6 +1071,8 @@ export async function transferObject(
   if (!(await deps.org.canWriteToOrg(userId, targetOrgId))) {
     return { ok: false, error: forbidden() }
   }
+  const missingParent = await findMissingParentFolder(deps, { orgId: targetOrgId, parent: targetParent })
+  if (missingParent) return { ok: false, error: missingParent }
 
   const totalBytes = await deps.share.computeSourceBytes(source)
   if (!(await deps.share.hasQuotaForBytes(targetOrgId, totalBytes))) {

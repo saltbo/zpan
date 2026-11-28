@@ -325,7 +325,7 @@ const createObjectRoute = authRoute(
       402: jsonContent(capacityRequiredSchema, 'Additional workspace storage capacity is required'),
       400: errorResponse('No active organization or file too large'),
       403: errorResponse('Forbidden'),
-      409: errorResponse('Name conflict'),
+      409: errorResponse('Name conflict, or the parent folder does not exist (PARENT_FOLDER_NOT_FOUND)'),
       422: errorResponse('Quota exceeded without an eligible capacity offer'),
       503: errorResponse('No storage configured'),
     },
@@ -443,6 +443,7 @@ const patchObjectRoute = authRoute(
       200: jsonContent(matterSchema, 'Updated object'),
       400: errorResponse('Bad request'),
       404: errorResponse('Not found'),
+      409: errorResponse('Name conflict, or the destination folder does not exist (PARENT_FOLDER_NOT_FOUND)'),
     },
   },
 )
@@ -481,6 +482,7 @@ const copyObjectRoute = authRoute(
       201: jsonContent(matterSchema, 'Copied object'),
       400: errorResponse('No active organization'),
       404: errorResponse('Not found'),
+      409: errorResponse('Name conflict, or the destination folder does not exist (PARENT_FOLDER_NOT_FOUND)'),
     },
   },
 )
@@ -508,6 +510,7 @@ const transferObjectRoute = authRoute(
       400: errorResponse('Invalid transfer target'),
       403: errorResponse('Forbidden'),
       404: errorResponse('Not found'),
+      409: errorResponse('The destination folder does not exist (PARENT_FOLDER_NOT_FOUND)'),
       422: errorResponse('Quota exceeded'),
     },
   },

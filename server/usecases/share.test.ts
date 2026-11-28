@@ -1173,10 +1173,22 @@ describe('saveShare', () => {
     expect(saveToDrive).not.toHaveBeenCalled()
   })
 
+  it('refuses a target folder that does not exist in the target space [spec: objects/parent-must-exist]', async () => {
+    const { deps } = makeDeps({ matter: { findActiveConflict: async () => null } })
+    expectError(
+      await saveShare(deps, { ...baseParams, targetParent: 'ghost' }),
+      409,
+      'PARENT_FOLDER_NOT_FOUND',
+      'The destination folder does not exist',
+    )
+    expect(saveToDrive).not.toHaveBeenCalled()
+  })
+
   it('copies via saveShareToDrive and returns the result on success', async () => {
     const saved = [{ ...fileMatter, id: 'copy-1' }] as Matter[]
     saveToDrive.mockResolvedValue({ saved, skipped: [{ name: 'x', reason: 'quota' }] })
-    const { deps } = makeDeps()
+    const destFolder = { ...fileMatter, id: 'dest', name: 'dest', parent: '', dirtype: 1 } as Matter
+    const { deps } = makeDeps({ matter: { findActiveConflict: async () => destFolder } })
     const out = await saveShare(deps, { ...baseParams, targetParent: 'dest' })
     expect(out).toEqual({ ok: true, result: { saved, skipped: [{ name: 'x', reason: 'quota' }] } })
     expect(saveToDrive).toHaveBeenCalledWith(deps, {

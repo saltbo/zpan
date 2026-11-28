@@ -1,4 +1,5 @@
 import { type ApiKeyMetadata, ApiKeyTemplate } from '@shared/api-key-templates'
+import { DirType } from '@shared/constants'
 import type { OAuthProviderConfig } from '@shared/oauth-providers'
 import type {
   ActorProfile,
@@ -334,6 +335,19 @@ export function listObjectsByPath(
   if (opts?.search) query.search = opts.search
   if (opts?.orgId) query.orgId = opts.orgId
   return unwrap<CursorPage<ObjectListItem>>(objects.index.$get({ query }))
+}
+
+// The live folder at exactly `path`, or null when none is there. The listing
+// matches names case-insensitively and children by their exact parent path, so a
+// folder that differs only in case does not count.
+export async function findFolderByPath(path: string): Promise<ObjectListItem | null> {
+  const slash = path.lastIndexOf('/')
+  const name = path.slice(slash + 1)
+  const page = await unwrap<CursorPage<ObjectListItem>>(
+    objects.index.$get({ query: { path: slash === -1 ? '' : path.slice(0, slash), name, pageSize: '1' } }),
+  )
+  const item = page.items[0]
+  return item && item.name === name && item.dirtype !== DirType.FILE ? item : null
 }
 
 export function getObject(id: string) {
