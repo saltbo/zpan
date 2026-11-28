@@ -301,6 +301,14 @@ Feature: Objects
     When a transfer is attempted
     Then it is rejected
 
+  @objects/preview-markdown @web
+  Scenario: A Markdown file previews as a formatted document
+    Given a Markdown file with headings, lists, a quote, a link, inline code and a code block
+    When the user opens its preview, in the light or the dark theme
+    Then headings are larger and bolder than body text, lists show bullets and numbers, the quote is set off, the link looks like a link, code stands out from text, and blocks are spaced apart
+    And the colours follow the product theme
+    And raw HTML in the file is shown as text, not run
+
   @objects/transfer-quota @api
   Scenario: Transfer respects the target quota
     Given a target space whose quota is exceeded
