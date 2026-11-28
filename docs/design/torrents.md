@@ -526,7 +526,7 @@ are deleted. Eviction removes any chunk left under `bt/<infoHash>/`.
   happens to have.
 - The streaming engine brings WebRTC (WebTorrent peers) with it, which the
   library cannot leave out: the downloader binary grows from about 10 MB to
-  26 MB.
+  27 MB.
 
 ## 15. Phases
 
