@@ -14,7 +14,7 @@ import (
 
 // WakePath is the downloader's wake socket: the server sends "wake" on it when
 // work for this downloader arrives, so an idle downloader can poll slowly.
-const WakePath = "/api/downloads/downloaders/me/wake"
+const WakePath = "/api/downloads/downloaders/me/wake-socket"
 
 // ErrWakeUnavailable means the server has no wake sockets (a runtime other
 // than Cloudflare Workers, or an older server); the downloader keeps polling.

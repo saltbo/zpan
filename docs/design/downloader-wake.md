@@ -18,9 +18,10 @@ requeues its tasks.
 
 ## Socket
 
-`GET /api/downloads/downloaders/me/wake` upgrades to a WebSocket, authenticated
-by the downloader's bearer token. The Worker checks the token before the app
-and hands the upgrade to one `DownloaderWake` Durable Object for the instance,
+`GET /api/downloads/downloaders/me/wake-socket` upgrades to a WebSocket. It is
+an ordinary operation in the API contract, authorized like the heartbeat by the
+downloader's bearer token. The handler hands the upgrade to one
+`DownloaderWake` Durable Object for the instance,
 which tags each socket with its downloader id and closes an older socket when
 the same downloader reconnects. Downloaders are few, so one object reaches all
 of them without a lookup of who is online.

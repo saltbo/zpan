@@ -48,7 +48,7 @@ import type {
   StorageRepo,
   UpdateDownloadTaskFields,
 } from '../ports'
-import { actorIdentityKey, DownloadError, featureBlocked, unauthorized } from '../ports'
+import { AppError, actorIdentityKey, DownloadError, featureBlocked, unauthorized } from '../ports'
 import { loadBindingState } from '../site/licensing'
 import { completeFillTask } from '../torrents/complete'
 import { addDownloadEntry, failWaitingEntries, reopenTaskEntry } from '../torrents/entries'
@@ -325,6 +325,23 @@ export async function recordDownloaderHeartbeat(
         ? DOWNLOADER_ACTIVE_NEXT_POLL_SECONDS
         : DOWNLOADER_IDLE_NEXT_POLL_SECONDS,
   }
+}
+
+// The downloader's wake socket: the server rings it there when work arrives
+// (docs/design/downloader-wake.md).
+export async function openDownloaderWakeSocket(
+  deps: Pick<DownloadsDeps, 'downloaderWake'>,
+  upgrade: Request,
+  downloaderId: string,
+): Promise<Response> {
+  if (upgrade.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    throw new AppError(426, 'Expected a WebSocket upgrade', { canonicalStatus: 'FAILED_PRECONDITION' })
+  }
+  const socket = await deps.downloaderWake.connect(upgrade, downloaderId)
+  if (!socket) {
+    throw new AppError(501, 'Wake sockets are not available on this deployment', { canonicalStatus: 'UNIMPLEMENTED' })
+  }
+  return socket
 }
 
 export function downloaderHeartbeatPersistence(

@@ -18,6 +18,7 @@ import {
   createDownloaderWithBootstrapCredential,
   deleteDownloader,
   listDownloaders,
+  openDownloaderWakeSocket,
   recordDownloaderHeartbeat,
   updateDownloader,
   updateDownloaderCreditBilling,
@@ -131,6 +132,25 @@ const heartbeatRoute = authRoute(
   },
 )
 
+const wakeSocketRoute = authRoute(
+  { scopes: [AuthorizationScope.DOWNLOADERS_UPDATE] },
+  {
+    operationId: 'getDownloaderWakeSocket',
+    summary: 'Open the downloader wake socket',
+    description:
+      'Upgrades to a WebSocket on which the server sends `wake` when work for this downloader arrives; the downloader then sends a heartbeat at once. Send `ping` every 30 seconds to keep it open; the server answers `pong`. Report the open socket as `wakeConnected` in heartbeats to keep the idle poll pace.',
+    tags: ['Downloaders'],
+    method: 'get',
+    path: '/me/wake-socket',
+    responses: {
+      101: { description: 'Switched to the wake WebSocket' },
+      401: errorResponse('Unauthorized'),
+      426: errorResponse('Not a WebSocket upgrade'),
+      501: errorResponse('This deployment has no wake sockets'),
+    },
+  },
+)
+
 // A missing downloader makes the usecase throw DownloadError('not_found'); the
 // global onError maps it to 404, so these handlers carry no error plumbing.
 const downloadersRoute = createRouter()
@@ -184,13 +204,19 @@ const downloadersRoute = createRouter()
     return c.body(null, 204)
   })
 
-export const downloaderSelfRoute = createRouter().openapi(heartbeatRoute, async (c) => {
-  const principal = c.get('principal')
-  if (principal?.kind !== 'downloader') throw unauthorized()
-  return c.json(
-    await recordDownloaderHeartbeat(c.get('deps'), c.get('platform'), principal.downloaderId, c.req.valid('json')),
-    200,
-  )
-})
+export const downloaderSelfRoute = createRouter()
+  .openapi(heartbeatRoute, async (c) => {
+    const principal = c.get('principal')
+    if (principal?.kind !== 'downloader') throw unauthorized()
+    return c.json(
+      await recordDownloaderHeartbeat(c.get('deps'), c.get('platform'), principal.downloaderId, c.req.valid('json')),
+      200,
+    )
+  })
+  .openapi(wakeSocketRoute, async (c) => {
+    const principal = c.get('principal')
+    if (principal?.kind !== 'downloader') throw unauthorized()
+    return openDownloaderWakeSocket(c.get('deps'), c.req.raw, principal.downloaderId)
+  })
 
 export default downloadersRoute

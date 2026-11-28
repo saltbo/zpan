@@ -12,9 +12,9 @@ import (
 
 func TestWakeURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://drive.example.com/": "wss://drive.example.com/api/downloads/downloaders/me/wake",
-		"http://localhost:8222":      "ws://localhost:8222/api/downloads/downloaders/me/wake",
-		"https://example.com/sub/":   "wss://example.com/sub/api/downloads/downloaders/me/wake",
+		"https://drive.example.com/": "wss://drive.example.com/api/downloads/downloaders/me/wake-socket",
+		"http://localhost:8222":      "ws://localhost:8222/api/downloads/downloaders/me/wake-socket",
+		"https://example.com/sub/":   "wss://example.com/sub/api/downloads/downloaders/me/wake-socket",
 	} {
 		got, err := wakeURL(in)
 		if err != nil || got != want {

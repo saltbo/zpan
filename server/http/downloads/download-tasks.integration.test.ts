@@ -613,6 +613,19 @@ describe('Download tasks API integration', () => {
     await setStatus(second.id, 'queued')
     expect(wake).toHaveBeenCalledExactlyOnceWith(undefined)
 
+    // Without a wake namespace the socket is refused and the downloader keeps polling.
+    const { app: plainApp } = await createTestApp({ DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' })
+    const plainAdmin = await adminHeaders(plainApp)
+    const plainDownloader = await registerDownloaderThroughDeviceLogin(plainApp, 'plain-downloader', plainAdmin)
+    const unavailable = await plainApp.request('/api/downloads/downloaders/me/wake-socket', {
+      headers: { Authorization: `Bearer ${plainDownloader.token}`, Upgrade: 'websocket' },
+    })
+    expect(unavailable.status).toBe(501)
+    const notUpgrade = await plainApp.request('/api/downloads/downloaders/me/wake-socket', {
+      headers: { Authorization: `Bearer ${plainDownloader.token}` },
+    })
+    expect(notUpgrade.status).toBe(426)
+
     // A failing ring never fails the request: the downloader polls anyway.
     wake.mockRejectedValueOnce(new Error('object unavailable'))
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
