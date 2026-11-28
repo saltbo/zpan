@@ -197,10 +197,15 @@ override the defaults (the target guard still applies).
 
 ## Preview limitations
 
-Previews do not receive Cron events or consume Queue messages. ZPan Previews omit
-the archive Queue binding and explicitly reject archive creation/retries before
-persisting tasks. The file manager hides archive actions. Node/local execution
-and production Queue handling remain available.
+Previews do not receive Cron events or consume Queue messages, so ZPan Previews
+turn background jobs off: they omit the `ARCHIVE_QUEUE` binding, and
+`[previews.vars]` sets `ZPAN_ARCHIVE_JOBS_ENABLED = "false"` (the name predates
+the other job types). The API then rejects job creation and retries (archive
+compress and extract), media library creation and media library scans before
+persisting a job, and the file manager hides the archive and media library
+actions. Node/local execution and production Queue handling remain available.
+To prove a change to a background job, follow [Background jobs](../../CONTRIBUTING.md#background-jobs) in
+`CONTRIBUTING.md`.
 
 Cloud maintenance is run on demand as described below. ZPan's automatic license
 refresh, usage reconciliation and other scheduled tasks are not automatically
