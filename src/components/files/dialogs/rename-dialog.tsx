@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { objectNameError } from './object-name-error'
 
 interface RenameDialogProps {
   open: boolean
@@ -16,6 +17,7 @@ export function RenameDialog({ open, currentName, onOpenChange, onConfirm, isPen
   const { t } = useTranslation()
   const [name, setName] = useState(currentName)
   const inputRef = useRef<HTMLInputElement>(null)
+  const nameError = objectNameError(t, name)
 
   useEffect(() => {
     if (open) {
@@ -33,7 +35,7 @@ export function RenameDialog({ open, currentName, onOpenChange, onConfirm, isPen
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     const trimmed = name.trim()
-    if (trimmed && trimmed !== currentName) {
+    if (trimmed && trimmed !== currentName && !nameError) {
       onConfirm(trimmed)
     }
   }
@@ -45,12 +47,26 @@ export function RenameDialog({ open, currentName, onOpenChange, onConfirm, isPen
           <DialogTitle>{t('files.rename')}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit}>
-          <Input ref={inputRef} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            ref={inputRef}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? 'rename-name-error' : undefined}
+          />
+          {nameError && (
+            <p id="rename-name-error" className="mt-1.5 text-xs text-destructive">
+              {nameError}
+            </p>
+          )}
           <DialogFooter className="mt-4">
             <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={isPending || !name.trim() || name.trim() === currentName}>
+            <Button
+              type="submit"
+              disabled={isPending || !name.trim() || name.trim() === currentName || Boolean(nameError)}
+            >
               {isPending ? t('common.loading') : t('files.rename')}
             </Button>
           </DialogFooter>

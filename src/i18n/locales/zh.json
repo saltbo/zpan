@@ -117,6 +117,8 @@
   "files.uploadFolder": "上传文件夹",
   "files.preview": "预览",
   "files.folderNamePlaceholder": "文件夹名称",
+  "files.nameHasSeparator": "名称不能包含 / 或 \\",
+  "files.nameIsDotSegment": "名称不能是 . 或 ..",
   "files.folderCreated": "文件夹已创建",
   "files.renameSuccess": "重命名成功",
   "files.trashSuccess": "已移到回收站",
