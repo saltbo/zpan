@@ -213,7 +213,7 @@ func (e *Engine) add(ctx context.Context, task downloader.DownloadTask) (*torren
 	// layout puts them, so qBittorrent can take them over in place.
 	files := storage.NewFileOpts(storage.NewFileClientOpts{
 		ClientBaseDir:   dir,
-		PieceCompletion: e.completion,
+		PieceCompletion: sharedCompletion{e.completion},
 		UsePartFiles:    g.Some(false),
 	})
 	spec.Storage = files
@@ -228,6 +228,18 @@ func (e *Engine) add(ctx context.Context, task downloader.DownloadTask) (*torren
 	e.tasks[task.ID] = held
 	e.mu.Unlock()
 	return held, nil
+}
+
+// sharedCompletion is the engine's piece completion as one torrent's storage
+// sees it: closing the storage, when the engine lets the torrent go, leaves it
+// open for every other torrent. The engine closes it when it stops.
+type sharedCompletion struct{ storage.PieceCompletion }
+
+func (sharedCompletion) Close() error { return nil }
+
+func (s sharedCompletion) Persistent() bool {
+	persistent, ok := s.PieceCompletion.(storage.PieceCompletionPersistenter)
+	return ok && persistent.Persistent()
 }
 
 // release drops the task's torrent from the engine, keeping its files.

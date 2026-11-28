@@ -41,12 +41,16 @@ func offline(cfg *torrent.ClientConfig) {
 }
 
 func newSwarm(t *testing.T) swarm {
+	return newSwarmOf(t, "episode")
+}
+
+func newSwarmOf(t *testing.T, label string) swarm {
 	t.Helper()
 	seedDir := t.TempDir()
 	root := filepath.Join(seedDir, "Show")
 	files := map[string][]byte{
-		"E01.mkv": bytes.Repeat([]byte("first episode "), 9000),
-		"E02.mkv": bytes.Repeat([]byte("second "), 7000),
+		"E01.mkv": bytes.Repeat([]byte("first "+label+" "), 9000),
+		"E02.mkv": bytes.Repeat([]byte("second "+label+" "), 7000),
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
@@ -151,8 +155,12 @@ func download(t *testing.T, engine *Engine, sw swarm, task downloader.DownloadTa
 }
 
 func listOnlyTask(url string) downloader.DownloadTask {
+	return listOnlyTaskWithID("task-1", url)
+}
+
+func listOnlyTaskWithID(id string, url string) downloader.DownloadTask {
 	return downloader.DownloadTask{
-		ID:          "task-1",
+		ID:          id,
 		Source:      downloader.Source{Type: "torrent_url", URI: url},
 		Destination: downloader.Destination{ListOnly: true},
 	}
@@ -203,6 +211,12 @@ func TestEngineDownloadsInQBittorrentLayoutAndHandsTheTorrentOver(t *testing.T) 
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("task folder left after reset: %v", err)
+	}
+
+	// Letting torrents go leaves the engine able to run the next one.
+	next := newSwarmOf(t, "special")
+	if _, err := download(t, engine, next, listOnlyTaskWithID("task-2", next.url), nil); err != nil {
+		t.Fatalf("a torrent after the first was let go: %v", err)
 	}
 }
 
