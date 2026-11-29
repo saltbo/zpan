@@ -64,3 +64,9 @@ Feature: Provider-backed image custom domains
     Then the new provider is saved
     And the admin sees a product message in the request's language saying the old Cloudflare setup could not be removed and may need to be removed in Cloudflare by hand
     And Cloudflare's own text appears only in the server log
+
+  @image-hosting-config/drawer-small-screen @e2e
+  Scenario: The provider drawer fits a phone
+    Given an admin on a 375 or 390 px wide screen
+    When they open the image custom-domain provider drawer with Cloudflare for SaaS selected
+    Then the Cloudflare guide, its token link and every field sit inside the drawer with nothing running past its edge
