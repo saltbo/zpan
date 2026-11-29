@@ -19,12 +19,27 @@ test.describe('Branding style levels', () => {
   const uploadButton = (page: Page) =>
     page.getByTestId('page-header').getByRole('button', { name: 'Upload', exact: true })
 
+  // Site config is cached for up to a minute on Workers (memory per isolate and KV
+  // reads), so a saved level can take that long to reach a fresh page load.
+  async function openWithLevels(page: Page, path: string, levels: Record<string, string>) {
+    await expect
+      .poll(
+        async () => {
+          await page.goto(path)
+          return page.locator('html').evaluate((el) => ({ ...el.dataset }))
+        },
+        { timeout: 90_000, intervals: [1_000, 5_000] },
+      )
+      .toMatchObject(levels)
+  }
+
   async function chooseLevel(page: Page, option: string, level: RegExp) {
     await page.locator(`#branding-style-${option}`).click()
     await page.getByRole('option', { name: level }).click()
   }
 
   test('@desktop @critical an admin picks levels and every page follows them', async ({ page }) => {
+    test.setTimeout(150_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
 
@@ -52,8 +67,7 @@ test.describe('Branding style levels', () => {
     await page.getByRole('button', { name: 'Save branding' }).click()
     expect((await saved).status()).toBe(200)
 
-    await page.goto('/files')
-    await expect(page.locator('html')).toHaveAttribute('data-zpan-radius', 'rounded')
+    await openWithLevels(page, '/files', { zpanRadius: 'rounded', zpanButton: 'pill', zpanDepth: 'flat' })
     const upload = uploadButton(page)
     await expect(upload).toBeVisible()
     expect(await computed(page, upload, 'borderRadius')).toBe('9999px')
@@ -67,14 +81,14 @@ test.describe('Branding style levels', () => {
   })
 
   test('@desktop @critical compact corners and raised depth reach a signed-in page', async ({ page }) => {
+    test.setTimeout(150_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
     const form = { theme_radius: 'compact', theme_depth: 'raised' }
     const res = await page.request.put('/api/site/settings/branding', { multipart: form })
     expect(res.status(), await res.text()).toBe(200)
 
-    await page.goto('/files')
-    await expect(page.locator('html')).toHaveAttribute('data-zpan-depth', 'raised')
+    await openWithLevels(page, '/files', { zpanRadius: 'compact', zpanButton: 'default', zpanDepth: 'raised' })
     const upload = uploadButton(page)
     await expect(upload).toBeVisible()
     expect(await computed(page, upload, 'borderRadius')).toBe('3px')
