@@ -1,12 +1,12 @@
 // Instant transfer (秒传): gives a workspace a torrent already on the instance
 // by writing drive rows whose objects are the torrent's bt/ keys, without
-// copying any bytes (docs/design/torrents.md §5). The workspace is charged
+// copying any bytes (ADR 0019). The workspace is charged
 // quota for the full size; the storage's used bytes do not change, because no
 // bytes landed.
 //
 // Every torrent_files row is written under the target folder at its
 // layout_path, the way the downloader uploads a scraped plan
-// (docs/design/media-library.md#upload-layout): folders are reused by name, a
+// (ADR 0001): folders are reused by name, a
 // taken video name is renamed (`X (1).mkv`), a sidecar already at its name
 // wins, and the `media` metadata is written once the sidecars exist, with each
 // sidecar reference resolved to the id of the matter now at it.
@@ -77,7 +77,7 @@ export async function transferTorrent(
   if (!torrent) return { ok: false, error: notFound('Torrent not found') }
   const notReady = conflict('Torrent is not ready', 'TORRENT_NOT_READY')
   // Only a verified torrent reaches a workspace this way: the download that
-  // filled it already holds the files it uploaded (docs/design/torrents.md §7).
+  // filled it already holds the files it uploaded (ADR 0021).
   const statuses: TorrentStatus[] = ['ready']
   if (!statuses.includes(torrent.status)) return { ok: false, error: notReady }
   // Touching first makes a racing eviction lose: its claim requires the access

@@ -1,4 +1,4 @@
-// Object-key rules for Torrents (docs/design/torrents.md). Everything a torrent
+// Object-key rules for Torrents (ADR 0019). Everything a torrent
 // download stores lives once under the reserved prefix `bt/<infoHash>/`; a drive
 // file whose object is under it references those bytes and does not own them.
 
@@ -81,7 +81,7 @@ export function normalizeTorrentFolder(folder: string): string {
 }
 
 // Reading R2 back from Workers has no egress fee, so R2-backed torrents are
-// verified in full; other storages verify a sample (docs/design/torrents.md §7).
+// verified in full; other storages verify a sample (ADR 0021).
 export function isR2Storage(storage: { provider?: string | null; endpoint: string }): boolean {
   if (/(^|[^a-z])r2([^a-z]|$)/i.test(storage.provider ?? '')) return true
   try {

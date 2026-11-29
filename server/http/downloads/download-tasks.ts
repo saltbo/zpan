@@ -261,7 +261,7 @@ const streamStateRoute = authRoute(
     operationId: 'getDownloadTaskTorrentStream',
     summary: 'Get what to upload for streaming a torrent',
     description:
-      'For a task that fills a downloading torrent: the pieces players want and the chunks already stored, so the downloader uploads whole pieces from each wanted piece on (docs/design/torrents.md §14). 409 when the task does not fill a downloading torrent.',
+      'For a task that fills a downloading torrent: the pieces players want and the chunks already stored, so the downloader uploads whole pieces from each wanted piece on. 409 when the task does not fill a downloading torrent.',
     tags: ['Download Tasks'],
     method: 'get',
     path: '/{id}/torrent-stream',

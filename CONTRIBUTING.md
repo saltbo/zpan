@@ -83,7 +83,7 @@ A code-review-only approval (reading the diff without visiting the preview) is *
 
 ### Background jobs
 
-Previews run no background jobs: they consume no Queue messages ([Preview limitations](docs/deploy/worker-previews.md#preview-limitations)), so `[previews.vars]` in `wrangler.toml` sets `ZPAN_ARCHIVE_JOBS_ENABLED = "false"`. The API then refuses to create jobs, and the file manager hides the archive and media library actions. A change to a job type registered in `JOB_PROCESSORS` (`server/usecases/background-job.ts`) — `archive_compress`, `archive_extract`, `media_library_scan`, `torrent_verify` — is proved on the Workers runtime through the E2E harness instead. The harness runs the app on the local Workers runtime with its queue consumer, a fake ZPan Cloud, and an S3 mock:
+Previews run no background jobs: they consume no Queue messages ([Preview limitations](docs/previews.md#preview-limitations)), so `[previews.vars]` in `wrangler.toml` sets `ZPAN_ARCHIVE_JOBS_ENABLED = "false"`. The API then refuses to create jobs, and the file manager hides the archive and media library actions. A change to a job type registered in `JOB_PROCESSORS` (`server/usecases/background-job.ts`) — `archive_compress`, `archive_extract`, `media_library_scan`, `torrent_verify` — is proved on the Workers runtime through the E2E harness instead. The harness runs the app on the local Workers runtime with its queue consumer, a fake ZPan Cloud, and an S3 mock:
 
 ```sh
 E2E_RUNTIME=cf pnpm e2e <spec>.spec.ts --project=desktop   # archive jobs: pnpm e2e:archive:cf
@@ -166,6 +166,8 @@ pnpm db:reset:d1             # Reset D1 local database (.wrangler)
 
 Migration files live in `migrations/` at project root. Always commit them.
 
+Create every migration with `pnpm db:generate`, never by writing the `.sql` file or its `migrations/meta/_journal.json` entry by hand. The migrator orders migrations by the journal's `when` timestamp, so a hand-written entry with a guessed timestamp can sort before migrations a database has already applied. That database then skips it silently, while CI, which starts empty, still passes. If drizzle-kit fails for lack of a TTY, pass `--name` or set `CI=true` instead.
+
 ### Storage usage backfill
 
 After applying the migration that creates `storage_usage_breakdowns`, run the storage usage backfill once. The command is a dry run unless `--apply` is present.
@@ -211,7 +213,7 @@ For local libSQL files the token can be omitted:
 TURSO_DATABASE_URL=file:./zpan.db pnpm db:migrate:node
 ```
 
-Migrations run automatically at Docker container startup when `TURSO_DATABASE_URL` is set. See [docs/deploy/docker.md](docs/deploy/docker.md) for the full Docker + Turso setup.
+Migrations run automatically at Docker container startup when `TURSO_DATABASE_URL` is set. The [Docker guide](https://zpan.space/docs/deployment/docker/) covers the full Docker and Turso setup.
 
 ## Deployment
 
@@ -231,7 +233,7 @@ zpan/
 ├── shared/               # Shared types, Zod schemas, constants
 ├── workers/              # Cloudflare Workers entry
 ├── spec/                 # Gherkin behavior specs traced to tests
-├── docs/design/          # Technical designs and implementation proposals
+├── docs/adr/             # Architecture decision records
 ├── skills/               # Source for Agent Skills distributed by ZPan
 ├── public/.well-known/agent-skills/ # Generated Skill discovery index and archives
 ├── migrations/           # D1/SQLite migrations (drizzle-kit generated, wrangler managed)
@@ -241,9 +243,9 @@ zpan/
 
 ### Specs, designs, and Agent Skills
 
-Keep behavior specifications in `spec/*.feature` and technical designs in
-`docs/design/*.md`, using kebab-case filenames. Do not create a parallel `specs/`
-directory. See [spec/README.md](spec/README.md) for scenario and test traceability.
+Product behavior lives only in `spec/*.feature`; see [spec/README.md](spec/README.md)
+for scenario and test traceability. Why the project is built the way it is lives in
+`docs/adr/`. Proposals and unbuilt plans are GitHub issues, not Markdown files.
 
 `skills/<skill-name>/` contains the canonical source for Agent Skills published
 by ZPan, including `SKILL.md` and optional agent metadata. These are product
@@ -285,7 +287,7 @@ Stop local servers before clearing `.wrangler/state/`, then run `pnpm db:migrate
 
 ### Local Pro testing
 
-License keys are hardcoded (see [docs/design/license-key-trust.md](docs/design/license-key-trust.md));
+License keys are hardcoded (see [ADR 17](docs/adr/0017-license-keys-are-hardcoded-with-fixed-scopes.md));
 there is no setting to trust another key. To test Pro/Business features locally,
 run a local ZPan Cloud that signs with the builtin **dev** key:
 

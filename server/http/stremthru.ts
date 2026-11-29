@@ -1,4 +1,4 @@
-// The StremThru Store API (docs/design/torrents.md §8), served under
+// The StremThru Store API (ADR 0018), served under
 // /stremthru so community addons such as MediaFusion and Comet use ZPan as their
 // Debrid store. Every endpoint exists under both /v0/store/torz (MediaFusion) and
 // /v0/store/magnets (Comet). Responses use StremThru's `{data}` and
@@ -78,7 +78,7 @@ async function generateLink(c: StoreContext) {
   return c.json({ data })
 }
 
-// A stream link (docs/design/torrents.md §14): a downloading torrent is read
+// A stream link (ADR 0022): a downloading torrent is read
 // from its verified chunks as they arrive, and a ready one from its file. A
 // response carries the whole range asked for, the whole file without a Range.
 async function streamFile(c: StoreContext) {

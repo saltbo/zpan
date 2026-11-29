@@ -90,7 +90,7 @@ export interface DownloadTaskRecord {
   torrentId: string | null
   torrentRole: TorrentRole | null
   // A StremThru add's task: it fills a torrent for Torrents lists alone and
-  // writes no drive rows (docs/design/torrents.md §4).
+  // writes no drive rows (ADR 0019).
   listOnly: boolean
 }
 

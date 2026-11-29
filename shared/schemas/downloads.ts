@@ -5,7 +5,7 @@ import { opaqueIdSchema } from './id'
 import { torrentInfoSchema } from './torrents'
 
 export const downloaderStatusSchema = z.enum(['online', 'offline', 'disabled'])
-// 'stream' is the downloader's built-in streaming engine (docs/design/torrents.md §14),
+// 'stream' is the downloader's built-in streaming engine (ADR 0022),
 // which runs StremThru adds next to the configured engine.
 export const downloaderEngineSchema = z.enum(['http', 'aria2', 'qbittorrent', 'stream'])
 export const downloadTaskStatusSchema = z.enum([
@@ -150,7 +150,7 @@ export const downloadTaskSchema = z
           .boolean()
           .optional()
           .describe(
-            'True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).',
+            'True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine.',
           ),
       }),
       labels: z.object({

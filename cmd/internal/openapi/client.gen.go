@@ -5730,7 +5730,7 @@ type DownloadTask struct {
 		Destination struct {
 			Folder string `json:"folder"`
 
-			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).
+			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine.
 			ListOnly *bool   `json:"listOnly,omitempty"`
 			Name     *string `json:"name"`
 		} `json:"destination"`
@@ -5876,7 +5876,7 @@ type DownloadTaskListItem struct {
 		Destination struct {
 			Folder string `json:"folder"`
 
-			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine (docs/design/torrents.md §14).
+			// ListOnly True for a torrent downloaded for Torrents lists alone, as a StremThru add makes: it writes no drive files, and a downloader that streams torrents runs it on its streaming engine.
 			ListOnly *bool   `json:"listOnly,omitempty"`
 			Name     *string `json:"name"`
 		} `json:"destination"`

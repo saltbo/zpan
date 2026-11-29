@@ -1,5 +1,5 @@
-// A fill task uploads through the object API like any task (docs/design/torrents.md
-// §2 decision 6, §4). The server decides where each upload is stored: under the
+// A fill task uploads through the object API like any task (ADR 0019).
+// The server decides where each upload is stored: under the
 // task's upload token, a task filling a torrent stores every file at
 // bt/<infoHash>/<torrent_files.id> and records it in torrent_files. A file
 // created with `torrentPath` is that file of the torrent; any other file is a

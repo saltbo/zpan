@@ -1,4 +1,4 @@
-// A workspace's Torrents list (docs/design/torrents.md §9): the entries, each
+// A workspace's Torrents list (ADR 0020): the entries, each
 // torrent's own file tree, presigned play and download links, Remove, and Save
 // to drive.
 

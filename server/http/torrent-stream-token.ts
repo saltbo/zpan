@@ -1,5 +1,5 @@
 // Stream links of torrents that stream while they download
-// (docs/design/torrents.md §14). Players cannot send headers, so the link
+// (ADR 0022). Players cannot send headers, so the link
 // carries a signed token naming the torrent file and when the link expires.
 
 import type { Platform } from '../platform/interface'

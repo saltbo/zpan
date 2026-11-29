@@ -309,11 +309,11 @@ type TorrentMetadataExportProbe interface {
 }
 
 // TorrentStreamCapability is reported by a downloader that uploads a torrent's
-// pieces for streaming while it downloads (docs/design/torrents.md §14).
+// pieces for streaming while it downloads (ADR 0022).
 const TorrentStreamCapability = "torrent_stream"
 
 // TorrentPieceSource hands over the verified pieces of a torrent a task is
-// downloading, so they are uploaded for streaming (docs/design/torrents.md §14).
+// downloading, so they are uploaded for streaming (ADR 0022).
 type TorrentPieceSource interface {
 	// Want tells the engine the pieces players wait for or read from, the most
 	// recently wanted first, and how many bytes past each to fetch first. Each

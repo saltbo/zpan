@@ -1,4 +1,4 @@
-// Torrents lists (docs/design/torrents.md §3 workspace_torrents, §11).
+// Torrents lists (ADR 0020).
 
 import { and, asc, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { generateId } from '../../../shared/ids'

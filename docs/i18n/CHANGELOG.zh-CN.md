@@ -17,7 +17,22 @@
 - 减少 WebDAV、文件浏览、下载与认证热路径的数据库往返并加入分层缓存。列表页现在使用稳定的游标分页和实时更新，不再依赖前端轮询。
 - 加固 Worker 缓存初始化、下载器引导凭据、容量购买恢复、API 密钥持久化、CI 隔离、Docker 检查和 TypeScript 7 工具链。
 
-> **兼容性说明：** 新的持久化标识符采用不透明 Base62 值；API 使用方不得解析 ID，已有部署可在需要统一历史数据时运行可选的规范化流程。资源 API 使用规范 REST 路由和结构化错误。最终 OAuth 合约有意移除了固定 ZPan 客户端、Restish profile/plugin、凭据辅助工具以及非标准的 authorization-constraints 扩展。
+> **兼容性说明：** 新的持久化标识符采用不透明 Base62 值，API 使用方不得解析 ID。v2.9 之前创建的 ID 和链接继续原样可用，升级无需任何操作；可选的规范化见下文。资源 API 使用规范 REST 路由和结构化错误。最终 OAuth 合约有意移除了固定 ZPan 客户端、Restish profile/plugin、凭据辅助工具以及非标准的 authorization-constraints 扩展。
+
+### 可选：规范化历史 ID
+
+大多数实例应跳过此步骤。`pnpm ids:normalize` 会把 v2.9 之前写入的 ID 改写为 Base62，代价是**所有现有分享、图床和邀请链接失效**，所有人需要重新登录，OAuth 授权和动态客户端被撤销，所有下载器被停用、需要重新配对。API 密钥和设备码保持有效。
+
+1. 停止一切写入（API、WebDAV、后台任务、队列消费者、下载器），并停掉所有旧进程或 isolate。完成或中止进行中的分片上传、归档任务和下载任务。
+2. 备份数据库并记录各表行数。D1 先导出，在本地 SQLite 副本上操作。
+3. 先做 dry run（默认模式，只输出计数）：`pnpm ids:normalize -- --sqlite ./copy.db`
+4. 在副本上执行并保留备份；D1 同时生成 SQL 计划：`pnpm ids:normalize -- --sqlite ./copy.db --apply --backup ./copy.pre.db --emit-d1-sql ./plan.sql`
+   计划中包含新旧公开 token，务必保密，回滚窗口结束后删除。
+5. 在全新的本地 D1 上执行该计划。`PRAGMA foreign_key_check` 必须没有返回行，`_zpan_id_normalization_assertions` 中每一行的 `violations` 都必须为 0。
+6. 在生产上把同一份计划作为一个批次整体执行，不要拆分。超出 D1 限制时停止，这种规模的数据库需要分阶段迁移。
+7. 分享、图床、上传、WebDAV、下载器和 OAuth 检查通过后再恢复写入，然后通知用户旧链接已失效、需要重新登录。
+
+回滚方式是恢复完整备份并部署上一个版本。不要尝试在原库上反向映射，已删除的会话和授权无法重建。
 
 [完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.9.0)
 
@@ -74,7 +89,16 @@
 > 统一格式，删除操作返回 `204 No Content`，状态变更使用资源状态端点。
 > 落地页分享现在默认公开访问，除非明确配置为私有。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
+### 升级步骤
+
+管理分析从 v2.8 首次运行时开始计数。如需恢复升级前的注册历史和近期活跃数据，请在升级上线后，从同一版本的代码检出中运行一次回填。先不带 `--apply` 运行查看将要做的改动，再带上 `--apply` 执行：
+
+- D1：`pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite：`pnpm stats:backfill -- --sqlite <path>`
+
+可以安全地重复运行。不支持远程 Turso 数据库。跳过此步骤只会让升级前的分析数据保持空白。
+
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11
 
@@ -90,7 +114,7 @@
 - 管理端表单可正确处理默认配额值。
 - D1 查询失败时会记录完整的底层原因链。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
 
 ## v2.7.3 — 2026-06-09
 
@@ -110,7 +134,7 @@
   并将每月重置改为定时任务。
 - 应用版本现在从 `package.json` 解析，并在构建时注入。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
 
 ## v2.7.2 — 2026-06-07
 
@@ -120,7 +144,7 @@
 ### 修复
 - 远程下载节点的数据卷现在在 Docker 中可写。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
 
 ## v2.7.1 — 2026-06-07
 
@@ -131,7 +155,7 @@
 - 更可靠的下载节点分配以及更准确的传输速度上报。
 - 暴露 torrent 监听端口，并在 Docker 中为下载节点使用宿主机主机名。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
 
 ## v2.7.0 — 2026-06-06 · 远程下载、WebDAV 及更多
 
@@ -156,7 +180,7 @@
 > **破坏性变更：** 更严格的 RESTful API 路由；公开下载链接从
 > `/dl/:token` 改为 `/r/:token`。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
 
 ## v2.6.2 — 2026-05-11
 
@@ -166,14 +190,14 @@
 ### 修复
 - 存储套餐表格布局、礼品卡掩码，以及结账/订单历史对话框。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
 
 ## v2.6.1 — 2026-05-10
 
 ### 修复
 - 结账跳转流程以及侧边栏存储配额显示。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
 
 ## v2.6.0 — 2026-05-10 · Pro 授权与配额商店
 
@@ -192,7 +216,7 @@
 - 将计费移入管理面板；管理端中的配额单位、用户配额和头像。
 - 后台同步云端流量用量；对下载链接强制执行每月流量限制。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
 
 ## v2.5.0 — 2026-04-23 · 随处部署
 
@@ -206,14 +230,14 @@
 ### 修复
 - 统一了各设置标签页的视觉设计，并补齐了缺失的头像 i18n。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
 
 ## v2.4.1 — 2026-04-22
 
 ### 修复
 - 解决了 Docker 在 8222 端口上的 404，并简化了镜像构建。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
 
 ## v2.4.0 — 2026-04-22 · 图床
 
@@ -229,7 +253,7 @@
 
 > **破坏性变更：** 公开链接统一到 `/r/:token` 下。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
 
 ## v2.3.0 — 2026-04-21 · 分享
 
@@ -245,7 +269,7 @@
 - Finder 风格的命名冲突解决、分享密码错误时返回正确的 403，
   以及对公开浏览量去重。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
 
 ## v2.2.0 — 2026-04-19 · 团队
 
@@ -259,7 +283,7 @@
 ### 修复
 - 团队列表筛选与成员计数；将团队入口移入头像菜单。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
 
 ## v2.1.0 — 2026-04-14 · 认证与入门引导
 
@@ -273,14 +297,14 @@
 ### 修复
 - 邀请码校验以及侧边栏深色模式渲染。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
 
 ## v2.0.2 — 2026-04-12
 
 ### 新功能
 - 适配桌面、平板和移动端的响应式布局，并提供自适应的移动端预览。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
 
 ## v2.0.1 — 2026-04-12
 
@@ -291,7 +315,7 @@
 - Cloudflare Workers 的部署与认证配置（baseURL/受信任
   来源推断、`nodejs_compat_v2`）。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
 
 ## v2.0.0 — 2026-04-12 · TypeScript 重写
 
@@ -306,7 +330,7 @@
 ### 修复
 - 服务端全局搜索（按回车触发）以及媒体预览渲染。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
+[完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
 
 ---
 

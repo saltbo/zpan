@@ -51,7 +51,7 @@ looks the same everywhere.
 - **Admin tables page with previous and next controls and a page-size choice**,
   such as users, audit, invitations, and storage cleanup, because an operator
   works through records and needs to know where they are. Both run on the same
-  cursor, per [list pagination](docs/design/list-pagination-realtime.md); a small
+  cursor, per [list pagination](docs/adr/0012-page-lists-with-signed-keyset-tokens.md); a small
   list with a hard limit loads at once.
 - **Search, filter, sort, and the selected item live in the URL**, so back, reload,
   and a shared link restore the view. A display preference, such as list or grid

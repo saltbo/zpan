@@ -1010,7 +1010,7 @@ describe('torrent fill edge cases', () => {
   })
 })
 
-// ─── Torrents lists (docs/design/torrents.md §3 workspace_torrents, §4, §9) ──
+// ─── Torrents lists (ADR 0020) ──
 
 async function stremThruKey(ctx: TestApp, ws: { headers: Record<string, string>; orgId: string }) {
   const res = await ctx.app.request('/api/auth/api-key/create', {

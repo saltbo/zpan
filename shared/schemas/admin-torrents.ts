@@ -1,6 +1,6 @@
 import { z } from '@hono/zod-openapi'
 
-// Admin view of the instance's torrents (docs/design/torrents.md §9, §11).
+// Admin view of the instance's torrents (ADR 0020).
 
 const int64 = () => z.number().int().min(0).openapi({ type: 'integer', format: 'int64' })
 

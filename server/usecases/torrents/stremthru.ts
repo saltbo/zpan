@@ -1,5 +1,5 @@
-// The StremThru Store API over Torrents lists (docs/design/torrents.md §8, §10,
-// §12). A `stremthru` API key names one user in one workspace; addons check which
+// The StremThru Store API over Torrents lists (ADR 0018).
+// A `stremthru` API key names one user in one workspace; addons check which
 // infoHashes are cached, add torrents to the workspace's Torrents list, list and
 // remove its entries, and generate playback links. An add writes no drive files:
 // a ready torrent lands in the list at once, one downloading waits for that
@@ -185,7 +185,7 @@ async function toTorz(deps: Deps, caller: StoreCaller, id: string): Promise<Torz
   // Files carry links once they play, and a playable entry is `downloaded`:
   // addons wait for that status before they generate a link. That includes a
   // torrent still verifying for the workspace that filled it, and one that
-  // streams while it downloads (docs/design/torrents.md §14); `check` still
+  // streams while it downloads (ADR 0022); `check` still
   // reports both uncached.
   const playable = detail.playable || detail.streamable
   const files = playable ? detail.files.map((file) => torzFile(file, encodeFileLink(detail.view.id, file.id))) : []
@@ -220,7 +220,7 @@ export async function addTorz(deps: Deps, caller: StoreCaller, link: string | un
   return toTorz(deps, caller, id)
 }
 
-// Steps 1–3 of docs/design/torrents.md §4 for a StremThru add: a ready torrent
+// A StremThru add (ADR 0019): a ready torrent
 // lands in the list at once, one in progress makes the entry wait for it, and
 // otherwise a list-only task in the workspace downloads it.
 async function placeEntry(

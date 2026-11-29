@@ -30,7 +30,7 @@ type Config struct {
 	BTTrackers       string
 	BTTrackerListURL string
 	// StreamEnabled runs StremThru adds on the built-in streaming engine,
-	// listening on StreamListenPort (docs/design/torrents.md §14).
+	// listening on StreamListenPort (ADR 0022).
 	StreamEnabled    bool
 	StreamListenPort int
 	// StreamDownloadLimit and StreamUploadLimit cap the streaming engine in

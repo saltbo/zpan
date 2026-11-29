@@ -8,7 +8,7 @@ export const PONG_MESSAGE = 'pong'
 // Holds every downloader's wake socket through the Hibernation API: an idle
 // socket costs no duration, and the downloader's keepalive pings are answered
 // by the runtime without waking the object. A ring sends one message per
-// socket; outgoing messages are free (docs/design/downloader-wake.md).
+// socket; outgoing messages are free (ADR 0003).
 export class DownloaderWake extends DurableObject<Record<string, unknown>> {
   constructor(ctx: DurableObjectState, env: Record<string, unknown>) {
     super(ctx, env)

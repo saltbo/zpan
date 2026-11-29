@@ -51,7 +51,7 @@ const ref = (table: string, column: string, allowDangling = false): Reference =>
 })
 
 // This is deliberately explicit. Columns owned by protocols or external systems are
-// absent from the list and are documented in docs/operations/id-normalization.md.
+// absent from the list on purpose (ADR 0023).
 const VALUE_SPECS: ValueSpec[] = [
   {
     kind: 'user',

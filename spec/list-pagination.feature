@@ -1,5 +1,5 @@
 Feature: List pagination
-  Lists page over the shared cursor (UX.md, Lists; docs/design/list-pagination-realtime.md).
+  Lists page over the shared cursor (UX.md, Lists; docs/adr/0012-page-lists-with-signed-keyset-tokens.md).
   Admin tables step with previous and next and a page-size choice; user-facing
   lists load the next page as the user scrolls to the end. Neither shows page
   numbers or a total, which would need a count on every query.

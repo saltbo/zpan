@@ -31,6 +31,10 @@
   <a href="README.pt-BR.md">Português (BR)</a>
 </p>
 
+<p align="center">
+  🎁 <strong>Получите ZPan Pro бесплатно</strong>: участвуйте в разработке ZPan или сохраняйте звезду репозитория. <a href="https://zpan.space/docs/reference/earn-pro/">Подробнее</a>.
+</p>
+
 ## Что такое ZPan?
 
 ZPan — это лёгкая платформа файлового хостинга, построенная поверх S3-совместимого хранилища. Файлы загружаются напрямую с клиента в S3 через предподписанные (presigned) URL, полностью минуя пропускную способность сервера. Сервер выступает как уровень управления: аутентификация, метаданные, общий доступ, квоты, команды, WebDAV, интеграции с инструментами и административные операции.
@@ -108,10 +112,12 @@ ZPan не стремится быть:
 1. **Сделайте форк** этого репозитория
 2. В своём форке перейдите в **Settings → Secrets and variables → Actions** и добавьте:
    - `CLOUDFLARE_ACCOUNT_ID` — находится в боковой панели [панели управления Cloudflare](https://dash.cloudflare.com/)
-   - `CLOUDFLARE_API_TOKEN` — создайте его [здесь](https://dash.cloudflare.com/profile/api-tokens) с правами **Workers Scripts:Edit**, **D1:Edit** и **R2 Storage:Edit** (область R2 нужна для автоматического создания бакета для аватаров/логотипа)
+   - `CLOUDFLARE_API_TOKEN` — создайте его [здесь](https://dash.cloudflare.com/profile/api-tokens) с правами **Workers Scripts:Edit**, **D1:Edit**, **Workers KV Storage:Edit** и **R2 Storage:Edit** (область R2 нужна для автоматического создания бакета для аватаров/логотипа)
 3. Перейдите на вкладку **Actions**, выберите **Deploy to Cloudflare Workers** и нажмите **Run workflow**
 
 После первоначальной настройки workflow запускается автоматически каждый раз, когда вы синхронизируете свой форк с последним релизом.
+
+Токен развёртывания используется только GitHub Actions и Wrangler. Пользовательские домены для изображений и отдельное имя хоста WebDAV требуют дополнительных прав, они описаны в [руководстве по Cloudflare Workers](https://zpan.space/docs/deployment/cloudflare/).
 
 ### AWS Lambda
 
@@ -123,7 +129,7 @@ ZPan не стремится быть:
    - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`
 3. Перейдите на вкладку **Actions**, выберите **Deploy to AWS Lambda** и нажмите **Run workflow**
 
-См. [docs/deploy/aws-lambda.md](../deploy/aws-lambda.md) для полных инструкций по настройке и прав IAM.
+Права IAM и полную настройку см. в [руководстве по AWS Lambda](https://zpan.space/docs/deployment/aws-lambda/).
 
 ### Docker
 
@@ -153,10 +159,13 @@ docker compose -f docker-compose.rustfs.yml up -d
 
 > **Важно:** конечная точка хранилища должна быть доступна из **браузера клиента**, поскольку файлы загружаются напрямую в S3 через предподписанные URL. Используйте `http://localhost:9000` для локальной разработки или публичный URL вашего сервера для продакшена.
 
+Vercel, Netlify, Azure Functions и Google Cloud Run тоже поддерживаются. Полное руководство для каждой среды выполнения есть на [zpan.space](https://zpan.space/docs/).
+
 ## Документация
 
-- [Дорожная карта](../../ROADMAP.md)
-- [Участие в разработке](../../CONTRIBUTING.md)
+Руководства для пользователей, администраторов и по развёртыванию находятся на [zpan.space/docs](https://zpan.space/docs/).
+
+Что мы планируем сделать дальше, описано в [дорожной карте](../../ROADMAP.md).
 
 ## v1
 

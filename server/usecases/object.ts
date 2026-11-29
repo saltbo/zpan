@@ -203,7 +203,7 @@ export async function createObject(
   const isFolder = dirtype !== DirType.FILE
   const size = input.size ?? 0
 
-  // A task filling a torrent stores its files under bt/ (docs/design/torrents.md §4).
+  // A task filling a torrent stores its files under bt/ (ADR 0019).
   let task: DownloadTaskRecord | null = null
   let fill: FillPlacement | null = null
   if (actor.kind === 'download-task-upload') {

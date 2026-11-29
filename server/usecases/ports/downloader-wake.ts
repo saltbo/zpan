@@ -1,6 +1,6 @@
 // The wake channel between the server and its downloaders. A downloader keeps a
 // wake socket open, and the server rings it when work for it arrives so it sends
-// a heartbeat now instead of at its next poll (docs/design/downloader-wake.md).
+// a heartbeat now instead of at its next poll (ADR 0003).
 export interface DownloaderWakeGateway {
   // Hands a WebSocket upgrade to the wake channel for the authenticated
   // downloader, or returns null where the runtime has no wake channel.

@@ -17,7 +17,7 @@ import (
 )
 
 // A torrent task uploads exactly as any task does, through the object API
-// (docs/design/torrents.md §4). Two additions tell the server what it is
+// (ADR 0019). Two additions tell the server what it is
 // uploading: once the engine has the torrent's metadata the downloader reports
 // the bencoded info dictionary on the task, and each file of the torrent is
 // created with its torrentPath, its path inside the torrent, because scraping

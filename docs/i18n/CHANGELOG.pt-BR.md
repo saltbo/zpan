@@ -17,7 +17,22 @@
 - Reduzidas as idas ao banco e adicionada cache em camadas para WebDAV, navegação, downloads e autenticação. Listas usam cursores estáveis e atualizações em tempo real sem polling.
 - Reforçados cache de Workers, credenciais de bootstrap do downloader, recuperação de compras, persistência de chaves API, isolamento da CI, verificações Docker e TypeScript 7.
 
-> **Notas de compatibilidade:** novos identificadores persistentes são valores Base62 opacos; clientes não devem interpretá-los, e instalações existentes podem executar a normalização opcional quando precisarem uniformizar dados históricos. As APIs usam rotas REST canônicas e erros estruturados. O contrato OAuth final remove intencionalmente o cliente ZPan fixo, perfis/plugins Restish, helpers de credenciais e a extensão não padrão authorization-constraints.
+> **Notas de compatibilidade:** novos identificadores persistentes são valores Base62 opacos, e clientes não devem interpretá-los. IDs e links criados antes da v2.9 continuam funcionando sem mudanças, e a atualização não exige nenhuma ação. A normalização opcional está descrita abaixo. As APIs usam rotas REST canônicas e erros estruturados. O contrato OAuth final remove intencionalmente o cliente ZPan fixo, perfis/plugins Restish, helpers de credenciais e a extensão não padrão authorization-constraints.
+
+### Opcional: normalizar IDs históricos
+
+A maioria das instâncias deve pular esta etapa. `pnpm ids:normalize` reescreve em Base62 os IDs gravados antes da v2.9. Em troca, **quebra todos os links existentes de compartilhamento, imagens e convites**, desconecta todos os usuários, revoga autorizações OAuth e clientes dinâmicos, e desativa todos os downloaders até que sejam pareados novamente. Chaves de API e códigos de dispositivo continuam válidos.
+
+1. Pare todas as gravações, incluindo API, WebDAV, jobs em segundo plano, consumidores de filas e downloaders, e pare todos os processos ou isolates antigos. Conclua ou cancele os uploads multipart, jobs de arquivo e tarefas de download em andamento.
+2. Faça backup do banco de dados e registre a contagem de linhas. No D1, exporte-o e trabalhe em uma réplica SQLite local.
+3. Faça uma execução de teste (o modo padrão, que mostra apenas contagens): `pnpm ids:normalize -- --sqlite ./copy.db`
+4. Aplique na cópia mantendo um backup. No D1, gere também o plano SQL: `pnpm ids:normalize -- --sqlite ./copy.db --apply --backup ./copy.pre.db --emit-d1-sql ./plan.sql`
+   O plano contém os tokens públicos antigos e novos. Mantenha-o privado e apague-o quando a janela de reversão terminar.
+5. Execute o plano em um banco D1 local novo. `PRAGMA foreign_key_check` não deve retornar linhas, e cada linha de `_zpan_id_normalization_assertions` deve ter `violations = 0`.
+6. Execute o mesmo plano em produção como um único lote, sem dividi-lo. Se ele exceder um limite do D1, pare: um banco desse tamanho precisa de uma migração em fases.
+7. Reabra as gravações depois que as verificações de compartilhamento, imagens, uploads, WebDAV, downloaders e OAuth passarem. Em seguida, avise os usuários de que os links antigos não funcionam mais e de que precisam entrar novamente.
+
+Para reverter, restaure o backup completo e implante a versão anterior. Não tente desfazer o mapeamento no próprio banco, porque as sessões e autorizações excluídas não podem ser reconstruídas.
 
 [Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.9.0)
 
@@ -83,7 +98,16 @@
 > e mudanças de estado usam endpoints de status. Compartilhamentos com landing
 > page agora são públicos por padrão, salvo configuração explícita como privados.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
+### Passos de atualização
+
+A análise administrativa começa a contar quando a v2.8 roda pela primeira vez. Para recuperar o histórico de cadastros e a atividade recente anteriores à atualização, execute o backfill uma vez depois que a atualização estiver no ar, a partir de um checkout da mesma versão. Execute primeiro sem `--apply` para ver o que vai mudar e depois com `--apply`:
+
+- D1: `pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite: `pnpm stats:backfill -- --sqlite <path>`
+
+É seguro executar de novo. Bancos Turso remotos não são suportados. Se você pular esta etapa, só a análise anterior à atualização fica vazia.
+
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11
 
@@ -100,7 +124,7 @@
 - Valores padrão de cota são tratados corretamente no formulário administrativo.
 - Falhas de consultas D1 registram toda a cadeia de causas.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
 
 ## v2.7.3 — 2026-06-09
 
@@ -126,7 +150,7 @@
 - A versão do app agora é resolvida a partir do `package.json` e injetada em
   tempo de build.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
 
 ## v2.7.2 — 2026-06-07
 
@@ -136,7 +160,7 @@
 ### Correções
 - O volume de dados do downloader remoto agora é gravável no Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
 
 ## v2.7.1 — 2026-06-07
 
@@ -147,7 +171,7 @@
 - Atribuição de downloader mais confiável e relatório preciso de velocidade de transferência.
 - Exposição da porta de escuta de torrent e uso do hostname do host para downloaders no Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
 
 ## v2.7.0 — 2026-06-06 · Downloads remotos, WebDAV e mais
 
@@ -172,7 +196,7 @@
 > **Mudança incompatível:** rotas de API RESTful mais rigorosas; links públicos de download movidos de
 > `/dl/:token` para `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
 
 ## v2.6.2 — 2026-05-11
 
@@ -182,14 +206,14 @@
 ### Correções
 - Layout da tabela de planos de armazenamento, mascaramento de gift-card e diálogos de checkout/histórico de pedidos.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
 
 ## v2.6.1 — 2026-05-10
 
 ### Correções
 - Fluxo de redirecionamento do checkout e exibição da cota de armazenamento na barra lateral.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
 
 ## v2.6.0 — 2026-05-10 · Licenciamento Pro e loja de cotas
 
@@ -208,7 +232,7 @@
 - Cobrança movida para o painel admin; unidades de cota, cotas de usuários e avatares no admin.
 - Sincronização em segundo plano do uso de tráfego de nuvem; aplicação do tráfego mensal em links de download.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
 
 ## v2.5.0 — 2026-04-23 · Deploy em qualquer lugar
 
@@ -222,14 +246,14 @@
 ### Correções
 - Unificação do design visual entre as abas de configurações e adição de i18n de avatar que faltava.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
 
 ## v2.4.1 — 2026-04-22
 
 ### Correções
 - Resolvido um 404 do Docker na porta 8222 e simplificada a build da imagem.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
 
 ## v2.4.0 — 2026-04-22 · Hospedagem de imagens
 
@@ -245,7 +269,7 @@
 
 > **Mudança incompatível:** links públicos unificados sob `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
 
 ## v2.3.0 — 2026-04-21 · Compartilhamento
 
@@ -261,7 +285,7 @@
 - Resolução de conflito de nomes no estilo Finder, um 403 correto em senhas de compartilhamento erradas
   e contagens de visualização pública deduplicadas.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
 
 ## v2.2.0 — 2026-04-19 · Equipes
 
@@ -275,7 +299,7 @@
 ### Correções
 - Filtragem da lista de equipes e contagem de membros; entrada de Equipes movida para o menu do avatar.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
 
 ## v2.1.0 — 2026-04-14 · Autenticação e onboarding
 
@@ -289,14 +313,14 @@
 ### Correções
 - Validação de código de convite e renderização da barra lateral no modo escuro.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
 
 ## v2.0.2 — 2026-04-12
 
 ### Recursos
 - Layout responsivo para desktop, tablet e mobile, com prévia adaptativa em mobile.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
 
 ## v2.0.1 — 2026-04-12
 
@@ -307,7 +331,7 @@
 - Configuração de deploy e autenticação para Cloudflare Workers (inferência de baseURL/trusted
   origins, `nodejs_compat_v2`).
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
 
 ## v2.0.0 — 2026-04-12 · Reescrita em TypeScript
 
@@ -322,7 +346,7 @@
 ### Correções
 - Busca global no servidor (acionada com Enter) e renderização de prévia de mídia.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
 
 ---
 

@@ -31,6 +31,10 @@
   <a href="README.pt-BR.md">Português (BR)</a>
 </p>
 
+<p align="center">
+  🎁 ZPan へのコントリビュートや star の継続で <strong>ZPan Pro を無料で入手</strong>できます。<a href="https://zpan.space/docs/reference/earn-pro/">詳しく見る</a>。
+</p>
+
 ## ZPan とは？
 
 ZPan は、S3 互換ストレージの上に構築された軽量なファイルホスティングプラットフォームです。ファイルは presigned URL を通じてクライアントから S3 へ直接アップロードされ、サーバーの帯域幅を完全に経由しません。サーバーはコントロールプレーンとして、認証、メタデータ、共有、クォータ、チーム、WebDAV、ツール連携、管理操作を担います。
@@ -108,10 +112,12 @@ ZPan が目指していないもの：
 1. このリポジトリを **Fork** する
 2. フォーク先で **Settings → Secrets and variables → Actions** に移動し、以下を追加：
    - `CLOUDFLARE_ACCOUNT_ID` — [Cloudflare ダッシュボード](https://dash.cloudflare.com/)のサイドバーで確認できます
-   - `CLOUDFLARE_API_TOKEN` — **Workers Scripts:Edit**、**D1:Edit**、**R2 Storage:Edit** の権限を付与して[こちら](https://dash.cloudflare.com/profile/api-tokens)で作成します（アバター/ロゴ用バケットの自動プロビジョニングに R2 スコープが必要です）
+   - `CLOUDFLARE_API_TOKEN` — **Workers Scripts:Edit**、**D1:Edit**、**Workers KV Storage:Edit**、**R2 Storage:Edit** の権限を付与して[こちら](https://dash.cloudflare.com/profile/api-tokens)で作成します（アバター/ロゴ用バケットの自動プロビジョニングに R2 スコープが必要です）
 3. **Actions** タブに移動し、**Deploy to Cloudflare Workers** を選択して **Run workflow** をクリック
 
 初回セットアップ後は、フォークを最新リリースと同期するたびにワークフローが自動的に実行されます。
+
+デプロイトークンは GitHub Actions と Wrangler だけが使用します。画像用カスタムドメインと専用の WebDAV ホスト名には追加の権限が必要で、[Cloudflare Workers ガイド](https://zpan.space/docs/deployment/cloudflare/)で説明しています。
 
 ### AWS Lambda
 
@@ -123,7 +129,7 @@ SAM を使って GitHub Actions 経由でデプロイ。Lambda Function URL が 
    - `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、`AWS_REGION`
 3. **Actions** タブに移動し、**Deploy to AWS Lambda** を選択して **Run workflow** をクリック
 
-完全なセットアップ手順と IAM 権限については [docs/deploy/aws-lambda.md](../deploy/aws-lambda.md) を参照してください。
+IAM 権限とセットアップ手順の全体は [AWS Lambda ガイド](https://zpan.space/docs/deployment/aws-lambda/)を参照してください。
 
 ### Docker
 
@@ -153,10 +159,13 @@ docker compose -f docker-compose.rustfs.yml up -d
 
 > **重要：** ファイルは presigned URL 経由で S3 へ直接アップロードされるため、ストレージのエンドポイントは**クライアントのブラウザ**からアクセス可能である必要があります。ローカル開発では `http://localhost:9000` を、本番環境ではサーバーの公開 URL を使用してください。
 
+Vercel、Netlify、Azure Functions、Google Cloud Run にも対応しています。各ランタイムの完全なガイドは [zpan.space](https://zpan.space/docs/) にあります。
+
 ## ドキュメント
 
-- [ロードマップ](../../ROADMAP.md)
-- [コントリビューション](../../CONTRIBUTING.md)
+ユーザー向け、管理者向け、デプロイのガイドは [zpan.space/docs](https://zpan.space/docs/) にあります。
+
+今後の予定は[ロードマップ](../../ROADMAP.md)にあります。
 
 ## v1
 

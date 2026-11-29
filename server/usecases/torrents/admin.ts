@@ -1,4 +1,4 @@
-// The admin Torrents page (docs/design/torrents.md §9, §11): every torrent on
+// The admin Torrents page (ADR 0020): every torrent on
 // the instance with its holders, evicting one by hand, and the eviction policy.
 
 import type { Deps } from '../deps'

@@ -1,5 +1,5 @@
 // Staging-only recovery for an undecryptable better-auth JWKS on the shared
-// Preview D1 (see docs/deploy/worker-previews.md and #607/#609).
+// Preview D1 (see docs/previews.md and #607/#609).
 //
 // Dry-run by default: lists the jwks rows and which secret version encrypted
 // each one. With --confirm it writes a local backup of the selected rows and

@@ -239,7 +239,7 @@ function objectActor(c: Context<Env>): ObjectActor {
 }
 
 // The list-only fill a StremThru add's task upload token acts for
-// (docs/design/torrents.md §4), or null for any other caller.
+// (ADR 0019), or null for any other caller.
 async function listFillOf(c: Context<Env>): Promise<ListFill | null> {
   const principal = c.get('principal')
   if (principal?.kind !== 'download-task-upload') return null
@@ -625,7 +625,7 @@ const objects = app
     if (input.storageId && c.get('userRole') !== 'admin') throw forbidden('Forbidden')
 
     // A StremThru add's task writes no drive rows: its uploads land in the
-    // torrent's own layout (docs/design/torrents.md §4).
+    // torrent's own layout (ADR 0019).
     const fill = await listFillOf(c)
     if (fill) {
       if (!isWithinDownloadTarget(input.parent ?? '', fill.task.targetFolder)) {

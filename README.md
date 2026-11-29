@@ -32,7 +32,7 @@
 </p>
 
 <p align="center">
-  🎉 <strong>ZPan v2 is here.</strong> To celebrate, we're giving away ZPan Pro three waysfor early stargazers, contributors, and new stars.  <br />See <a href="docs/v2-launch-offers.md"><strong>v2 Launch Offers</strong></a>.
+  🎁 <strong>Earn ZPan Pro for free</strong> by contributing to ZPan or keeping your star on it. <a href="https://zpan.space/docs/reference/earn-pro/">See how</a>.
 </p>
 
 ## What is ZPan?
@@ -117,9 +117,7 @@ Deploy via GitHub Actions with zero server management. Free tier covers personal
 
 After initial setup, the workflow runs automatically every time you sync your fork with the latest release.
 
-This `CLOUDFLARE_API_TOKEN` is the **deployment token** used only by GitHub Actions/Wrangler to deploy ZPan and manage its D1/R2 resources. It is separate from the zone-scoped Cloudflare token entered later in **Admin Settings → Image custom domains**. The latter lets a running ZPan instance manage Cloudflare for SaaS hostnames and does not need D1 or R2 permissions. See [Image custom domains](docs/image-custom-domains.md).
-
-Dedicated WebDAV domain: enable WebDAV and configure its optional hostname in Admin Settings, then extend the API token with **Transform Rules:Edit**. When the hostname is left blank, a primary Worker Custom Domain such as `files.example.com` produces `dav.files.example.com`; the deployment workflow automatically attaches and verifies that derived hostname, manages the root-to-`/dav` rewrite, and records its readiness. Other deployments can verify their manually configured DNS/proxy from **Admin Settings → WebDAV**. Until verification succeeds, ZPan advertises the original `/dav/` endpoint. See [WebDAV custom domains](docs/webdav-custom-domain.md).
+The deployment token is used only by GitHub Actions and Wrangler. Image custom domains and a dedicated WebDAV hostname need extra permissions, described in the [Cloudflare Workers guide](https://zpan.space/docs/deployment/cloudflare/).
 
 ### AWS Lambda
 
@@ -131,7 +129,7 @@ Deploy via GitHub Actions using SAM. Lambda Function URL provides HTTPS with no 
    - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`
 3. Go to the **Actions** tab, select **Deploy to AWS Lambda**, and click **Run workflow**
 
-See [docs/deploy/aws-lambda.md](docs/deploy/aws-lambda.md) for full setup instructions and IAM permissions.
+See the [AWS Lambda guide](https://zpan.space/docs/deployment/aws-lambda/) for IAM permissions and the full setup.
 
 ### Docker
 
@@ -161,11 +159,13 @@ After startup:
 
 > **Important:** The storage endpoint must be accessible from the **client browser**, since files upload directly to S3 via presigned URLs. Use `http://localhost:9000` for local development, or your server's public URL for production.
 
+Vercel, Netlify, Azure Functions and Google Cloud Run are supported too. Every runtime has a full guide at [zpan.space](https://zpan.space/docs/).
+
 ## Documentation
 
-- [v2 Launch Offers](docs/v2-launch-offers.md) — earn ZPan Pro for free
-- [Roadmap](ROADMAP.md)
-- [Contributing](CONTRIBUTING.md)
+User, administrator and deployment guides are at [zpan.space/docs](https://zpan.space/docs/).
+
+What we plan to build next is in the [roadmap](ROADMAP.md).
 
 ## v1
 

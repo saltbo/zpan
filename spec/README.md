@@ -5,9 +5,6 @@ source of truth for **what ZPan does**, independent of implementation. There is
 **no Cucumber runner** — the `.feature` files are documentation, and tests trace
 back to scenarios by id.
 
-Technical designs and implementation proposals live in `docs/design/`; this
-directory contains behavior specifications and their conventions.
-
 ## Positioning
 
 ZPan is an open-source, self-hostable file hosting platform on S3-compatible
@@ -37,7 +34,7 @@ who want a web UI over their own buckets.
   member's drive, and streamed to Stremio through community addons that use
   ZPan as their Debrid service.
 - Deployment without a server to look after: Cloudflare Workers first, Docker and
-  the other runtimes in `docs/deploy/` too.
+  the other runtimes too.
 - What a mature product of this kind is expected to have around these, such as
   i18n, search, sort, paging, notifications, admin analytics, and audit.
 
@@ -54,8 +51,11 @@ who want a web UI over their own buckets.
   on Managed or any public multi-tenant instance.
 
 **Editions.** Community is free and open source. Pro and Business are paid
-licenses bound through ZPan Cloud. Which edition a feature belongs to is a pricing
-decision, recorded in [ROADMAP.md](../ROADMAP.md#community-vs-pro-vs-business).
+licenses bound through ZPan Cloud. Features that help you use ZPan are free;
+features that help you operate it for others start in Pro, and commerce and
+analytics start in Business. Which edition a feature belongs to is a pricing
+decision, recorded in [`shared/feature-registry.ts`](../shared/feature-registry.ts),
+which also drives the in-app comparison table.
 
 ## Convention
 
@@ -88,12 +88,6 @@ it('records a storage_create activity [spec: storages/create-records-activity]',
 
 `pnpm lint:spec` (wired into CI) enforces the link both ways: every scenario id must
 have a referencing test, and every `[spec: id]` breadcrumb must match a real scenario.
-
-## Status
-
-Specs are authored capability-by-capability alongside the clean-architecture
-migration (see `docs/clean-arch-migration.md`). Migrated capabilities are specced
-and traced here; the rest land as their slices migrate.
 
 ## Escalation
 

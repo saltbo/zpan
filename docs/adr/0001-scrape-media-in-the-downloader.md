@@ -20,5 +20,3 @@ The scraper hands off to the uploader only through Kodi `.nfo` files and images 
 - A video's metadata follows its matter id through rename and move, and copy copies it. An overwrite clears it.
 - Only a download task's upload token writes `media` (`PUT /api/objects/{id}/metadata/media`). The task token is refused by every route not marked `taskUpload`.
 - Another scraper, such as one that runs FileBot or tinyMediaManager, can replace the built-in one by producing the same sidecar layout.
-
-Design: [docs/design/media-library.md](../design/media-library.md) §5 to §8.

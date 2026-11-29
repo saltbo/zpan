@@ -1,6 +1,6 @@
 import { z } from '@hono/zod-openapi'
 
-// A workspace's Torrents list (docs/design/torrents.md §3 workspace_torrents, §9).
+// A workspace's Torrents list (ADR 0020).
 
 const int64 = () => z.number().int().min(0).openapi({ type: 'integer', format: 'int64' })
 
