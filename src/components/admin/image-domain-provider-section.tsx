@@ -311,10 +311,10 @@ export function ImageDomainProviderSection() {
           <>
             <div className="rounded-md border bg-muted/40 p-3 text-sm">
               <p>{t('admin.imageDomains.cloudflareGuide')}</p>
-              <Button asChild variant="link" className="h-auto whitespace-normal px-0 py-2 text-left">
+              <Button asChild variant="link" className="inline-block h-auto whitespace-normal px-0 py-2">
                 <a href={cloudflareTokenUrl(form.zoneId, form.routingMode)} target="_blank" rel="noreferrer">
                   {t('admin.imageDomains.createToken')}
-                  <ExternalLink className="size-3.5" />
+                  <ExternalLink className="ml-2 inline size-3.5 align-[-0.125em]" />
                 </a>
               </Button>
               <p className="text-muted-foreground">{t('admin.imageDomains.tokenScopeHelp')}</p>
