@@ -132,6 +132,7 @@ import {
   configzApi,
   downloaderSelfApi,
   downloadTasksApi,
+  downloadTasksLiveApi,
   emailConfig,
   eventsUrlApi,
   ihostApi,
@@ -520,6 +521,13 @@ export function runDownloadTaskAction(id: string, action: DownloadTaskActionInpu
 // Unified server-sent events stream consumed by the authenticated application shell.
 export function serverEventsUrl() {
   return eventsUrlApi.index.$url()
+}
+
+// The WebSocket that carries the workspace's live download progress (ADR 0025).
+export function downloadTasksLiveUrl() {
+  const url = downloadTasksLiveApi.index.$url()
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url
 }
 
 export function listDownloaders() {

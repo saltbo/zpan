@@ -209,7 +209,7 @@ func TestScrapedTorrentUploadsCarryTorrentPaths(t *testing.T) {
 	plan := showPlan(t, t.TempDir(), video)
 	paths := map[string]string{filepath.Clean(plan.Files[0].LocalPath): "Season 1/bb.s01e02.mkv"}
 
-	if _, err := NewUploader(drive, nil).Upload(context.Background(), discardLogger(), planTask(), Result{Plan: &plan, TorrentPaths: paths}); err != nil {
+	if _, err := NewUploader(drive, nil, nil).Upload(context.Background(), discardLogger(), planTask(), Result{Plan: &plan, TorrentPaths: paths}); err != nil {
 		t.Fatal(err)
 	}
 	uploaded := uploadedTorrentPaths(drive)

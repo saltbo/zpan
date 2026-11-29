@@ -28,10 +28,16 @@ type uploadProgress struct {
 type Uploader struct {
 	api         apiClient
 	reportSpeed func(taskID string, speeds transferSpeeds)
+	progress    *progressReporter
 }
 
-func NewUploader(api apiClient, reportSpeed func(taskID string, speeds transferSpeeds)) *Uploader {
-	return &Uploader{api: api, reportSpeed: reportSpeed}
+// NewUploader reports upload progress through progress, or over HTTP when it
+// is nil.
+func NewUploader(api apiClient, reportSpeed func(taskID string, speeds transferSpeeds), progress *progressReporter) *Uploader {
+	if progress == nil {
+		progress = newProgressReporter(api, nil)
+	}
+	return &Uploader{api: api, reportSpeed: reportSpeed, progress: progress}
 }
 
 func (u *Uploader) Upload(
@@ -263,11 +269,7 @@ func (u *Uploader) reportUploadProgress(
 		Upload:   *transferProgress(progress.uploaded, &progress.totalBytes, bps),
 	}
 	detail.Seeding = nil
-	_, err := u.updateTask(ctx, task.ID, client.TaskPatch{
-		Status:   "uploading",
-		Progress: uploadProgressPatch(progress.uploaded, progress.totalBytes, bps),
-		Runtime:  detail,
-	})
+	err := u.progress.Report(ctx, task.ID, progressKindUpload, uploadProgressPatch(progress.uploaded, progress.totalBytes, bps), detail)
 	if err != nil {
 		log.Error("failed to report upload progress", "uploaded_bytes", progress.uploaded, "total_bytes", progress.totalBytes, "bps", bps, "error", err)
 		return err

@@ -5,6 +5,7 @@ import { generateId } from '../../../shared/ids.js'
 import { S3Service } from '../../adapters/gateways/s3.js'
 import { remoteDownloadUsageReports } from '../../db/schema'
 import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense, seedProLicense } from '../../test/setup.js'
+import { PROGRESS_CHECKPOINT_MS, recordDownloadProgress } from '../../usecases/downloads/progress.js'
 
 type DownloadTaskList = { items: DownloadTask[] }
 
@@ -630,8 +631,161 @@ describe('Download tasks API integration', () => {
     wake.mockRejectedValueOnce(new Error('object unavailable'))
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     await createTask('https://example.com/wake-3.zip')
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('downloader.wake.error'))
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('download_hub.wake.error'))
     errorSpy.mockRestore()
+  })
+
+  it('saves live progress only when the record has to change [spec: download-tasks/live-progress]', async () => {
+    const { app, db, deps, platform } = await createTestApp({ DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' })
+    await insertStorage(db)
+    const admin = await adminHeaders(app)
+    const user = await authedHeaders(app, 'live-progress-user@example.com')
+    const createdDownloader = await registerDownloaderThroughDeviceLogin(app, 'live-progress-downloader', admin)
+    const downloaderId = createdDownloader.downloader.id
+    const unit = 5 * 1024 * 1024
+    await db.run(sql`UPDATE downloaders SET remote_download_credit_unit_bytes = ${unit} WHERE id = ${downloaderId}`)
+    const createRes = await app.request('/api/downloads/tasks', {
+      method: 'POST',
+      headers: { ...user, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: { type: 'http', uri: 'https://example.com/live.bin' }, targetFolder: '' }),
+    })
+    const task = (await createRes.json()) as DownloadTask
+    await claimTaskForDownloader(app, createdDownloader.token, task.id)
+    const marked = await app.request(`/api/downloads/tasks/${task.id}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${createdDownloader.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'downloading' }),
+    })
+    expect(marked.status).toBe(200)
+
+    const total = 10 * unit
+    const report = (bytes: number, phase: 'downloading' | 'metadata' = 'downloading') => ({
+      taskId: task.id,
+      kind: 'download' as const,
+      progress: { download: { bytes, totalBytes: total, bytesPerSecond: 1024 } },
+      runtime: { engine: 'http' as const, phase },
+    })
+    const stored = async () => {
+      const res = await app.request(`/api/downloads/tasks/${task.id}`, { headers: user })
+      return (await res.json()) as DownloadTask
+    }
+    const start = new Date()
+
+    // A phase change is saved at once.
+    const first = await recordDownloadProgress(deps, platform, downloaderId, [report(1024)], start)
+    expect(first).toHaveLength(1)
+    expect(first[0]?.orgId).toBe(task.orgId)
+    expect(first[0]?.task.progress.download.bytes).toBe(1024)
+    expect((await stored()).status.progress.download.bytes).toBe(1024)
+
+    // Progress within the authorized unit, a few seconds later, reaches viewers only.
+    const second = await recordDownloadProgress(
+      deps,
+      platform,
+      downloaderId,
+      [report(2048)],
+      new Date(start.getTime() + 2000),
+    )
+    expect(second[0]?.task.progress.download.bytes).toBe(2048)
+    expect(second[0]?.task.runtime?.phase).toBe('downloading')
+    const afterSecond = await stored()
+    expect(afterSecond.status.progress.download.bytes).toBe(1024)
+
+    // Without credit billing, a new unit is no reason to save.
+    const billable = unit + 1
+    await recordDownloadProgress(deps, platform, downloaderId, [report(billable)], new Date(start.getTime() + 3000))
+    expect((await stored()).status.progress.download.bytes).toBe(1024)
+
+    // With it, bytes that owe another credit unit are saved, and billed, at once.
+    await db.run(sql`UPDATE downloaders SET remote_download_credit_billing_enabled = 1 WHERE id = ${downloaderId}`)
+    await recordDownloadProgress(deps, platform, downloaderId, [report(billable)], new Date(start.getTime() + 4000))
+    const afterUnit = await stored()
+    expect(afterUnit.status.progress.download.bytes).toBe(billable)
+    expect(afterUnit.status.billing.chargedBytes).toBe(3 * unit)
+
+    // Within the minute nothing else is saved; after it, the latest report is.
+    await recordDownloadProgress(
+      deps,
+      platform,
+      downloaderId,
+      [report(billable + 10), report(billable + 20)],
+      new Date(start.getTime() + 6000),
+    )
+    expect((await stored()).status.progress.download.bytes).toBe(billable)
+    const saved = await stored()
+    const late = new Date(new Date(saved.status.updatedAt).getTime() + PROGRESS_CHECKPOINT_MS)
+    const checkpoint = await recordDownloadProgress(deps, platform, downloaderId, [report(billable + 30)], late)
+    expect(checkpoint[0]?.task.progress.download.bytes).toBe(billable + 30)
+    expect((await stored()).status.progress.download.bytes).toBe(billable + 30)
+  })
+
+  it('ignores live progress for tasks or stages the downloader does not hold [spec: download-tasks/live-progress-scope]', async () => {
+    const { app, db, deps, platform } = await createTestApp({ DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' })
+    await insertStorage(db)
+    await seedProLicense(db)
+    const admin = await adminHeaders(app)
+    const user = await authedHeaders(app, 'live-scope-user@example.com')
+    const holder = await registerDownloaderThroughDeviceLogin(app, 'live-scope-holder', admin)
+    const other = await registerDownloaderThroughDeviceLogin(app, 'live-scope-other', admin)
+    const createRes = await app.request('/api/downloads/tasks', {
+      method: 'POST',
+      headers: { ...user, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: { type: 'http', uri: 'https://example.com/scope.bin' }, targetFolder: '' }),
+    })
+    const task = (await createRes.json()) as DownloadTask
+    await claimTaskForDownloader(app, holder.token, task.id)
+    const report = (kind: 'download' | 'upload') => ({
+      taskId: task.id,
+      kind,
+      progress: { download: { bytes: 4096, totalBytes: 8192, bytesPerSecond: 1 } },
+      runtime: { phase: 'downloading' as const },
+    })
+
+    // Another downloader's report, an upload report for a task still
+    // downloading, and a report for a task that does not exist change nothing.
+    expect(await recordDownloadProgress(deps, platform, other.downloader.id, [report('download')])).toEqual([])
+    expect(await recordDownloadProgress(deps, platform, holder.downloader.id, [report('upload')])).toEqual([])
+    expect(
+      await recordDownloadProgress(deps, platform, holder.downloader.id, [
+        { ...report('download'), taskId: 'missing' },
+      ]),
+    ).toEqual([])
+    expect(await recordDownloadProgress(deps, platform, holder.downloader.id, [])).toEqual([])
+    const res = await app.request(`/api/downloads/tasks/${task.id}`, { headers: user })
+    expect(((await res.json()) as DownloadTask).status.progress.download.bytes).toBe(0)
+
+    // A paused task takes no more progress.
+    const paused = await app.request(`/api/downloads/tasks/${task.id}/status`, {
+      method: 'PUT',
+      headers: { ...user, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'paused' }),
+    })
+    expect(paused.status).toBe(200)
+    expect(await recordDownloadProgress(deps, platform, holder.downloader.id, [report('download')])).toEqual([])
+  })
+
+  it('opens the live progress socket for members of a workspace [spec: download-tasks/live-progress-scope]', async () => {
+    const fetch = vi.fn(async (_request: Request) => new Response(null, { status: 200 }))
+    const namespace = { idFromName: () => 'hub', get: () => ({ fetch }) }
+    const { app } = await createTestApp({}, { DOWNLOADER_WAKE: namespace })
+    const user = await authedHeaders(app, 'live-viewer@example.com')
+
+    expect((await app.request('/api/downloads/progress-socket', { headers: { Upgrade: 'websocket' } })).status).toBe(
+      401,
+    )
+    expect((await app.request('/api/downloads/progress-socket', { headers: user })).status).toBe(426)
+    const opened = await app.request('/api/downloads/progress-socket', { headers: { ...user, Upgrade: 'websocket' } })
+    expect(opened.status).toBe(200)
+    const forwarded = fetch.mock.calls[0]?.[0] as Request
+    expect(forwarded.headers.get('X-ZPan-Viewer-Org-Id')).toMatch(/^[A-Za-z0-9]+$/)
+    expect(forwarded.headers.get('Cookie')).toBeNull()
+
+    const { app: plainApp } = await createTestApp()
+    const plainUser = await authedHeaders(plainApp, 'live-plain@example.com')
+    expect(
+      (await plainApp.request('/api/downloads/progress-socket', { headers: { ...plainUser, Upgrade: 'websocket' } }))
+        .status,
+    ).toBe(501)
   })
 
   it('rejects download tasks whose source URL targets an internal host [spec: download-tasks/ssrf-guard]', async () => {
@@ -1396,11 +1550,15 @@ describe('Download tasks API integration', () => {
     ])
   })
 
-  it('suspends with a reason at the downloading gate when credits are exhausted [spec: download-tasks/billing-suspend-gate]', async () => {
-    const { app, db } = await createTestApp({
-      DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret',
-      ZPAN_CLOUD_URL: 'https://cloud.example',
-    })
+  it('suspends with a reason at the downloading gate when credits are exhausted [spec: download-tasks/billing-suspend-gate] [spec: download-tasks/downloader-wake]', async () => {
+    const wake = vi.fn(async () => 1)
+    const { app, db } = await createTestApp(
+      {
+        DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret',
+        ZPAN_CLOUD_URL: 'https://cloud.example',
+      },
+      { DOWNLOADER_WAKE: { idFromName: () => 'hub', get: () => ({ wake }) } },
+    )
     await insertStorage(db)
     await seedCloudBinding(db, 'https://cloud.example')
     vi.stubGlobal(
@@ -1449,6 +1607,17 @@ describe('Download tasks API integration', () => {
     expect(patched.status.state).toBe('suspended')
     expect(patched.status.runtime?.message ?? '').toContain('credit')
     expect(patched.status.progress.download.bytes).toBe(0)
+    // The suspension rings the downloader so it stops before its next heartbeat.
+    expect(wake).toHaveBeenLastCalledWith([createdDownloader.downloader.id])
+
+    // With its socket open it keeps the idle pace even while it works: the
+    // ring, not the heartbeat, delivers the control.
+    const ringableHeartbeat = await recordDownloaderHeartbeat(app, createdDownloader.token, {
+      ...heartbeat,
+      currentTasks: 1,
+      wakeConnected: true,
+    })
+    expect(ringableHeartbeat.nextPollAfterSeconds).toBe(60)
 
     const stoppingHeartbeat = await recordDownloaderHeartbeat(app, createdDownloader.token, {
       ...heartbeat,

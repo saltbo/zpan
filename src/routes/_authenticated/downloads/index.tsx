@@ -92,6 +92,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useUrlText } from '@/hooks/use-url-text'
+import { useDownloadTasksLive } from '@/hooks/useDownloadTasksLive'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
 import {
@@ -268,6 +269,7 @@ export function DownloadsPage() {
     const change = data as DownloadTaskChange
     void syncDownloadTaskChange(queryClient, change)
   })
+  useDownloadTasksLive()
 
   useEffect(() => {
     if (!panelDrag) return

@@ -19,7 +19,7 @@ import type {
   DeletedOrganizationRepo,
   DownloaderBootstrapCredentialRepo,
   DownloaderRepo,
-  DownloaderWakeGateway,
+  DownloadHubGateway,
   DownloadTaskRepo,
   DownloadTokenGateway,
   EmailGateway,
@@ -83,7 +83,7 @@ export interface Deps {
   cloudTrafficReports: CloudTrafficReportRepo
   deletedOrganizations: DeletedOrganizationRepo
   downloaders: DownloaderRepo
-  downloaderWake: DownloaderWakeGateway
+  downloadHub: DownloadHubGateway
   downloaderBootstrapCredentials: DownloaderBootstrapCredentialRepo
   downloadTasks: DownloadTaskRepo
   downloadTokens: DownloadTokenGateway

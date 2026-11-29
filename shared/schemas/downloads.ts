@@ -502,3 +502,46 @@ export type DownloadTaskRuntime = z.infer<typeof downloadTaskRuntimeSchema>
 export type DownloadTaskSchema = z.infer<typeof downloadTaskSchema>
 export type PresignObjectUploadPartsInput = z.infer<typeof presignObjectUploadPartsSchema>
 export type CompleteObjectUploadInput = z.infer<typeof completeObjectUploadSchema>
+
+// ─── Live channel (ADR 0025) ────────────────────────────────────────────────
+// On Workers a downloader keeps one WebSocket to the instance's downloader hub,
+// and a browser viewing a workspace's downloads keeps another. Progress travels
+// over these sockets; status changes still go through the HTTP API.
+
+export const DOWNLOAD_PROGRESS_KINDS = ['download', 'upload'] as const
+
+// One task's progress as its downloader last measured it. `kind` says which
+// transfer it measures, so a report that arrives after the task moved on to
+// its next stage is dropped instead of rewinding it.
+export const downloadProgressReportSchema = z.object({
+  taskId: opaqueIdSchema,
+  kind: z.enum(DOWNLOAD_PROGRESS_KINDS),
+  progress: downloadTaskProgressSchema.partial(),
+  runtime: downloadTaskRuntimeSchema.nullable().optional(),
+})
+export type DownloadProgressReport = z.infer<typeof downloadProgressReportSchema>
+
+// Downloader → hub: `{ type: 'progress', reports }`, at most 100 reports.
+
+// What the hub offers a downloader, sent once when its socket opens. A server
+// that sends no hello takes progress only over HTTP.
+export const DOWNLOADER_LIVE_FEATURES = ['progress', 'stream'] as const
+export type DownloaderLiveFeature = (typeof DOWNLOADER_LIVE_FEATURES)[number]
+
+// Hub → downloader. The bare text `wake` (a heartbeat request) predates these
+// and is still what rings a downloader.
+export type DownloaderHubMessage =
+  | { type: 'hello'; features: DownloaderLiveFeature[] }
+  | { type: 'stream'; taskId: string }
+
+// Hub → browser: the live part of each task that changed.
+export const downloadTaskLiveSchema = z.object({
+  id: z.string(),
+  state: downloadTaskStatusSchema,
+  progress: downloadTaskProgressSchema,
+  runtime: downloadTaskRuntimeSchema.nullable(),
+  updatedAt: z.string(),
+})
+export type DownloadTaskLive = z.infer<typeof downloadTaskLiveSchema>
+
+export type DownloadViewerMessage = { type: 'progress'; tasks: DownloadTaskLive[] }

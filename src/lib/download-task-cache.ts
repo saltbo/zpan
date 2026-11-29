@@ -1,5 +1,6 @@
 import { toDownloadTaskListItem } from '@shared/download-task'
-import type { CursorPage, DownloadTaskListItem } from '@shared/types'
+import type { DownloadTaskLive } from '@shared/schemas'
+import type { CursorPage, DownloadTask, DownloadTaskListItem } from '@shared/types'
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import { getDownloadTask } from '@/lib/api'
 
@@ -108,5 +109,39 @@ export async function syncDownloadTaskChange(queryClient: QueryClient, change: D
   }
   if (change.action !== 'updated') {
     await queryClient.invalidateQueries({ queryKey: ['download-task-events', change.resourceId], exact: true })
+  }
+}
+
+// Live progress from the hub (ADR 0025) updates the progress and runtime of the
+// tasks already on screen. It never changes a task's status, which comes from
+// the task endpoints, and a detail fetched after the progress was measured
+// keeps what it fetched.
+export function applyLiveDownloadTasks(queryClient: QueryClient, tasks: readonly DownloadTaskLive[]) {
+  if (tasks.length === 0) return
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  for (const live of tasks) {
+    queryClient.setQueryData<DownloadTask>(['download-task', live.id], (current) => {
+      if (!current || current.status.updatedAt > live.updatedAt) return current
+      return { ...current, status: { ...current.status, progress: live.progress, runtime: live.runtime } }
+    })
+  }
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: DOWNLOAD_TASKS_QUERY_KEY })) {
+    queryClient.setQueryData(query.queryKey, (data: DownloadTaskPages | undefined) => {
+      if (!data?.pages.some((page) => page.items.some((item) => byId.has(item.id)))) return data
+      return {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map((item) => {
+            const live = byId.get(item.id)
+            if (!live) return item
+            const runtime = live.runtime
+              ? { phase: live.runtime.phase, etaSeconds: live.runtime.etaSeconds, torrent: live.runtime.torrent }
+              : null
+            return { ...item, status: { ...item.status, progress: live.progress, runtime } }
+          }),
+        })),
+      }
+    })
   }
 }

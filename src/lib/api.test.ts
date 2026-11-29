@@ -43,6 +43,7 @@ import {
   deleteTeamLogo,
   deleteWorkspaceTorrent,
   disconnectCloud,
+  downloadTasksLiveUrl,
   enableIhostFeature,
   evictTorrent,
   findFolderByPath,
@@ -1483,6 +1484,12 @@ describe('api', () => {
 
     it('builds the unified server events URL from RPC client', () => {
       expect(serverEventsUrl().pathname).toBe('/api/events')
+    })
+
+    it('builds the live download progress socket URL from RPC client', () => {
+      const url = downloadTasksLiveUrl()
+      expect(url.pathname).toBe('/api/downloads/progress-socket')
+      expect(url.protocol).toBe(window.location.protocol === 'https:' ? 'wss:' : 'ws:')
     })
 
     it('lists admin downloaders', async () => {
