@@ -53,7 +53,29 @@
   --color-sidebar-border: oklch(0.92 0.003 247);
   --color-sidebar-ring: var(--zpan-theme-ring);
 
-  --radius: 0.625rem;
+  /* ── Shape ─────────────────────────────────────────
+     Tailwind's radius scale times one factor, so a branding level moves every
+     rounded surface at once. `rounded` alone and toasts read `--radius`. */
+  --radius: calc(0.625rem * var(--zpan-radius-scale));
+  --radius-xs: calc(0.125rem * var(--zpan-radius-scale));
+  --radius-sm: calc(0.25rem * var(--zpan-radius-scale));
+  --radius-md: calc(0.375rem * var(--zpan-radius-scale));
+  --radius-lg: calc(0.5rem * var(--zpan-radius-scale));
+  --radius-xl: calc(0.75rem * var(--zpan-radius-scale));
+  --radius-2xl: calc(1rem * var(--zpan-radius-scale));
+  --radius-3xl: calc(1.5rem * var(--zpan-radius-scale));
+  --radius-4xl: calc(2rem * var(--zpan-radius-scale));
+
+  /* ── Depth ─────────────────────────────────────────
+     Each shadow is a variable, so a branding level redefines the set and the
+     `shadow-*` consumers stay as they are. */
+  --shadow-2xs: var(--zpan-shadow-2xs);
+  --shadow-xs: var(--zpan-shadow-xs);
+  --shadow-sm: var(--zpan-shadow-sm);
+  --shadow-md: var(--zpan-shadow-md);
+  --shadow-lg: var(--zpan-shadow-lg);
+  --shadow-xl: var(--zpan-shadow-xl);
+  --shadow-2xl: var(--zpan-shadow-2xl);
 }
 
 :root {
@@ -67,6 +89,17 @@
   --zpan-theme-chart-muted: oklch(0.86 0.01 255);
   --zpan-scrollbar-thumb: oklch(0.66 0.028 252);
   --zpan-scrollbar-thumb-hover: var(--zpan-theme-primary);
+
+  /* Shape and depth defaults: Tailwind's own values. */
+  --zpan-radius-scale: 1;
+  --zpan-button-radius: var(--radius-md);
+  --zpan-shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
+  --zpan-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --zpan-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --zpan-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --zpan-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --zpan-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --zpan-shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 
 .dark {
