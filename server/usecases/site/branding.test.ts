@@ -61,7 +61,13 @@ describe('readBranding', () => {
         preset: 'default',
         custom: null,
         configured: false,
-        style: { radius: 'default', button: 'default', depth: 'default' },
+        style: {
+          radius: 'default',
+          button: 'default',
+          depth: 'default',
+          signin_background: 'plain',
+          wordmark: 'solid',
+        },
       },
     })
   })
@@ -74,7 +80,13 @@ describe('readBranding', () => {
     ])
     const { deps } = makeDeps({ options })
     const cfg = await readBranding(deps)
-    expect(cfg.theme.style).toEqual({ radius: 'rounded', button: 'pill', depth: 'flat' })
+    expect(cfg.theme.style).toEqual({
+      radius: 'rounded',
+      button: 'pill',
+      depth: 'flat',
+      signin_background: 'plain',
+      wordmark: 'solid',
+    })
     expect(cfg.theme.configured).toBe(false)
   })
 
@@ -252,6 +264,8 @@ describe('setBrandingField / resetBrandingField / resetBrandingTheme', () => {
       BRANDING_KEYS.theme_radius,
       BRANDING_KEYS.theme_button,
       BRANDING_KEYS.theme_depth,
+      BRANDING_KEYS.theme_signin_background,
+      BRANDING_KEYS.theme_wordmark,
     ])
   })
 })
@@ -349,7 +363,7 @@ describe('resetBranding', () => {
   it('resets the whole theme for the umbrella "theme" field', async () => {
     const { deps, del } = makeDeps()
     await resetBranding(deps, { field: 'theme' })
-    expect(del.mock.calls.length).toBe(10) // every theme key, colors and style
+    expect(del.mock.calls.length).toBe(12) // every theme key, colors and style
     expect(del).toHaveBeenCalledWith(BRANDING_KEYS.theme_mode)
     expect(del).toHaveBeenCalledWith(BRANDING_KEYS.theme_ring_color)
   })
@@ -357,7 +371,7 @@ describe('resetBranding', () => {
   it('resets the whole theme even for an individual theme knob (theme_preset)', async () => {
     const { deps, del } = makeDeps()
     await resetBranding(deps, { field: 'theme_preset' })
-    expect(del.mock.calls.length).toBe(10)
+    expect(del.mock.calls.length).toBe(12)
   })
 
   it('resets an image field', async () => {

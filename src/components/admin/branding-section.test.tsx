@@ -21,6 +21,10 @@ vi.mock('@/hooks/useEntitlement', () => ({
   useEntitlement: () => ({ hasFeature: () => entitlement.whiteLabel, isLoading: false }),
 }))
 
+vi.mock('@/components/auth/auth-brand', () => ({
+  useAuthBrand: () => ({ name: 'Acme Drive', logoUrl: '/logo.png', tagline: '', showPoweredBy: true }),
+}))
+
 vi.mock('@/lib/auth-client', () => ({
   useSession: () => ({ data: { user: { role: 'admin' } } }),
 }))
@@ -136,8 +140,22 @@ describe('BrandingSection style options [spec: branding/style-admin]', () => {
     await user.click(await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.button.pill' }))
     await user.click(document.getElementById('branding-style-depth') as HTMLElement)
     await user.click(await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.depth.flat' }))
+    await user.click(document.getElementById('branding-style-signin_background') as HTMLElement)
+    await user.click(
+      await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.signin_background.spotlight' }),
+    )
+    await user.click(document.getElementById('branding-style-wordmark') as HTMLElement)
+    await user.click(
+      await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.wordmark.gradient' }),
+    )
 
-    expect(sample.dataset).toMatchObject({ zpanRadius: 'rounded', zpanButton: 'pill', zpanDepth: 'flat' })
+    expect(sample.dataset).toMatchObject({
+      zpanRadius: 'rounded',
+      zpanButton: 'pill',
+      zpanDepth: 'flat',
+      zpanSigninBackground: 'spotlight',
+      zpanWordmark: 'gradient',
+    })
 
     await user.click(screen.getByRole('button', { name: 'admin.settings.branding.save' }))
     await waitFor(() => expect(saveBranding).toHaveBeenCalled())
@@ -145,8 +163,10 @@ describe('BrandingSection style options [spec: branding/style-admin]', () => {
       radius: 'rounded',
       button: 'pill',
       depth: 'flat',
+      signin_background: 'spotlight',
+      wordmark: 'gradient',
     })
-  }, 15_000)
+  }, 20_000)
 
   it('shows a rejected level under its option', async () => {
     await saveRejectedWith(rejection(422, 'Choose one of the style levels', 'theme_depth'))

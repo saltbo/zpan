@@ -3,6 +3,7 @@ import {
   BRANDING_THEME_PRESETS,
   type BrandingConfig,
   type BrandingStyle,
+  type BrandingStyleOption,
   type BrandingThemeConfig,
   type BrandingThemeValues,
   DEFAULT_BRANDING_STYLE,
@@ -84,17 +85,17 @@ function applyTheme(values: BrandingThemeValues | null, dark: boolean) {
 }
 
 /** The `data-zpan-<option>` attributes that carry the style levels, for <html> or a preview container. */
-export function brandingStyleAttributes(style: BrandingStyle): Record<`data-zpan-${keyof BrandingStyle}`, string> {
-  return {
-    'data-zpan-radius': style.radius,
-    'data-zpan-button': style.button,
-    'data-zpan-depth': style.depth,
-  }
+export function brandingStyleAttributes(style: BrandingStyle): Record<string, string> {
+  return Object.fromEntries(BRANDING_STYLE_OPTIONS.map((option) => [styleAttribute(option), style[option]]))
+}
+
+function styleAttribute(option: BrandingStyleOption) {
+  return `data-zpan-${option.replaceAll('_', '-')}`
 }
 
 function applyStyle(style: BrandingStyle | null) {
   const root = document.documentElement
-  for (const option of BRANDING_STYLE_OPTIONS) root.removeAttribute(`data-zpan-${option}`)
+  for (const option of BRANDING_STYLE_OPTIONS) root.removeAttribute(styleAttribute(option))
   if (!style) return
   for (const [name, value] of Object.entries(brandingStyleAttributes(style))) root.setAttribute(name, value)
 }
@@ -124,11 +125,11 @@ function BrandingEffects({ branding }: { branding: BrandingConfig }) {
     return () => applyTheme(null, false)
   }, [theme, dark])
 
-  const { radius, button, depth } = theme.style
+  const { radius, button, depth, signin_background, wordmark } = theme.style
   useEffect(() => {
-    applyStyle({ radius, button, depth })
+    applyStyle({ radius, button, depth, signin_background, wordmark })
     return () => applyStyle(null)
-  }, [radius, button, depth])
+  }, [radius, button, depth, signin_background, wordmark])
 
   return null
 }

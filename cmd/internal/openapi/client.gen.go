@@ -1333,6 +1333,45 @@ func (e BrandingConfigThemeStyleRadius) Valid() bool {
 	}
 }
 
+// Defines values for BrandingConfigThemeStyleSigninBackground.
+const (
+	BrandingConfigThemeStyleSigninBackgroundGrid      BrandingConfigThemeStyleSigninBackground = "grid"
+	BrandingConfigThemeStyleSigninBackgroundPlain     BrandingConfigThemeStyleSigninBackground = "plain"
+	BrandingConfigThemeStyleSigninBackgroundSpotlight BrandingConfigThemeStyleSigninBackground = "spotlight"
+)
+
+// Valid indicates whether the value is a known member of the BrandingConfigThemeStyleSigninBackground enum.
+func (e BrandingConfigThemeStyleSigninBackground) Valid() bool {
+	switch e {
+	case BrandingConfigThemeStyleSigninBackgroundGrid:
+		return true
+	case BrandingConfigThemeStyleSigninBackgroundPlain:
+		return true
+	case BrandingConfigThemeStyleSigninBackgroundSpotlight:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingConfigThemeStyleWordmark.
+const (
+	BrandingConfigThemeStyleWordmarkGradient BrandingConfigThemeStyleWordmark = "gradient"
+	BrandingConfigThemeStyleWordmarkSolid    BrandingConfigThemeStyleWordmark = "solid"
+)
+
+// Valid indicates whether the value is a known member of the BrandingConfigThemeStyleWordmark enum.
+func (e BrandingConfigThemeStyleWordmark) Valid() bool {
+	switch e {
+	case BrandingConfigThemeStyleWordmarkGradient:
+		return true
+	case BrandingConfigThemeStyleWordmarkSolid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BrandingStyleButton.
 const (
 	BrandingStyleButtonDefault BrandingStyleButton = "default"
@@ -1387,6 +1426,45 @@ func (e BrandingStyleRadius) Valid() bool {
 	case BrandingStyleRadiusDefault:
 		return true
 	case BrandingStyleRadiusRounded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingStyleSigninBackground.
+const (
+	BrandingStyleSigninBackgroundGrid      BrandingStyleSigninBackground = "grid"
+	BrandingStyleSigninBackgroundPlain     BrandingStyleSigninBackground = "plain"
+	BrandingStyleSigninBackgroundSpotlight BrandingStyleSigninBackground = "spotlight"
+)
+
+// Valid indicates whether the value is a known member of the BrandingStyleSigninBackground enum.
+func (e BrandingStyleSigninBackground) Valid() bool {
+	switch e {
+	case BrandingStyleSigninBackgroundGrid:
+		return true
+	case BrandingStyleSigninBackgroundPlain:
+		return true
+	case BrandingStyleSigninBackgroundSpotlight:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingStyleWordmark.
+const (
+	BrandingStyleWordmarkGradient BrandingStyleWordmark = "gradient"
+	BrandingStyleWordmarkSolid    BrandingStyleWordmark = "solid"
+)
+
+// Valid indicates whether the value is a known member of the BrandingStyleWordmark enum.
+func (e BrandingStyleWordmark) Valid() bool {
+	switch e {
+	case BrandingStyleWordmarkGradient:
+		return true
+	case BrandingStyleWordmarkSolid:
 		return true
 	default:
 		return false
@@ -5705,9 +5783,11 @@ type BrandingConfig struct {
 		Mode   string `json:"mode"`
 		Preset string `json:"preset"`
 		Style  struct {
-			Button BrandingConfigThemeStyleButton `json:"button"`
-			Depth  BrandingConfigThemeStyleDepth  `json:"depth"`
-			Radius BrandingConfigThemeStyleRadius `json:"radius"`
+			Button           BrandingConfigThemeStyleButton           `json:"button"`
+			Depth            BrandingConfigThemeStyleDepth            `json:"depth"`
+			Radius           BrandingConfigThemeStyleRadius           `json:"radius"`
+			SigninBackground BrandingConfigThemeStyleSigninBackground `json:"signin_background"`
+			Wordmark         BrandingConfigThemeStyleWordmark         `json:"wordmark"`
 		} `json:"style"`
 	} `json:"theme"`
 	WordmarkText *string `json:"wordmark_text"`
@@ -5722,11 +5802,19 @@ type BrandingConfigThemeStyleDepth string
 // BrandingConfigThemeStyleRadius defines model for BrandingConfig.Theme.Style.Radius.
 type BrandingConfigThemeStyleRadius string
 
+// BrandingConfigThemeStyleSigninBackground defines model for BrandingConfig.Theme.Style.SigninBackground.
+type BrandingConfigThemeStyleSigninBackground string
+
+// BrandingConfigThemeStyleWordmark defines model for BrandingConfig.Theme.Style.Wordmark.
+type BrandingConfigThemeStyleWordmark string
+
 // BrandingStyle defines model for BrandingStyle.
 type BrandingStyle struct {
-	Button BrandingStyleButton `json:"button"`
-	Depth  BrandingStyleDepth  `json:"depth"`
-	Radius BrandingStyleRadius `json:"radius"`
+	Button           BrandingStyleButton           `json:"button"`
+	Depth            BrandingStyleDepth            `json:"depth"`
+	Radius           BrandingStyleRadius           `json:"radius"`
+	SigninBackground BrandingStyleSigninBackground `json:"signin_background"`
+	Wordmark         BrandingStyleWordmark         `json:"wordmark"`
 }
 
 // BrandingStyleButton defines model for BrandingStyle.Button.
@@ -5737,6 +5825,12 @@ type BrandingStyleDepth string
 
 // BrandingStyleRadius defines model for BrandingStyle.Radius.
 type BrandingStyleRadius string
+
+// BrandingStyleSigninBackground defines model for BrandingStyle.SigninBackground.
+type BrandingStyleSigninBackground string
+
+// BrandingStyleWordmark defines model for BrandingStyle.Wordmark.
+type BrandingStyleWordmark string
 
 // BrandingThemePreset defines model for BrandingThemePreset.
 type BrandingThemePreset string

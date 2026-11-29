@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 export function AuthLayout({ children }: { children: ReactNode }) {
   const { showPoweredBy } = useAuthBrand()
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <div className="zpan-auth-backdrop flex min-h-dvh flex-col bg-canvas">
       <header className="flex justify-end p-2 sm:p-4">
         <PreferenceControls />
       </header>
@@ -39,7 +39,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 /**
  * One auth page: a card lifted off the canvas that opens with the site's logo, then
  * the page's title and its content. The site's name lives in the title alone, so
- * the logo carries no text of its own. `footer` sits under the card.
+ * the logo carries no text of its own; where the title contains it, it is set as
+ * the wordmark, which branding can style. `footer` sits under the card.
  */
 export function AuthCard({
   title,
@@ -52,14 +53,16 @@ export function AuthCard({
   footer?: ReactNode
   children?: ReactNode
 }) {
-  const { logoUrl } = useAuthBrand()
+  const { logoUrl, name } = useAuthBrand()
   return (
     <div className="w-full max-w-sm space-y-6">
       <div className="space-y-6 rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
         <div className="flex flex-col items-center gap-4 text-center">
           <img src={logoUrl} alt="" className="size-12 object-contain" />
           <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold leading-tight">{title}</h1>
+            <h1 className="text-2xl font-semibold leading-tight">
+              <TitleWithWordmark title={title} name={name} />
+            </h1>
             {subtitle && <div className="text-sm text-muted-foreground">{subtitle}</div>}
           </div>
         </div>
@@ -67,6 +70,18 @@ export function AuthCard({
       </div>
       {footer && <div className="text-center text-sm text-muted-foreground">{footer}</div>}
     </div>
+  )
+}
+
+function TitleWithWordmark({ title, name }: { title: string; name: string }) {
+  const at = title.indexOf(name)
+  if (at < 0) return title
+  return (
+    <>
+      {title.slice(0, at)}
+      <span className="zpan-wordmark">{name}</span>
+      {title.slice(at + name.length)}
+    </>
   )
 }
 
