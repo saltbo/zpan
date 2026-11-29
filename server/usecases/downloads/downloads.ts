@@ -98,7 +98,7 @@ const CONTROL_TASK_PAGE_SIZE = 100
 const DOWNLOADER_ACTIVE_NEXT_POLL_SECONDS = 5
 const DOWNLOADER_IDLE_NEXT_POLL_SECONDS = 60
 // A downloader that streams torrents must start a new add within seconds: an
-// addon gives up on it after about 20 seconds (docs/design/torrents.md §14).
+// addon gives up on it after about 20 seconds (ADR 0022).
 // One with an open wake socket is rung when work arrives and keeps the idle
 // pace; one without polls at the active pace even when idle.
 const DOWNLOAD_TASK_TARGET_TYPE = 'download_task'
@@ -328,7 +328,7 @@ export async function recordDownloaderHeartbeat(
 }
 
 // The downloader's wake socket: the server rings it there when work arrives
-// (docs/design/downloader-wake.md).
+// (ADR 0003).
 export async function openDownloaderWakeSocket(
   deps: Pick<DownloadsDeps, 'downloaderWake'>,
   upgrade: Request,
@@ -366,7 +366,7 @@ export async function createDownloadTask(
   requestedBy: ActorIdentity = { type: 'user', ref: userId, issuer: null },
   // The Torrents list entry a StremThru add created: the task downloads the
   // torrent for that entry alone and writes no drive files
-  // (docs/design/torrents.md §4). Without one, a magnet or torrent URL task
+  // (ADR 0019). Without one, a magnet or torrent URL task
   // lands in the drive and in the list.
   options: { listEntryId?: string } = {},
 ): Promise<DownloadTask> {
@@ -827,7 +827,7 @@ async function claimQueuedTasksForDownloader(
       if (cacheEnabled && (await serveTaskFromTorrents(deps, task, params.now)) !== 'miss') continue
     }
     // A task fills a torrent only once its downloader reports the info
-    // dictionary (docs/design/torrents.md §4); a fresh assignment starts without
+    // dictionary (ADR 0019); a fresh assignment starts without
     // a role, and a downloader that never reports one uploads into the drive.
     const options = task.torrentRole ? { torrentRole: null } : undefined
     if (await deps.downloadTasks.claimQueued(task.id, params.id, params.now, options)) {

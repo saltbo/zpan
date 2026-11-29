@@ -1,7 +1,7 @@
 import { z } from '@hono/zod-openapi'
 
 // Base64 of a torrent's bencoded info dictionary, as a downloader reports it on
-// its task (docs/design/torrents.md §4). 8 MiB covers the piece hashes of a
+// its task (ADR 0019). 8 MiB covers the piece hashes of a
 // torrent of several terabytes.
 export const torrentInfoSchema = z
   .string()
@@ -22,7 +22,7 @@ export const torrentVerifyJobRequestSchema = z.object({
 export type TorrentVerifyJobRequest = z.infer<typeof torrentVerifyJobRequestSchema>
 
 // What a downloader uploads for streaming a torrent its task fills
-// (docs/design/torrents.md §14).
+// (ADR 0022).
 const streamChunkSchema = z.object({
   firstPiece: z.number().int().nonnegative(),
   pieceCount: z.number().int().positive(),

@@ -155,7 +155,6 @@ docker compose -f docker-compose.rustfs.yml up -d
 
 ## Документация
 
-- [Дорожная карта](../../ROADMAP.md)
 - [Участие в разработке](../../CONTRIBUTING.md)
 
 ## v1

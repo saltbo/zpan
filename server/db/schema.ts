@@ -487,7 +487,7 @@ export const downloadTasks = sqliteTable(
     startedAt: integer('started_at', { mode: 'timestamp_ms' }),
     finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
-    // Torrents (docs/design/torrents.md §3): the v1 infoHash once known, the
+    // Torrents (ADR 0019): the v1 infoHash once known, the
     // torrent this task fills or waits for, and its role: 'fill' for the task
     // whose download is the torrent's first, 'join' while it waits for another
     // task's download. A StremThru add's task is list-only: it downloads the
@@ -765,7 +765,7 @@ export const imageHostings = sqliteTable(
   ],
 )
 
-// torrents — one row per torrent on the instance (docs/design/torrents.md §3)
+// torrents — one row per torrent on the instance (ADR 0019)
 export const torrents = sqliteTable(
   'torrents',
   {
@@ -793,7 +793,7 @@ export const torrents = sqliteTable(
 )
 
 // torrent_files — one row per entry of a torrent as its first download uploaded
-// it (docs/design/torrents.md §3): its files, the scraper's sidecars, and the
+// it (ADR 0019): its files, the scraper's sidecars, and the
 // folders the scraper placed files in. Padding files get none.
 export const torrentFiles = sqliteTable(
   'torrent_files',
@@ -822,7 +822,7 @@ export const torrentFiles = sqliteTable(
 
 // torrent_stream_chunks — whole pieces of a downloading torrent that its filling
 // downloader uploaded ahead of the files, verified against the info dictionary,
-// so players stream it before it is ready (docs/design/torrents.md §14). Each
+// so players stream it before it is ready (ADR 0022). Each
 // object holds the torrent's concatenated bytes of pieces
 // [first_piece, first_piece + piece_count).
 export const torrentStreamChunks = sqliteTable(
@@ -858,7 +858,7 @@ export const torrentStreamWants = sqliteTable(
 )
 
 // workspace_torrents — one row per torrent a workspace holds, which is its
-// Torrents list (docs/design/torrents.md §3). `status` and `error` record only
+// Torrents list (ADR 0020). `status` and `error` record only
 // whether the entry itself failed; the status the list shows is derived from
 // the torrent and the tasks.
 export const workspaceTorrents = sqliteTable(

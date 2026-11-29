@@ -870,7 +870,7 @@ func responseError(body []byte) string {
 }
 
 // TorrentStreamState is what to upload for streaming the torrent a task fills
-// (docs/design/torrents.md §14).
+// (ADR 0022).
 type TorrentStreamState struct {
 	PieceLength    int64
 	PieceCount     int

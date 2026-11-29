@@ -398,7 +398,7 @@ func (q QBittorrent) TorrentMetadata(ctx context.Context, task downloader.Downlo
 }
 
 // AdoptTorrent takes over a torrent the streaming engine downloaded in full
-// (docs/design/torrents.md §14): it is added from its .torrent file at the task
+// (ADR 0022): it is added from its .torrent file at the task
 // folder that holds its files, with hash checking skipped because every piece
 // was verified on the way in, and under the task's tracking tag, so seeding,
 // its limits and its removal are managed here like any task of this engine.
@@ -456,7 +456,7 @@ func waitForTag(ctx context.Context, qbt *qbittorrent.Client, tag string) (qbitt
 
 // PrepareTorrentStream switches the task's torrent to sequential download with
 // each file's first and last pieces first, so the pieces a player reads from the
-// start arrive early (docs/design/torrents.md §14). qBittorrent's Web API only
+// start arrive early (ADR 0022). qBittorrent's Web API only
 // toggles both, so each is toggled only while it is off.
 func (q QBittorrent) PrepareTorrentStream(ctx context.Context, task downloader.DownloadTask) error {
 	qbt, err := q.login(ctx)

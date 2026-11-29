@@ -22,7 +22,7 @@ export interface TorrentRecord {
 export type TorrentEntryKind = 'file' | 'sidecar' | 'folder'
 
 // One entry of a torrent as its first download uploaded it
-// (docs/design/torrents.md §3): a file of the torrent, a scraper sidecar, or a
+// (ADR 0019): a file of the torrent, a scraper sidecar, or a
 // folder the scraper placed files in.
 export interface TorrentEntryRecord {
   id: string
@@ -175,7 +175,7 @@ export interface TorrentRepo {
   countHolders(id: string): Promise<number>
 }
 
-// The playback link last issued to a user for a torrent file (docs/design/torrents.md §10).
+// The playback link last issued to a user for a torrent file (ADR 0018).
 export interface IssuedLink {
   url: string
   expiresAt: Date
@@ -196,7 +196,7 @@ export interface StremThruLinkRepo {
   }): Promise<void>
 }
 
-// ─── Streaming a downloading torrent (docs/design/torrents.md §14) ──────────
+// ─── Streaming a downloading torrent (ADR 0022) ──────────
 
 // Whole pieces [firstPiece, firstPiece + pieceCount) of a torrent, verified and
 // stored as one object of the torrent's concatenated bytes.
@@ -223,7 +223,7 @@ export interface TorrentStreamRepo {
   purge(torrentId: string): Promise<TorrentStreamChunkRecord[]>
 }
 
-// ─── Torrents lists (docs/design/torrents.md §3 workspace_torrents) ──────────
+// ─── Torrents lists (ADR 0020) ──────────
 
 export const WORKSPACE_TORRENT_SOURCES = ['download', 'stremthru'] as const
 export type WorkspaceTorrentSource = (typeof WORKSPACE_TORRENT_SOURCES)[number]

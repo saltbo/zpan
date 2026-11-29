@@ -658,7 +658,7 @@ describe('StremThru removal and re-adding', () => {
   })
 })
 
-// Request shapes recorded from the addons (docs/design/torrents.md §8 and the
+// Request shapes recorded from the addons (ADR 0018 and the
 // spike on PR #674): MediaFusion calls /v0/store/torz with the store header pair
 // and checks in batches of 80 with `sid`; Comet calls the older /v0/store/magnets
 // paths with `client_ip`, posts `magnet`, and generates links on the store root.

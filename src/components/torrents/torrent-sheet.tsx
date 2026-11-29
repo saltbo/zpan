@@ -40,7 +40,7 @@ interface TorrentSheetProps {
 }
 
 // A torrent of the workspace's list with its own file tree; each file plays or
-// downloads through a presigned link (docs/design/torrents.md §9).
+// downloads through a presigned link (ADR 0020).
 export function TorrentSheet({ id, onOpenChange, onSave, onRemove, canEdit }: TorrentSheetProps) {
   const { t } = useTranslation()
   const [preview, setPreview] = useState<PreviewFile | null>(null)

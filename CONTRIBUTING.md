@@ -231,7 +231,7 @@ zpan/
 ├── shared/               # Shared types, Zod schemas, constants
 ├── workers/              # Cloudflare Workers entry
 ├── spec/                 # Gherkin behavior specs traced to tests
-├── docs/design/          # Technical designs and implementation proposals
+├── docs/adr/             # Architecture decision records
 ├── skills/               # Source for Agent Skills distributed by ZPan
 ├── public/.well-known/agent-skills/ # Generated Skill discovery index and archives
 ├── migrations/           # D1/SQLite migrations (drizzle-kit generated, wrangler managed)
@@ -241,9 +241,9 @@ zpan/
 
 ### Specs, designs, and Agent Skills
 
-Keep behavior specifications in `spec/*.feature` and technical designs in
-`docs/design/*.md`, using kebab-case filenames. Do not create a parallel `specs/`
-directory. See [spec/README.md](spec/README.md) for scenario and test traceability.
+Product behavior lives only in `spec/*.feature`; see [spec/README.md](spec/README.md)
+for scenario and test traceability. Why the project is built the way it is lives in
+`docs/adr/`. Proposals and unbuilt plans are GitHub issues, not Markdown files.
 
 `skills/<skill-name>/` contains the canonical source for Agent Skills published
 by ZPan, including `SKILL.md` and optional agent metadata. These are product
@@ -285,7 +285,7 @@ Stop local servers before clearing `.wrangler/state/`, then run `pnpm db:migrate
 
 ### Local Pro testing
 
-License keys are hardcoded (see [docs/design/license-key-trust.md](docs/design/license-key-trust.md));
+License keys are hardcoded (see [ADR 17](docs/adr/0017-license-keys-are-hardcoded-with-fixed-scopes.md));
 there is no setting to trust another key. To test Pro/Business features locally,
 run a local ZPan Cloud that signs with the builtin **dev** key:
 

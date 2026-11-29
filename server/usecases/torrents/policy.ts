@@ -1,4 +1,4 @@
-// The admin's eviction policy for torrents (docs/design/torrents.md §11): how
+// The admin's eviction policy for torrents (ADR 0019): how
 // long unplayed and unheld torrents stay, and the optional capacity.
 
 import { DEFAULT_TORRENT_RETENTION_DAYS } from '../../domain/torrents'

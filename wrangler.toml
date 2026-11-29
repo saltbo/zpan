@@ -65,7 +65,7 @@ binding = "PUBLIC_IMAGES"
 bucket_name = "zpan-public-images"
 
 # Downloaders keep a hibernating WebSocket here so the server can ring them when
-# work arrives instead of them polling fast (docs/design/downloader-wake.md).
+# work arrives instead of them polling fast (ADR 0003).
 [[durable_objects.bindings]]
 name = "DOWNLOADER_WAKE"
 class_name = "DownloaderWake"

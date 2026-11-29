@@ -1,4 +1,4 @@
-// Streaming a torrent while it downloads (docs/design/torrents.md §14).
+// Streaming a torrent while it downloads (ADR 0022).
 //
 // The filling downloader uploads whole pieces ahead of the files, starting from
 // the pieces players want. The server checks every piece against the info

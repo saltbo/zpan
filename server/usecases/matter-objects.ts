@@ -1,7 +1,7 @@
 // The single path through which a drive file's object is released or duplicated.
 // A file whose object is a torrent key (`bt/…`) only references a torrent's
 // bytes: releasing it leaves the bytes to eviction, and duplicating it writes
-// another reference instead of copying (docs/design/torrents.md §6).
+// another reference instead of copying (ADR 0019).
 
 import { isTorrentKey } from '../domain/torrents'
 import { buildObjectKey, fileExt } from '../lib/path-template'

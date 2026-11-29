@@ -13,23 +13,13 @@ Core architecture: clients upload directly to S3-compatible storage via presigne
 - Tests are co-located: `*.test.ts` (Node), `*.cf-test.ts` (CF Workers)
 - Migrations: drizzle-kit generates SQL → wrangler manages D1 state
 
-## Docs Index
+## Where records live
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) — setup, commands, quality gates, migration workflow, deployment
-- [docs/architecture.md](docs/architecture.md) — system architecture, tech decisions, platform abstraction
-- [spec/README.md](spec/README.md#positioning) — product positioning: what ZPan does and does not do
-- [UX.md](UX.md) — interaction rules every page follows: surfaces, forms, lists, states, global controls
-- [DESIGN.md](DESIGN.md) — visual tokens and style
-- [docs/design/upload-policies.md](docs/design/upload-policies.md) — proposed selector-based upload placement policies for multiple storage backends
-- [docs/design/media-library.md](docs/design/media-library.md) — media library folders, the <library>/library.json JSON Feed index, fingerprint sweep, scan job, downloader TMDB scraping into file metadata, Movies and TV views, Pro/Business gating
-- [docs/design/torrents.md](docs/design/torrents.md) — Torrents: one copy per infoHash under `bt/`, a per-workspace Torrents list, one downloader upload path with optional scraping, instant transfer, piece verification, StremThru Store API
-- [docs/design/downloader-wake.md](docs/design/downloader-wake.md) — downloader heartbeat pacing and the Durable Object wake socket that rings downloaders when work arrives
-- [docs/adr/](docs/adr/) — architecture decision records
-- [docs/design/oauth-server.md](docs/design/oauth-server.md) — OAuth, CI API keys, protocol-neutral authorization, Restish credential handling, and future Agent Auth compatibility
-- [ROADMAP.md](ROADMAP.md) — release plan (v2.0–v2.10), editions
-- [docs/roadmap/](docs/roadmap/) — per-version technical specs (v2.0.md–v2.9.md)
-- [docs/design/license-key-trust.md](docs/design/license-key-trust.md) — hardcoded license keys, per-key issuer/host scopes, exact host matching, local Pro testing
-- [docs/design/spaces-quota-sharing.md](docs/design/spaces-quota-sharing.md) — spaces/quota/sharing design decisions (team billing, allocation, cross-space transfer, no per-item ACL)
+- [CONTRIBUTING.md](CONTRIBUTING.md): setup, commands, quality gates, migration workflow, deployment
+- [spec/README.md](spec/README.md#positioning): what ZPan is for and deliberately does not do; `spec/*.feature` holds its behavior
+- [UX.md](UX.md) and [DESIGN.md](DESIGN.md): interaction rules and the visual system
+- [docs/adr/](docs/adr/): why ZPan is built the way it is
+- [docs/deploy/](docs/deploy/): self-hosting guides per runtime, and the preview and staging runbook in `worker-previews.md`
 
 ## Handbook
 

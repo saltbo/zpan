@@ -4,7 +4,7 @@ Status: accepted (2026-11-28). Delivered in #779.
 
 ## Decision
 
-A downloader learns about work from its heartbeat. On Workers it also holds a WebSocket to one `DownloaderWake` Durable Object for the instance, and the server rings it there when work for it arrives. The ring only means "heartbeat now". A downloader with an open socket idles at the slow heartbeat pace. Runtimes without the object have no ring, and a downloader there polls fast where it needs quick starts. The mechanism is described in [docs/design/downloader-wake.md](../design/downloader-wake.md).
+A downloader learns about work from its heartbeat. On Workers it also holds a WebSocket to one `DownloaderWake` Durable Object for the instance, and the server rings it there when work for it arrives. The ring only means "heartbeat now". A downloader with an open socket idles at the slow heartbeat pace. Runtimes without the object have no ring, and a downloader there polls fast where it needs quick starts.
 
 ## Why
 

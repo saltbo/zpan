@@ -1,5 +1,5 @@
-// Torrents list entries as downloads move them along (docs/design/torrents.md
-// §3 workspace_torrents, §4). A remote download of a magnet or torrent URL and a
+// Torrents list entries as downloads move them along (ADR 0020).
+// A remote download of a magnet or torrent URL and a
 // StremThru add each create an entry; a torrent URL entry learns its torrent
 // when its downloader reports the info dictionary, and merges into an entry the
 // workspace already holds for it. Once an entry has a torrent, the status shown

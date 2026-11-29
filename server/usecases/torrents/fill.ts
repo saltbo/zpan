@@ -1,4 +1,4 @@
-// Filling Torrents from downloads (docs/design/torrents.md §4, §7).
+// Filling Torrents from downloads (ADR 0019).
 //
 // A magnet task knows its infoHash at submit; a torrent_url task learns it when
 // its downloader reports the info dictionary on the task. With the infoHash
@@ -98,7 +98,7 @@ async function joinTorrent(deps: TorrentFillDeps, task: DownloadTaskRecord, torr
 
 // A task a StremThru add started needs no drive files: once its torrent is on
 // the instance, or downloading for someone else, its entry holds the torrent and
-// the task is done (docs/design/torrents.md §4 steps 1 and 2).
+// the task is done (ADR 0019).
 async function finishListOnlyTask(
   deps: TorrentFillDeps,
   task: DownloadTaskRecord,
@@ -377,7 +377,7 @@ async function startFill(
 // A StremThru add is about to be played: its largest file's first and last
 // pieces are wanted at once, so a downloader that streams downloads in order
 // from there before the player asks, and has the container's index, which MP4
-// and MKV often keep at the end (docs/design/torrents.md §14).
+// and MKV often keep at the end (ADR 0022).
 async function wantMainFile(
   deps: Pick<TorrentFillDeps, 'torrentStream'>,
   torrent: TorrentRecord,

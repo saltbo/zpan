@@ -3,7 +3,7 @@
  *
  *   pnpm lint:arch
  *
- * The hono-cf-clean-arch migration is COMPLETE (see docs/clean-arch-migration.md):
+ * The hono-cf-clean-arch migration is COMPLETE:
  * server/services/ is gone, every route uses `c.get('deps')`, and the ratchet that
  * tracked not-yet-migrated drizzle importers is empty and removed. All rules below
  * are fully enforced with no migration allowlist.

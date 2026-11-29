@@ -1,4 +1,4 @@
-// The torrent_verify background job, check 3 of docs/design/torrents.md §7:
+// The torrent_verify background job (ADR 0021):
 // the torrent's bytes are read back from the storage and every piece's SHA-1 is
 // compared with the info dictionary. Files are concatenated in dictionary order,
 // because pieces span file boundaries; padding files are read as zeros. R2
@@ -165,7 +165,7 @@ export async function processTorrentVerify(deps: TorrentVerifyDeps, message: Ver
     const verified = full ? 'full' : 'sampled'
     await deps.torrents.transition(torrent.id, ['verifying'], 'ready', { verified, now })
     await completeJoinedTasks(deps, { ...torrent, status: 'ready', verified }, now)
-    // Streams read the verified files from now on (docs/design/torrents.md §14).
+    // Streams read the verified files from now on (ADR 0022).
     await purgeStreamChunks(deps, torrent)
     await deps.backgroundJobs.update(orgId, jobId, {
       status: 'completed',

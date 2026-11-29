@@ -86,7 +86,7 @@ export const FREE_DOWNLOADER_LIMIT = 1
 
 // Torrent bytes live under this reserved object-key prefix; a drive file
 // whose object is under it references a torrent, whose objects only eviction deletes
-// (docs/design/torrents.md).
+// (ADR 0019).
 export const TORRENT_PREFIX = 'bt/'
 
 export function isTorrentKey(key: string): boolean {

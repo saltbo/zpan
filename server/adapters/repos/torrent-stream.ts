@@ -1,5 +1,5 @@
 // Chunks and wants of torrents streamed while they download
-// (docs/design/torrents.md §14).
+// (ADR 0022).
 
 import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import { generateId } from '../../../shared/ids'

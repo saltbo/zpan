@@ -1,4 +1,4 @@
-// Torrent eviction (docs/design/torrents.md §11). Drive files are paid for with
+// Torrent eviction (ADR 0019). Drive files are paid for with
 // quota and list entries are not, so the two hold a torrent differently: a drive
 // file, in any status including trash, holds it until it is purged, and a
 // stremthru list entry holds it until it expires. Each sweep first expires

@@ -1,4 +1,4 @@
-// Completing a fill task (docs/design/torrents.md §7): check 2, then piece
+// Completing a fill task (ADR 0021): check 2, then piece
 // verification (check 3). The task's drive files are the ones it uploaded, so
 // the requester needs no transfer; later holders replay its entries by layout
 // path once the torrent is verified.

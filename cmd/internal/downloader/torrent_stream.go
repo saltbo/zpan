@@ -15,7 +15,7 @@ import (
 	"github.com/saltbo/zpan/pkg/torrentmeta"
 )
 
-// Streaming a torrent while it downloads (docs/design/torrents.md §14). While a
+// Streaming a torrent while it downloads (ADR 0022). While a
 // task fills a torrent, the downloader asks the server which pieces players
 // want, takes the verified pieces from there on as they complete, and uploads
 // runs of them as chunks. The server checks every piece again before it stores

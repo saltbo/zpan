@@ -1240,7 +1240,7 @@ export function replaceTorrentSettings(input: ReplaceTorrentSettingsInput) {
   return unwrap<TorrentSettings>(adminTorrentSettingsApi.index.$put({ json: input }))
 }
 
-// The workspace's Torrents list (docs/design/torrents.md §9).
+// The workspace's Torrents list (ADR 0020).
 
 export function listWorkspaceTorrents(opts: CursorPageRequest & { search?: string } = {}) {
   const query = { ...cursorQuery(opts), ...(opts.search ? { search: opts.search } : {}) }

@@ -155,7 +155,6 @@ Tras el inicio:
 
 ## Documentación
 
-- [Hoja de ruta](../../ROADMAP.md)
 - [Contribuir](../../CONTRIBUTING.md)
 
 ## v1

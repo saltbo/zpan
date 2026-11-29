@@ -12,7 +12,7 @@ const TORRENT_KEY_TO = `${TORRENT_PREFIX.slice(0, -1)}0`
 export function createStorageUsageRepo(db: Database): StorageUsageRepo {
   // A storage's used bytes: its drive files and hosted images, except drive files
   // that reference a torrent's objects under bt/, plus the torrent entries it
-  // holds once (docs/design/torrents.md §5).
+  // holds once (ADR 0019).
   async function reconcileStorages(storageIds: Iterable<string>): Promise<void> {
     for (const storageId of new Set(storageIds)) {
       await db

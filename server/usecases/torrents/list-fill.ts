@@ -1,5 +1,5 @@
 // A StremThru add that has to download its torrent runs a fill task that lands
-// only in the workspace's Torrents list (docs/design/torrents.md §4): its uploads
+// only in the workspace's Torrents list (ADR 0019): its uploads
 // go to bt/ and torrent_files, and no drive rows are written. The downloader is
 // unchanged, so under that task's upload token the object API serves the
 // torrent's own layout: the ids it returns name torrent_files entries, folder

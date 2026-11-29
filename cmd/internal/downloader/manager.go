@@ -132,7 +132,7 @@ func (m *Manager) Capabilities() []string {
 		capabilities := downloader.Capabilities().SourceTypes
 		// An engine that hands over a torrent's metadata keeps its pieces on disk
 		// where the downloader reads them, so it streams torrents while they
-		// download (docs/design/torrents.md §14).
+		// download (ADR 0022).
 		if _, ok := downloader.(TorrentMetadataSource); ok {
 			capabilities = append(capabilities, TorrentStreamCapability)
 		}
@@ -150,7 +150,7 @@ func (m *Manager) Capabilities() []string {
 
 // CanReportTorrent reports whether the engine that runs the task can hand
 // over the torrent's metadata, so the downloader can report its info
-// dictionary (docs/design/torrents.md §4).
+// dictionary (ADR 0019).
 func (m *Manager) CanReportTorrent(task DownloadTask) bool {
 	switch task.Source.Type {
 	case "magnet", "torrent_url":

@@ -323,7 +323,7 @@ export async function putWebDavFile(
   if (!storage) return { ok: false, reason: 'no_storage' }
 
   // A file that references a torrent's bytes (bt/) gets an object of its own;
-  // bt/ objects are never overwritten (docs/design/torrents.md §6).
+  // bt/ objects are never overwritten (ADR 0019).
   const references = !!target.matter && isTorrentKey(target.matter.object)
   const objectKey =
     target.matter?.object && contentLength !== null && !references

@@ -1,5 +1,5 @@
-// A workspace's Torrents list (docs/design/torrents.md §2 decisions 4, 5, 8; §9;
-// §10): what the Torrents page and the StremThru API read and change. An entry
+// A workspace's Torrents list (ADR 0020):
+// what the Torrents page and the StremThru API read and change. An entry
 // costs no quota; its files play and download through presigned links to the
 // torrent's bt/ objects, and Save to drive writes drive files by instant
 // transfer, which costs quota like any file.
@@ -43,7 +43,7 @@ export interface WorkspaceTorrentDetail extends WorkspaceTorrentItem {
   files: TorrentFileRecord[]
   playable: boolean
   // Not playable yet, but its downloader uploads pieces for streaming
-  // (docs/design/torrents.md §14), so a stream link plays it.
+  // (ADR 0022), so a stream link plays it.
   streamable: boolean
 }
 
@@ -111,7 +111,7 @@ export interface IssueLinkParams {
   cloudBaseUrl: string
   source: 'stremthru' | 'torrents'
   // Builds the stream link of a file of a torrent that is not playable yet but
-  // streams (docs/design/torrents.md §14). Without it, such a file is refused.
+  // streams (ADR 0022). Without it, such a file is refused.
   streamUrl?: (torrentFileId: string, expiresAt: Date) => Promise<string>
   now?: Date
 }
@@ -235,7 +235,7 @@ async function cancelListOnlyTask(deps: Deps, taskId: string): Promise<void> {
 }
 
 // A fill that runs only for Torrents lists stops when the torrent loses every
-// holder before it completes (docs/design/torrents.md §4).
+// holder before it completes (ADR 0019).
 export async function cancelUnheldFill(deps: Deps, torrentId: string): Promise<void> {
   const torrent = await deps.torrents.get(torrentId)
   if (!torrent || torrent.status !== 'downloading' || !torrent.sourceTaskId) return

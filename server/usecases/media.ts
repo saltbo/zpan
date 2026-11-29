@@ -62,7 +62,7 @@ export async function setTaskMediaMetadata(
     }
   }
   // A task filling a torrent records the media on the torrent's entry too, so
-  // every later holder gets it (docs/design/torrents.md §4).
+  // every later holder gets it (ADR 0019).
   await recordFillMedia(deps, task, matter, media)
 }
 

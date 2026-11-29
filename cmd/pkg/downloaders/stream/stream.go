@@ -1,5 +1,5 @@
 // Package stream is the downloader's built-in streaming engine
-// (docs/design/torrents.md §14). It runs StremThru adds, which players start
+// (ADR 0022). It runs StremThru adds, which players start
 // watching while they download: it fetches the pieces players want first,
 // wherever they seek, and hands its verified pieces to the uploader. Once a
 // torrent is complete it is handed to the configured qBittorrent, which seeds

@@ -58,7 +58,7 @@ Previews share one staging license binding. Staging Cloud signs it a certificate
 listing the preview hosts it has recently seen, and a new Preview adds its own host
 by refreshing on its first licensing read; ZPan accepts staging-signed
 certificates only for `<label>.saltbo.workers.dev` hosts (see
-[license key trust](../design/license-key-trust.md#previews)).
+[ADR 17](../adr/0017-license-keys-are-hardcoded-with-fixed-scopes.md)).
 
 Preview secrets added to Base apply to **new** Previews. Update existing Preview
 secrets explicitly when rotating them.
