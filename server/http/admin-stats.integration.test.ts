@@ -1,13 +1,13 @@
 import type { AdminDashboardOverviewStats } from '@shared/types'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { buildStorageUsageBackfillSql } from '../../scripts/backfill-storage-usage'
 import { createAdminStatsRepo, metricSpec } from '../adapters/repos/admin-stats'
 import { ensureAdminStatsIntegrityOpening } from '../adapters/repos/admin-stats-integrity'
 import { captureAdminStatsSnapshot, rebuildAdminStatsHour } from '../adapters/repos/admin-stats-rollup'
 import { createCloudTrafficReportRepo } from '../adapters/repos/cloud-traffic-report'
 import { currentTrafficPeriod } from '../domain/quota'
 import { adminHeaders, createTestApp, seedProLicense } from '../test/setup.js'
+import { rebuildStorageUsageBreakdowns } from '../test/storage-usage-backfill'
 
 describe('site stats routes', () => {
   it('does not expose stats under the removed admin API group', async () => {
@@ -670,7 +670,7 @@ describe('site stats routes', () => {
     const beforeRes = await app.request('/api/site/analytics/storage', { headers })
     const before = (await beforeRes.json()) as { typeBreakdown: Array<{ type: string; files: number; bytes: number }> }
 
-    await db.run(sql.raw(buildStorageUsageBackfillSql(Date.now())))
+    await rebuildStorageUsageBreakdowns(db)
     await captureAdminStatsSnapshot(db, bucketStart, new Date(bucketStart.getTime() + 45 * 60_000))
     await rebuildAdminStatsHour(db, bucketStart, new Date())
     const afterRes = await app.request('/api/site/analytics/storage', { headers })
