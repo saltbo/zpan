@@ -24,8 +24,6 @@ const orgTag = (orgId: string) => `org:${orgId}`
 
 const MAX_REPORTS_PER_MESSAGE = 100
 
-const HELLO: DownloaderHubMessage = { type: 'hello', features: ['progress', 'stream'] }
-
 // The download hub (ADR 0025). Downloaders and the browsers that view
 // downloads keep WebSockets here through the Hibernation API: an idle socket
 // costs no duration, keepalive pings are answered by the runtime without waking
@@ -33,10 +31,8 @@ const HELLO: DownloaderHubMessage = { type: 'hello', features: ['progress', 'str
 //
 // The hub rings a downloader when work for it arrives, tells it when a player
 // waits for a piece it should upload, takes its progress reports, and relays
-// the live progress to the viewers of each task's organization. The class keeps
-// the name it had when it only rang downloaders, since renaming a Durable
-// Object class takes a migration.
-export class DownloaderWake extends DurableObject<Record<string, unknown>> {
+// the live progress to the viewers of each task's organization.
+export class DownloadHub extends DurableObject<Record<string, unknown>> {
   private runtime: { platform: Platform; deps: Deps } | undefined
   // Reports from one downloader are recorded in order, one batch at a time, so
   // two batches never race on the same task's billing.
@@ -56,7 +52,6 @@ export class DownloaderWake extends DurableObject<Record<string, unknown>> {
       }
       const pair = new WebSocketPair()
       this.ctx.acceptWebSocket(pair[1], [DOWNLOADER_TAG, downloaderTag(downloaderId)])
-      pair[1].send(JSON.stringify(HELLO))
       return new Response(null, { status: 101, webSocket: pair[0] })
     }
     const orgId = request.headers.get(VIEWER_ORG_ID_HEADER)

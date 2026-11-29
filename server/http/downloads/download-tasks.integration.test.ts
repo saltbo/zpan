@@ -184,7 +184,7 @@ async function registerDownloaderThroughDeviceLogin(
 async function recordDownloaderHeartbeat(
   app: Awaited<ReturnType<typeof createTestApp>>['app'],
   token: string,
-  input: typeof heartbeat & { wakeConnected?: boolean } = heartbeat,
+  input: typeof heartbeat & { socketConnected?: boolean } = heartbeat,
 ) {
   const res = await app.request('/api/downloads/downloaders/me/heartbeats', {
     method: 'POST',
@@ -528,7 +528,7 @@ describe('Download tasks API integration', () => {
       ...heartbeat,
       capabilities: [...heartbeat.capabilities, 'torrent_stream'],
       currentTasks: 0,
-      wakeConnected: true,
+      socketConnected: true,
     })
     expect(wakeableStreamingIdle.nextPollAfterSeconds).toBe(60)
     await recordDownloaderHeartbeat(app, createdDownloader.token, { ...heartbeat, currentTasks: 0 })
@@ -571,7 +571,7 @@ describe('Download tasks API integration', () => {
     const namespace = { idFromName: vi.fn(() => 'wake-id'), get: vi.fn(() => ({ wake })) }
     const { app, db } = await createTestApp(
       { DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' },
-      { DOWNLOADER_WAKE: namespace },
+      { DOWNLOAD_HUB: namespace },
     )
     await insertStorage(db)
     const admin = await adminHeaders(app)
@@ -618,11 +618,11 @@ describe('Download tasks API integration', () => {
     const { app: plainApp } = await createTestApp({ DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' })
     const plainAdmin = await adminHeaders(plainApp)
     const plainDownloader = await registerDownloaderThroughDeviceLogin(plainApp, 'plain-downloader', plainAdmin)
-    const unavailable = await plainApp.request('/api/downloads/downloaders/me/wake-socket', {
+    const unavailable = await plainApp.request('/api/downloads/downloaders/me/socket', {
       headers: { Authorization: `Bearer ${plainDownloader.token}`, Upgrade: 'websocket' },
     })
     expect(unavailable.status).toBe(501)
-    const notUpgrade = await plainApp.request('/api/downloads/downloaders/me/wake-socket', {
+    const notUpgrade = await plainApp.request('/api/downloads/downloaders/me/socket', {
       headers: { Authorization: `Bearer ${plainDownloader.token}` },
     })
     expect(notUpgrade.status).toBe(426)
@@ -767,7 +767,7 @@ describe('Download tasks API integration', () => {
   it('opens the live progress socket for members of a workspace [spec: download-tasks/live-progress-scope]', async () => {
     const fetch = vi.fn(async (_request: Request) => new Response(null, { status: 200 }))
     const namespace = { idFromName: () => 'hub', get: () => ({ fetch }) }
-    const { app } = await createTestApp({}, { DOWNLOADER_WAKE: namespace })
+    const { app } = await createTestApp({}, { DOWNLOAD_HUB: namespace })
     const user = await authedHeaders(app, 'live-viewer@example.com')
 
     expect((await app.request('/api/downloads/progress-socket', { headers: { Upgrade: 'websocket' } })).status).toBe(
@@ -1557,7 +1557,7 @@ describe('Download tasks API integration', () => {
         DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret',
         ZPAN_CLOUD_URL: 'https://cloud.example',
       },
-      { DOWNLOADER_WAKE: { idFromName: () => 'hub', get: () => ({ wake }) } },
+      { DOWNLOAD_HUB: { idFromName: () => 'hub', get: () => ({ wake }) } },
     )
     await insertStorage(db)
     await seedCloudBinding(db, 'https://cloud.example')
@@ -1615,7 +1615,7 @@ describe('Download tasks API integration', () => {
     const ringableHeartbeat = await recordDownloaderHeartbeat(app, createdDownloader.token, {
       ...heartbeat,
       currentTasks: 1,
-      wakeConnected: true,
+      socketConnected: true,
     })
     expect(ringableHeartbeat.nextPollAfterSeconds).toBe(60)
 

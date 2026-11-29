@@ -20,7 +20,7 @@ type fakeProgressChannel struct {
 	failWith error
 }
 
-func (c *fakeProgressChannel) ProgressReady() bool {
+func (c *fakeProgressChannel) Connected() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.ready

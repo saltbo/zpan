@@ -7770,9 +7770,9 @@ type CreateDownloaderJSONBody struct {
 		Hostname           string                                  `json:"hostname"`
 		MaxConcurrentTasks int                                     `json:"maxConcurrentTasks"`
 		Platform           string                                  `json:"platform"`
+		SocketConnected    *bool                                   `json:"socketConnected,omitempty"`
 		UploadBps          *int64                                  `json:"uploadBps,omitempty"`
 		Version            string                                  `json:"version"`
-		WakeConnected      *bool                                   `json:"wakeConnected,omitempty"`
 	} `json:"heartbeat"`
 	Name string `json:"name"`
 }
@@ -7791,9 +7791,9 @@ type RecordDownloaderHeartbeatJSONBody struct {
 	Hostname           string                                  `json:"hostname"`
 	MaxConcurrentTasks int                                     `json:"maxConcurrentTasks"`
 	Platform           string                                  `json:"platform"`
+	SocketConnected    *bool                                   `json:"socketConnected,omitempty"`
 	UploadBps          *int64                                  `json:"uploadBps,omitempty"`
 	Version            string                                  `json:"version"`
-	WakeConnected      *bool                                   `json:"wakeConnected,omitempty"`
 }
 
 // RecordDownloaderHeartbeatJSONBodyEngine defines parameters for RecordDownloaderHeartbeat.
@@ -12173,11 +12173,11 @@ type ClientInterface interface {
 
 	RecordDownloaderHeartbeat(ctx context.Context, body RecordDownloaderHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetDownloaderSocket request
+	GetDownloaderSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListDownloaderTasks request
 	ListDownloaderTasks(ctx context.Context, params *ListDownloaderTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetDownloaderWakeSocket request
-	GetDownloaderWakeSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteDownloader request
 	DeleteDownloader(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -13092,8 +13092,8 @@ func (c *Client) RecordDownloaderHeartbeat(ctx context.Context, body RecordDownl
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListDownloaderTasks(ctx context.Context, params *ListDownloaderTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListDownloaderTasksRequest(c.Server, params)
+func (c *Client) GetDownloaderSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDownloaderSocketRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -13104,8 +13104,8 @@ func (c *Client) ListDownloaderTasks(ctx context.Context, params *ListDownloader
 	return c.Client.Do(req)
 }
 
-func (c *Client) GetDownloaderWakeSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetDownloaderWakeSocketRequest(c.Server)
+func (c *Client) ListDownloaderTasks(ctx context.Context, params *ListDownloaderTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDownloaderTasksRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -16487,6 +16487,33 @@ func NewRecordDownloaderHeartbeatRequestWithBody(server string, contentType stri
 	return req, nil
 }
 
+// NewGetDownloaderSocketRequest generates requests for GetDownloaderSocket
+func NewGetDownloaderSocketRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/downloads/downloaders/me/socket")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListDownloaderTasksRequest generates requests for ListDownloaderTasks
 func NewListDownloaderTasksRequest(server string, params *ListDownloaderTasksParams) (*http.Request, error) {
 	var err error
@@ -16579,33 +16606,6 @@ func NewListDownloaderTasksRequest(server string, params *ListDownloaderTasksPar
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetDownloaderWakeSocketRequest generates requests for GetDownloaderWakeSocket
-func NewGetDownloaderWakeSocketRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/downloads/downloaders/me/wake-socket")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -24210,11 +24210,11 @@ type ClientWithResponsesInterface interface {
 
 	RecordDownloaderHeartbeatWithResponse(ctx context.Context, body RecordDownloaderHeartbeatJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordDownloaderHeartbeatResponse, error)
 
+	// GetDownloaderSocketWithResponse request
+	GetDownloaderSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDownloaderSocketResponse, error)
+
 	// ListDownloaderTasksWithResponse request
 	ListDownloaderTasksWithResponse(ctx context.Context, params *ListDownloaderTasksParams, reqEditors ...RequestEditorFn) (*ListDownloaderTasksResponse, error)
-
-	// GetDownloaderWakeSocketWithResponse request
-	GetDownloaderWakeSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDownloaderWakeSocketResponse, error)
 
 	// DeleteDownloaderWithResponse request
 	DeleteDownloaderWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteDownloaderResponse, error)
@@ -25422,6 +25422,38 @@ func (r RecordDownloaderHeartbeatResponse) ContentType() string {
 	return ""
 }
 
+type GetDownloaderSocketResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *Error
+	JSON426      *Error
+	JSON501      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDownloaderSocketResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDownloaderSocketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDownloaderSocketResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListDownloaderTasksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25448,38 +25480,6 @@ func (r ListDownloaderTasksResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListDownloaderTasksResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetDownloaderWakeSocketResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON401      *Error
-	JSON426      *Error
-	JSON501      *Error
-}
-
-// Status returns HTTPResponse.Status
-func (r GetDownloaderWakeSocketResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetDownloaderWakeSocketResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetDownloaderWakeSocketResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -31235,6 +31235,15 @@ func (c *ClientWithResponses) RecordDownloaderHeartbeatWithResponse(ctx context.
 	return ParseRecordDownloaderHeartbeatResponse(rsp)
 }
 
+// GetDownloaderSocketWithResponse request returning *GetDownloaderSocketResponse
+func (c *ClientWithResponses) GetDownloaderSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDownloaderSocketResponse, error) {
+	rsp, err := c.GetDownloaderSocket(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDownloaderSocketResponse(rsp)
+}
+
 // ListDownloaderTasksWithResponse request returning *ListDownloaderTasksResponse
 func (c *ClientWithResponses) ListDownloaderTasksWithResponse(ctx context.Context, params *ListDownloaderTasksParams, reqEditors ...RequestEditorFn) (*ListDownloaderTasksResponse, error) {
 	rsp, err := c.ListDownloaderTasks(ctx, params, reqEditors...)
@@ -31242,15 +31251,6 @@ func (c *ClientWithResponses) ListDownloaderTasksWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseListDownloaderTasksResponse(rsp)
-}
-
-// GetDownloaderWakeSocketWithResponse request returning *GetDownloaderWakeSocketResponse
-func (c *ClientWithResponses) GetDownloaderWakeSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDownloaderWakeSocketResponse, error) {
-	rsp, err := c.GetDownloaderWakeSocket(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetDownloaderWakeSocketResponse(rsp)
 }
 
 // DeleteDownloaderWithResponse request returning *DeleteDownloaderResponse
@@ -33887,6 +33887,46 @@ func ParseRecordDownloaderHeartbeatResponse(rsp *http.Response) (*RecordDownload
 	return response, nil
 }
 
+// ParseGetDownloaderSocketResponse parses an HTTP response from a GetDownloaderSocketWithResponse call
+func ParseGetDownloaderSocketResponse(rsp *http.Response) (*GetDownloaderSocketResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDownloaderSocketResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 426:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON426 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 501:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON501 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListDownloaderTasksResponse parses an HTTP response from a ListDownloaderTasksWithResponse call
 func ParseListDownloaderTasksResponse(rsp *http.Response) (*ListDownloaderTasksResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -33921,46 +33961,6 @@ func ParseListDownloaderTasksResponse(rsp *http.Response) (*ListDownloaderTasksR
 			return nil, err
 		}
 		response.JSON401 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetDownloaderWakeSocketResponse parses an HTTP response from a GetDownloaderWakeSocketWithResponse call
-func ParseGetDownloaderWakeSocketResponse(rsp *http.Response) (*GetDownloaderWakeSocketResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetDownloaderWakeSocketResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 426:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON426 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 501:
-		var dest Error
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON501 = &dest
 
 	}
 

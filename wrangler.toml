@@ -64,15 +64,22 @@ max_retries = 3
 binding = "PUBLIC_IMAGES"
 bucket_name = "zpan-public-images"
 
-# Downloaders keep a hibernating WebSocket here so the server can ring them when
-# work arrives instead of them polling fast (ADR 0003).
+# The download hub: downloaders and the browsers that view downloads keep
+# hibernating WebSockets here, and progress travels over them (ADR 0025).
 [[durable_objects.bindings]]
-name = "DOWNLOADER_WAKE"
-class_name = "DownloaderWake"
+name = "DOWNLOAD_HUB"
+class_name = "DownloadHub"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DownloaderWake"]
+
+# The hub holds only open sockets, so the class is recreated under its name
+# rather than renamed.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["DownloaderWake"]
+new_sqlite_classes = ["DownloadHub"]
 
 [observability]
 enabled = true
@@ -119,5 +126,5 @@ bucket_name = "zpan-public-images-staging"
 name = "EMAIL"
 
 [[previews.durable_objects.bindings]]
-name = "DOWNLOADER_WAKE"
-class_name = "DownloaderWake"
+name = "DOWNLOAD_HUB"
+class_name = "DownloadHub"
