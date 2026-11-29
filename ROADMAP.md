@@ -7,7 +7,7 @@ This roadmap says what each version delivers and which edition it belongs to. Ho
 
 ## Release plan
 
-Each version ships one or two major features. Every planned item has an issue labelled with its minor version, such as `v2.11`, or `later` when it has no version yet. Work on an item starts when trunk carries its version, not before.
+A minor version is released every two weeks with what trunk holds by then. Only the version in progress has a number, and its issues are in that version's milestone. Below it the plan is a queue in priority order: **Next** is what the coming versions take from, top first, and **Later** has no date. An item gets a version when it is taken into the release in progress. What did not make a release moves to the next one.
 
 | Version | Focus | What it delivers |
 |---------|-------|------------------|
@@ -21,8 +21,8 @@ Each version ships one or two major features. Every planned item has an issue la
 | v2.7 · Released | **WebDAV & File Processing** | WebDAV access, zip compression and extraction, remote downloads through your own downloader |
 | v2.8 · Released | **Admin Analytics** | Admin dashboard with usage, traffic, sharing and reliability metrics |
 | v2.9 · Released | **External Apps & Agents** | Third-party apps and agents can act on a user's files with delegated, revocable access |
-| v2.10 · In development | **Media & Torrents** | Movies and TV Shows from media library folders, in-browser playback with subtitles, Torrents with instant transfer, Stremio playback through StremThru, streaming while downloading |
-| v2.11 · Planned | **Desktop Sync Foundation** | What a desktop sync client needs from the server: devices, a change feed, conflicts and a protocol test suite ([#812](https://github.com/saltbo/zpan/issues/812)) |
+| v2.10 · In progress | **Media & Torrents** | Movies and TV Shows from media library folders, in-browser playback with subtitles, Torrents with instant transfer, Stremio playback through StremThru, streaming while downloading |
+| Next | **Desktop Sync Foundation** | What a desktop sync client needs from the server: devices, a change feed, conflicts and a protocol test suite ([#812](https://github.com/saltbo/zpan/issues/812)) |
 | Later | **Storage Placement** | Choose which storage backend receives an upload, per space and file type ([#816](https://github.com/saltbo/zpan/issues/816)) |
 | Later | **Shared Storage for Copies** | Copies across spaces on the same storage share one object instead of duplicating bytes ([#811](https://github.com/saltbo/zpan/issues/811)) |
 | Later | **Webhooks** | Send ZPan events to outside systems ([#814](https://github.com/saltbo/zpan/issues/814)) |
