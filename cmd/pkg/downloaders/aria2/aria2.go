@@ -539,6 +539,44 @@ func aria2TaskState(status arigo.Status) downloader.TaskState {
 	}
 }
 
+// AdoptTorrent takes over a torrent the streaming engine downloaded in full
+// (ADR 0022): it is added from its .torrent file with the task folder that
+// holds its files as its dir and integrity checking on, so aria2 verifies the
+// pieces on disk instead of downloading them again, and then seeds it within
+// the configured seed limits as any task of this engine.
+func (a Aria2) AdoptTorrent(ctx context.Context, task downloader.DownloadTask, metadata []byte) (*downloader.Seed, error) {
+	taskDir := filepath.Join(a.Dir, task.ID)
+	aria, err := a.client(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer aria.Close()
+	status, ok, err := a.findTask(ctx, &aria, task)
+	if err != nil {
+		return nil, fmt.Errorf("find aria2 task: %w", err)
+	}
+	if !ok {
+		gid, err := aria.AddTorrent(metadata, []string{}, a.adoptOptions(task, taskDir))
+		if err != nil {
+			return nil, fmt.Errorf("add torrent to aria2: %w", err)
+		}
+		if status, err = tellAria2Status(aria, gid.GID); err != nil {
+			return nil, fmt.Errorf("aria2 did not list the adopted torrent: %w", err)
+		}
+	}
+	return a.seedFromStatus(status, taskDir), nil
+}
+
+func (a Aria2) adoptOptions(task downloader.DownloadTask, taskDir string) *arigo.Options {
+	return &arigo.Options{
+		GID:            aria2TaskGID(task.ID),
+		Dir:            taskDir,
+		CheckIntegrity: true,
+		SeedTime:       aria2SeedTimeMinutes(a.SeedDuration),
+		SeedRatio:      float32(a.SeedRatio),
+	}
+}
+
 func addAria2Task(ctx context.Context, aria *arigo.Client, task downloader.DownloadTask, options *arigo.Options) (arigo.GID, error) {
 	if task.SourceType() != "torrent_url" {
 		return aria.AddURI(arigo.URIs(task.SourceURI()), options)

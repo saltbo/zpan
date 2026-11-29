@@ -166,6 +166,12 @@ Feature: Torrents
     When a StremThru add finishes on the streaming engine
     Then its files stay in the task folder in the torrent's own tree, qBittorrent adds it from its .torrent file at that folder with hash checking skipped and the task's tracking tag, and seeds it as one of its tasks
 
+  @torrents/stream-engine-hands-over-to-aria2 @downloader
+  Scenario: A finished StremThru add is handed to Aria2 for seeding
+    Given a downloader with seeding on and Aria2 configured
+    When a StremThru add finishes on the streaming engine
+    Then Aria2 adds it from its .torrent file with the task folder as its directory and integrity checking on, finds the pieces already on disk instead of downloading them again, and seeds it within the downloader's seed limits; a downloader with no other engine, or a hand-off that fails, keeps the files in the task folder and does not seed
+
   @torrents/stream-engine-reports-swarm @downloader
   Scenario: A StremThru add on the streaming engine shows its swarm in the task detail
     Given a StremThru add downloading on the streaming engine

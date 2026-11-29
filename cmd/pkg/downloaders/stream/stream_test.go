@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -105,11 +106,15 @@ func newSwarmOf(t *testing.T, label string) swarm {
 type fakeAdopter struct {
 	task     downloader.DownloadTask
 	metadata []byte
+	err      error
 }
 
 func (f *fakeAdopter) AdoptTorrent(_ context.Context, task downloader.DownloadTask, metadata []byte) (*downloader.Seed, error) {
 	f.task = task
 	f.metadata = metadata
+	if f.err != nil {
+		return nil, f.err
+	}
 	return &downloader.Seed{Engine: "qbittorrent", ID: "adopted"}, nil
 }
 
@@ -226,6 +231,41 @@ func TestEngineDownloadsInQBittorrentLayoutAndHandsTheTorrentOver(t *testing.T) 
 	next := newSwarmOf(t, "special")
 	if _, err := download(t, engine, next, listOnlyTaskWithID("task-2", next.url), nil); err != nil {
 		t.Fatalf("a torrent after the first was let go: %v", err)
+	}
+}
+
+// [spec: torrents/stream-engine-hands-over-to-aria2]
+func TestEngineKeepsTheFilesWhenNoEngineTakesTheTorrentOver(t *testing.T) {
+	for name, adopter := range map[string]*fakeAdopter{
+		"no external engine": nil,
+		"a failed hand-off":  {err: errors.New("add torrent to aria2: refused")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sw := newSwarm(t)
+			engine := startEngine(t, true)
+			if adopter != nil {
+				engine.SetAdopter(adopter)
+			}
+			task := listOnlyTask(sw.url)
+
+			result, err := download(t, engine, sw, task, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Seed != nil {
+				t.Fatalf("seed = %+v", result.Seed)
+			}
+			if _, held := engine.tasks[task.ID]; held {
+				t.Fatal("the engine became the seeder")
+			}
+			dir := filepath.Join(engine.cfg.DownloadDir, task.ID)
+			for name, want := range sw.files {
+				got, err := os.ReadFile(filepath.Join(dir, "Show", name))
+				if err != nil || !bytes.Equal(got, want) {
+					t.Fatalf("%s: %v, %d bytes", name, err, len(got))
+				}
+			}
+		})
 	}
 }
 
