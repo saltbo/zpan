@@ -12041,6 +12041,9 @@ type ClientInterface interface {
 
 	UpdateDownloaderCreditBilling(ctx context.Context, id string, body UpdateDownloaderCreditBillingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// OpenDownloadTasksLiveSocket request
+	OpenDownloadTasksLiveSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListDownloadTasks request
 	ListDownloadTasks(ctx context.Context, params *ListDownloadTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -13012,6 +13015,18 @@ func (c *Client) UpdateDownloaderCreditBillingWithBody(ctx context.Context, id s
 
 func (c *Client) UpdateDownloaderCreditBilling(ctx context.Context, id string, body UpdateDownloaderCreditBillingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateDownloaderCreditBillingRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) OpenDownloadTasksLiveSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenDownloadTasksLiveSocketRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -16574,6 +16589,33 @@ func NewUpdateDownloaderCreditBillingRequestWithBody(server string, id string, c
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOpenDownloadTasksLiveSocketRequest generates requests for OpenDownloadTasksLiveSocket
+func NewOpenDownloadTasksLiveSocketRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/downloads/live")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -24036,6 +24078,9 @@ type ClientWithResponsesInterface interface {
 
 	UpdateDownloaderCreditBillingWithResponse(ctx context.Context, id string, body UpdateDownloaderCreditBillingJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDownloaderCreditBillingResponse, error)
 
+	// OpenDownloadTasksLiveSocketWithResponse request
+	OpenDownloadTasksLiveSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpenDownloadTasksLiveSocketResponse, error)
+
 	// ListDownloadTasksWithResponse request
 	ListDownloadTasksWithResponse(ctx context.Context, params *ListDownloadTasksParams, reqEditors ...RequestEditorFn) (*ListDownloadTasksResponse, error)
 
@@ -25378,6 +25423,38 @@ func (r UpdateDownloaderCreditBillingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateDownloaderCreditBillingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpenDownloadTasksLiveSocketResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *Error
+	JSON426      *Error
+	JSON501      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r OpenDownloadTasksLiveSocketResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpenDownloadTasksLiveSocketResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpenDownloadTasksLiveSocketResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -31068,6 +31145,15 @@ func (c *ClientWithResponses) UpdateDownloaderCreditBillingWithResponse(ctx cont
 	return ParseUpdateDownloaderCreditBillingResponse(rsp)
 }
 
+// OpenDownloadTasksLiveSocketWithResponse request returning *OpenDownloadTasksLiveSocketResponse
+func (c *ClientWithResponses) OpenDownloadTasksLiveSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpenDownloadTasksLiveSocketResponse, error) {
+	rsp, err := c.OpenDownloadTasksLiveSocket(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenDownloadTasksLiveSocketResponse(rsp)
+}
+
 // ListDownloadTasksWithResponse request returning *ListDownloadTasksResponse
 func (c *ClientWithResponses) ListDownloadTasksWithResponse(ctx context.Context, params *ListDownloadTasksParams, reqEditors ...RequestEditorFn) (*ListDownloadTasksResponse, error) {
 	rsp, err := c.ListDownloadTasks(ctx, params, reqEditors...)
@@ -33830,6 +33916,46 @@ func ParseUpdateDownloaderCreditBillingResponse(rsp *http.Response) (*UpdateDown
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpenDownloadTasksLiveSocketResponse parses an HTTP response from a OpenDownloadTasksLiveSocketWithResponse call
+func ParseOpenDownloadTasksLiveSocketResponse(rsp *http.Response) (*OpenDownloadTasksLiveSocketResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpenDownloadTasksLiveSocketResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 426:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON426 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 501:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON501 = &dest
 
 	}
 

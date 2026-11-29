@@ -47,7 +47,7 @@ const STREAMING_STATUSES = ['downloading', 'verifying']
 
 export type TorrentStreamDeps = Pick<
   Deps,
-  'torrents' | 'torrentStream' | 'storages' | 's3' | 'downloaders' | 'downloadTasks'
+  'torrents' | 'torrentStream' | 'storages' | 's3' | 'downloaders' | 'downloadTasks' | 'downloadHub'
 >
 
 // ─── Which torrents stream ──────────────────────────────────────────────────
@@ -305,6 +305,10 @@ export async function* streamFileSegments(
     const chunk = await deps.torrentStream.findChunk(torrent.id, piece)
     await deps.torrentStream.want(torrent.id, piece, new Date())
     if (!chunk) {
+      if (waitingSince === null) {
+        spend(1)
+        await ringFillingDownloader(deps, torrent)
+      }
       waitingSince ??= Date.now()
       if (Date.now() - waitingSince > waitLimitMs) throw new Error(`Piece ${piece} did not arrive`)
       await sleep(pollMs)
@@ -364,4 +368,12 @@ export function segmentsBody(
     }
   })()
   return { body: readable, done }
+}
+
+// A downloader with a socket reads its stream state only when told that a
+// player waits, so the first wait for a piece rings the filling downloader.
+async function ringFillingDownloader(deps: TorrentStreamDeps, torrent: TorrentRecord): Promise<void> {
+  if (!torrent.sourceTaskId) return
+  const task = await deps.downloadTasks.findRecord(torrent.sourceTaskId)
+  if (task?.assignedDownloaderId) await deps.downloadHub.stream(task.assignedDownloaderId, task.id)
 }

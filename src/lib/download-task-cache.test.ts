@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDownloadTask } from '@/lib/api'
 import {
+  applyLiveDownloadTasks,
   DOWNLOAD_TASKS_QUERY_KEY,
   matchesDownloadTaskQuery,
   removeDownloadTaskFromPages,
@@ -227,5 +228,71 @@ describe('download task cache synchronization', () => {
     })
 
     expect(reset).toHaveBeenCalledWith({ queryKey: DOWNLOAD_TASKS_QUERY_KEY })
+  })
+})
+
+describe('applyLiveDownloadTasks [spec: download-tasks/live-progress-page]', () => {
+  const live = (id: string, bytes: number, updatedAt = '2026-07-27T00:10:00.000Z') => ({
+    id,
+    state: 'downloading' as const,
+    progress: {
+      download: { bytes, totalBytes: 100, bytesPerSecond: 5 },
+      upload: { bytes: 0, totalBytes: null, bytesPerSecond: 0 },
+    },
+    runtime: { phase: 'downloading' as const, etaSeconds: 9, torrent: { peers: 3 }, peers: [] },
+    updatedAt,
+  })
+
+  it('updates the progress of the tasks on screen without touching their status', () => {
+    const queryClient = new QueryClient()
+    const listKey = [...DOWNLOAD_TASKS_QUERY_KEY, '', '', '']
+    queryClient.setQueryData(listKey, {
+      pages: [{ items: [summary('task-1', 'downloading'), summary('task-2')], nextPageToken: null }],
+      pageParams: [undefined],
+    })
+    queryClient.setQueryData(['download-task', 'task-1'], detail('task-1', 'pausing'))
+
+    applyLiveDownloadTasks(queryClient, [live('task-1', 60)])
+
+    const pages = queryClient.getQueryData(listKey) as { pages: Array<{ items: DownloadTaskListItem[] }> }
+    const [first, second] = pages.pages[0]?.items ?? []
+    expect(first?.status.progress.download.bytes).toBe(60)
+    expect(first?.status.runtime).toEqual({ phase: 'downloading', etaSeconds: 9, torrent: { peers: 3 } })
+    expect(second?.status.progress.download.bytes).toBe(10)
+    const task = queryClient.getQueryData(['download-task', 'task-1']) as DownloadTask
+    expect(task.status.state).toBe('pausing')
+    expect(task.status.progress.download.bytes).toBe(60)
+    expect(task.status.runtime?.peers).toEqual([])
+  })
+
+  it('keeps a detail fetched after the progress was measured, and ignores tasks not on screen', () => {
+    const queryClient = new QueryClient()
+    const fresh = { ...detail('task-1'), status: { ...detail('task-1').status, updatedAt: '2026-07-27T00:20:00.000Z' } }
+    queryClient.setQueryData(['download-task', 'task-1'], fresh)
+    const listKey = [...DOWNLOAD_TASKS_QUERY_KEY, '', '', '']
+    const list = { pages: [{ items: [summary('task-9')], nextPageToken: null }], pageParams: [undefined] }
+    queryClient.setQueryData(listKey, list)
+
+    applyLiveDownloadTasks(queryClient, [live('task-1', 60), { ...live('task-2', 1), runtime: null }])
+    applyLiveDownloadTasks(queryClient, [])
+
+    expect((queryClient.getQueryData(['download-task', 'task-1']) as DownloadTask).status.progress.download.bytes).toBe(
+      10,
+    )
+    expect(queryClient.getQueryData(['download-task', 'task-2'])).toBeUndefined()
+    expect(queryClient.getQueryData(listKey)).toBe(list)
+  })
+
+  it('clears the list runtime when the live task has none', () => {
+    const queryClient = new QueryClient()
+    const listKey = [...DOWNLOAD_TASKS_QUERY_KEY, '', '', '']
+    queryClient.setQueryData(listKey, {
+      pages: [{ items: [summary('task-1')], nextPageToken: null }],
+      pageParams: [undefined],
+    })
+    applyLiveDownloadTasks(queryClient, [{ ...live('task-1', 70), runtime: null }])
+    const pages = queryClient.getQueryData(listKey) as { pages: Array<{ items: DownloadTaskListItem[] }> }
+    expect(pages.pages[0]?.items[0]?.status.runtime).toBeNull()
+    expect(pages.pages[0]?.items[0]?.status.progress.download.bytes).toBe(70)
   })
 })

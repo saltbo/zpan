@@ -2,8 +2,10 @@ package downloader
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,18 +36,71 @@ type wakeDialer interface {
 	DialWake(context.Context) (*websocket.Conn, error)
 }
 
-// WakeListener keeps the downloader's wake socket open and turns each ring
-// into a poll signal. While it is connected the heartbeat reports
+var errWakeNotConnected = errors.New("wake socket not connected")
+
+// hubMessage is a JSON message from the download hub (ADR 0025). The bare text
+// "wake" predates these and is still the ring.
+type hubMessage struct {
+	Type     string   `json:"type"`
+	Features []string `json:"features,omitempty"`
+	TaskID   string   `json:"taskId,omitempty"`
+}
+
+// WakeListener keeps the downloader's socket to the download hub open. It turns
+// each ring into a poll signal, hands each stream ring to onStream, and sends
+// what the downloader reports. While it is connected the heartbeat reports
 // wakeConnected and the server lets the downloader poll at the idle pace.
 type WakeListener struct {
 	dial      func(context.Context) (*websocket.Conn, error)
 	logger    func() *slog.Logger
 	signals   chan struct{}
 	connected atomic.Bool
+	// What the hub's hello offered on the current socket; a server without a
+	// hub sends none, and the downloader then reports over HTTP.
+	progress atomic.Bool
+	stream   atomic.Bool
+	onStream func(taskID string)
+	writeMu  sync.Mutex
+	conn     *websocket.Conn
 }
 
 func NewWakeListener(dial func(context.Context) (*websocket.Conn, error), logger func() *slog.Logger) *WakeListener {
 	return &WakeListener{dial: dial, logger: logger, signals: make(chan struct{}, 1)}
+}
+
+// OnStream sets what a stream ring calls; set it before Run.
+func (l *WakeListener) OnStream(fn func(taskID string)) { l.onStream = fn }
+
+// ProgressReady is whether the hub takes progress on the open socket.
+func (l *WakeListener) ProgressReady() bool { return l.connected.Load() && l.progress.Load() }
+
+// StreamReady is whether the hub rings this downloader when a player waits for
+// a piece, so streaming need not poll while nobody plays.
+func (l *WakeListener) StreamReady() bool { return l.connected.Load() && l.stream.Load() }
+
+// SendJSON writes one message on the open socket.
+func (l *WakeListener) SendJSON(value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return l.write(data)
+}
+
+func (l *WakeListener) write(data []byte) error {
+	l.writeMu.Lock()
+	defer l.writeMu.Unlock()
+	if l.conn == nil {
+		return errWakeNotConnected
+	}
+	_ = l.conn.SetWriteDeadline(time.Now().Add(wakeWriteTimeout))
+	return l.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+func (l *WakeListener) setConn(conn *websocket.Conn) {
+	l.writeMu.Lock()
+	defer l.writeMu.Unlock()
+	l.conn = conn
 }
 
 // Signals delivers one value per pending poll request; rings that arrive
@@ -83,12 +138,16 @@ func (l *WakeListener) Run(ctx context.Context) {
 			continue
 		}
 		backoff = wakeMinBackoff
+		l.setConn(conn)
 		l.connected.Store(true)
 		// Poll now so the server learns the socket is up and relaxes the pace.
 		l.signal()
 		l.logger().Info("wake socket connected")
 		err = l.serve(ctx, conn)
 		l.connected.Store(false)
+		l.progress.Store(false)
+		l.stream.Store(false)
+		l.setConn(nil)
 		if ctx.Err() != nil {
 			return
 		}
@@ -129,8 +188,7 @@ func (l *WakeListener) serve(ctx context.Context, conn *websocket.Conn) error {
 			case <-done:
 				return
 			case <-ticker.C:
-				_ = conn.SetWriteDeadline(time.Now().Add(wakeWriteTimeout))
-				if err := conn.WriteMessage(websocket.TextMessage, []byte(pingMessage)); err != nil {
+				if err := l.write([]byte(pingMessage)); err != nil {
 					_ = conn.Close()
 					return
 				}
@@ -148,9 +206,31 @@ func (l *WakeListener) serve(ctx context.Context, conn *websocket.Conn) error {
 			}
 			return err
 		}
-		if string(data) == wakeMessage {
-			l.logger().Debug("woken by server")
-			l.signal()
+		l.handle(data)
+	}
+}
+
+func (l *WakeListener) handle(data []byte) {
+	switch string(data) {
+	case wakeMessage:
+		l.logger().Debug("woken by server")
+		l.signal()
+		return
+	case "pong":
+		return
+	}
+	var message hubMessage
+	if err := json.Unmarshal(data, &message); err != nil {
+		return
+	}
+	switch message.Type {
+	case "hello":
+		l.progress.Store(slices.Contains(message.Features, "progress"))
+		l.stream.Store(slices.Contains(message.Features, "stream"))
+		l.logger().Info("download hub ready", "features", message.Features)
+	case "stream":
+		if message.TaskID != "" && l.onStream != nil {
+			l.onStream(message.TaskID)
 		}
 	}
 }

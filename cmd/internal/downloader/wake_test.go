@@ -2,11 +2,13 @@ package downloader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -225,5 +227,104 @@ func TestTaskRunnerPollsAtOnceWhenRung(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// [spec: download-tasks/progress-pacing]
+// [spec: download-tasks/stream-ring]
+func TestWakeListenerSpeaksTheHubProtocol(t *testing.T) {
+	withFastWakeTimings(t)
+	received := make(chan string, 8)
+	outgoing := make(chan string, 8)
+	upgrader := websocket.Upgrader{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		go func() {
+			for msg := range outgoing {
+				if msg == "close" {
+					_ = conn.Close()
+					return
+				}
+				_ = conn.WriteMessage(websocket.TextMessage, []byte(msg))
+			}
+		}()
+		for {
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			if string(data) != pingMessage {
+				received <- string(data)
+			}
+		}
+	}))
+	defer server.Close()
+	defer close(outgoing)
+
+	api, err := client.New(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener := NewWakeListener(api.DialWake, quietLogger)
+	streams := make(chan string, 2)
+	listener.OnStream(func(taskID string) { streams <- taskID })
+	if err := listener.SendJSON(map[string]string{"type": "progress"}); !errors.Is(err, errWakeNotConnected) {
+		t.Fatalf("expected a send before connecting to fail, got %v", err)
+	}
+	runUntilCleanup(t, listener)
+	waitSignal(t, listener)
+
+	// Before the hello the server is taken to have no hub features.
+	if listener.ProgressReady() || listener.StreamReady() {
+		t.Fatal("expected no features before the hello")
+	}
+	outgoing <- `{"type":"hello","features":["progress","stream"]}`
+	waitFor(t, func() bool { return listener.ProgressReady() && listener.StreamReady() })
+
+	if err := listener.SendJSON(progressMessage{Type: "progress", Reports: []progressReport{{TaskID: "t1", Kind: progressKindDownload}}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case msg := <-received:
+		if !strings.Contains(msg, `"taskId":"t1"`) {
+			t.Fatalf("unexpected message %s", msg)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected the progress message")
+	}
+
+	outgoing <- `not json`
+	outgoing <- `{"type":"stream"}`
+	outgoing <- `{"type":"stream","taskId":"t1"}`
+	select {
+	case id := <-streams:
+		if id != "t1" {
+			t.Fatalf("unexpected stream ring %q", id)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected the stream ring")
+	}
+
+	// A dropped socket forgets what the hub offered.
+	outgoing <- "close"
+	waitSignal(t, listener)
+	waitFor(t, func() bool { return !listener.ProgressReady() })
+}
+
+func TestTaskRunnerPollsWhenASlotFrees(t *testing.T) {
+	runner := NewTaskRunnerWithAPI(testRunnerConfig(t), &recordingAPI{})
+	runner.wake = NewWakeListener(nil, quietLogger)
+	if _, ok := runner.startTask(context.Background(), "task"); !ok {
+		t.Fatal("expected the task to start")
+	}
+	runner.finish("task")
+	select {
+	case <-runner.wake.Signals():
+	default:
+		t.Fatal("expected a poll signal once the slot freed")
 	}
 }

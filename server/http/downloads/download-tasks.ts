@@ -21,6 +21,7 @@ import {
   getDownloadTaskTimeline,
   listDownloadTaskItems,
   listDownloadTasks,
+  openDownloadViewerSocket,
   performDownloadTaskAction,
   updateDownloadTask,
 } from '../../usecases/downloads/downloads'
@@ -429,6 +430,34 @@ export const downloaderTasksRoute = createRouter().openapi(downloaderTaskListRou
     },
     200,
   )
+})
+
+const liveSocketRoute = authRoute(
+  { scopes: [AuthorizationScope.DOWNLOAD_TASKS_READ] },
+  {
+    operationId: 'openDownloadTasksLiveSocket',
+    summary: 'Receive live download progress',
+    description: [
+      "Upgrades to a WebSocket that carries the live progress of the workspace's running download tasks while their downloaders report it. Send `ping` every 30 seconds to keep it open; the server answers `pong`.",
+      '',
+      'The server sends `{"type":"progress","tasks":[{"id","state","progress","runtime","updatedAt"}]}` for the tasks whose progress changed. Status changes, and the tasks themselves, still come from the task endpoints and the `/api/events` stream; those carry progress saved at most a minute ago. Deployments other than Cloudflare Workers answer 501, and their downloaders save progress every ten seconds.',
+    ].join('\n'),
+    tags: ['Download Tasks'],
+    method: 'get',
+    path: '/',
+    responses: {
+      101: { description: 'Switched to the live progress WebSocket' },
+      401: errorResponse('Unauthorized'),
+      426: errorResponse('Not a WebSocket upgrade'),
+      501: errorResponse('This deployment has no live sockets'),
+    },
+  },
+)
+
+export const downloadTasksLiveRoute = createRouter().openapi(liveSocketRoute, async (c) => {
+  const orgId = c.get('orgId')
+  if (!orgId) throw unauthorized()
+  return openDownloadViewerSocket(c.get('deps'), c.req.raw, orgId)
 })
 
 export default downloadTasksRoute

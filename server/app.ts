@@ -17,7 +17,7 @@ import { serveAvatarBlob } from './http/avatar-blobs'
 import backgroundJobs from './http/background-jobs'
 import { addRegisteredBetterAuthOpenApiOperations, DOWNLOADER_DEVICE_FLOW_TAG } from './http/better-auth-openapi'
 import { configz } from './http/configz'
-import downloadTasks, { downloaderTasksRoute } from './http/downloads/download-tasks'
+import downloadTasks, { downloaderTasksRoute, downloadTasksLiveRoute } from './http/downloads/download-tasks'
 import downloaders, { downloaderSelfRoute } from './http/downloads/downloaders'
 import { events } from './http/events'
 import ihostConfig from './http/image-hosting/config'
@@ -394,6 +394,7 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
   app.route('/api/torrents', workspaceTorrents)
   app.route('/api/media', media)
   app.route('/api/downloads/tasks', downloadTasks)
+  app.route('/api/downloads/live', downloadTasksLiveRoute)
   app.route('/api/events', events)
   app.route('/api/downloads/downloaders', downloaderSelfRoute)
   app.route('/api/downloads/downloaders', downloaderTasksRoute)
@@ -518,6 +519,7 @@ export type MediaLibrariesRoute = typeof mediaLibraries
 export type MediaRoute = typeof media
 export type DownloadTasksRoute = typeof downloadTasks
 export type EventsRoute = typeof events
+export type DownloadTasksLiveRoute = typeof downloadTasksLiveRoute
 export type DownloadersRoute = typeof downloaders
 export type DownloaderSelfRoute = typeof downloaderSelfRoute
 export type DownloaderTasksRoute = typeof downloaderTasksRoute

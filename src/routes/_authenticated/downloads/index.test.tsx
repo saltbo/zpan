@@ -52,6 +52,8 @@ vi.mock('@/components/files/hooks/use-files-query', () => ({
   useFilesQuery: () => ({ data: { items: [] }, isLoading: false }),
 }))
 
+vi.mock('@/hooks/useDownloadTasksLive', () => ({ useDownloadTasksLive: () => {} }))
+
 vi.mock('@/lib/api', async (importOriginal) => ({
   ApiError: (await importOriginal<typeof import('@/lib/api')>()).ApiError,
   createDownloadTask: vi.fn(),

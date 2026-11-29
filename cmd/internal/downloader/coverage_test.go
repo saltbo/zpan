@@ -523,7 +523,7 @@ func TestDirectoryUploadSuccessCreatesTree(t *testing.T) {
 			Upload: testUploadInstructions("session", 1, uploadServer.URL),
 		},
 	}
-	uploader := NewUploader(api, nil)
+	uploader := NewUploader(api, nil, nil)
 	id, err := uploader.Upload(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), clientTaskWithUploadToken("task-1", "uploading"), Result{
 		Path:  root,
 		Name:  "album",
@@ -585,7 +585,7 @@ func TestUploadObjectSlicesTailPartAndMissingETag(t *testing.T) {
 	defer uploadServer.Close()
 
 	path := writeTempFile(t, "hello")
-	uploader := NewUploader(&recordingAPI{}, nil)
+	uploader := NewUploader(&recordingAPI{}, nil, nil)
 	_, err := uploader.uploadObjectSlices(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), clientTaskWithUploadToken("task-1", "uploading"), client.ObjectDraft{
 		ID: "object-1",
 		Upload: &client.ObjectUploadInstructions{

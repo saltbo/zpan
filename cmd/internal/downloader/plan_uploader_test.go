@@ -338,7 +338,7 @@ func moviePlan(t *testing.T, dir string, video string) UploadPlan {
 func TestUploadPlanCreatesTheMovieFolder(t *testing.T) {
 	drive := newFakeDrive(t)
 	drive.add("", "Movies", true, "")
-	uploader := NewUploader(drive, nil)
+	uploader := NewUploader(drive, nil, nil)
 
 	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.1080p.mkv"))})
 	if err != nil {
@@ -374,7 +374,7 @@ func TestUploadPlanReusesTheFolderAndFollowsTheVideosNewName(t *testing.T) {
 	drive.add("", "Movies", true, "")
 	folder := drive.add("Movies", "big buck bunny (2008)", true, "")
 	drive.add("Movies/big buck bunny (2008)", "bbb.mkv", false, "first version")
-	uploader := NewUploader(drive, nil)
+	uploader := NewUploader(drive, nil, nil)
 
 	id, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.mkv"))})
 	if err != nil {
@@ -398,7 +398,7 @@ func TestUploadPlanUsesAFolderAnotherTaskCreatedFirst(t *testing.T) {
 	drive := newFakeDrive(t)
 	drive.add("", "Movies", true, "")
 	drive.raceFolder = "Big Buck Bunny (2008)"
-	uploader := NewUploader(drive, nil)
+	uploader := NewUploader(drive, nil, nil)
 
 	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.mkv"))}); err != nil {
 		t.Fatal(err)
@@ -414,7 +414,7 @@ func TestUploadPlanKeepsExistingSidecars(t *testing.T) {
 	drive.add("", "Movies", true, "")
 	drive.add("Movies", "Big Buck Bunny (2008)", true, "")
 	poster := drive.add("Movies/Big Buck Bunny (2008)", "bbb-poster.jpg", false, "their poster")
-	uploader := NewUploader(drive, nil)
+	uploader := NewUploader(drive, nil, nil)
 
 	if _, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: new(moviePlan(t, t.TempDir(), "bbb.mkv"))}); err != nil {
 		t.Fatal(err)
@@ -435,7 +435,7 @@ func TestUploadPlanFallsBackWhenTheFolderNameIsAFile(t *testing.T) {
 	drive := newFakeDrive(t)
 	drive.add("", "Movies", true, "")
 	drive.add("Movies", "Big Buck Bunny (2008)", false, "a file")
-	uploader := NewUploader(drive, nil)
+	uploader := NewUploader(drive, nil, nil)
 	download := writeTempFile(t, "video")
 	plan := moviePlan(t, t.TempDir(), "bbb.mkv")
 
@@ -500,7 +500,7 @@ func TestUploadPlanDeletesWhatItCreatedOnFailure(t *testing.T) {
 	drive.add("", "Movies", true, "")
 	plan := moviePlan(t, t.TempDir(), "bbb.mkv")
 	plan.Files[1].Sidecar.Video = "missing.mkv"
-	uploader := NewUploader(drive, nil)
+	uploader := NewUploader(drive, nil, nil)
 
 	_, err := uploader.Upload(context.Background(), discardLogger(), planTask(), Result{Plan: &plan})
 	if err == nil || errors.Is(err, context.Canceled) {

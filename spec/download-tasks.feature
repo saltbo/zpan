@@ -40,10 +40,44 @@ Feature: Remote download tasks
     Then matching statuses are returned and invalid statuses are rejected
 
   @download-tasks/downloader-wake @api
-  Scenario: Work for a downloader rings its wake socket
-    Given a downloader that keeps a wake socket open
-    When a task is queued, or a task it holds is paused, canceled or deleted
-    Then the server rings the downloaders that can act on it, and an idle one that streams torrents keeps the idle pace
+  Scenario: Work for a downloader rings its socket
+    Given a downloader that keeps a socket open to the server
+    When a task is queued, or a task it holds is paused, canceled, deleted or suspended for lack of credits
+    Then the server rings the downloaders that can act on it, and a downloader with an open socket keeps the idle pace even while it works
+
+  @download-tasks/live-progress @api
+  Scenario: Downloaders report progress over their socket
+    Given a downloader whose socket the server takes progress on
+    When it reports the progress of its running tasks there every few seconds
+    Then members viewing the workspace's downloads receive that progress as it arrives
+    And the task's saved progress changes at most once a minute, when its phase changes, or when the bytes pulled owe another credit unit
+
+  @download-tasks/live-progress-scope @api
+  Scenario: Live progress reaches only the task's own workspace
+    Given members of two workspaces viewing their downloads
+    When a downloader reports progress for a task of one workspace
+    Then only that workspace's members receive it
+    And a report for a task the downloader does not hold, or for a stage the task has left, changes nothing
+
+  @download-tasks/live-progress-page @web
+  Scenario: The Downloads page shows progress as it arrives
+    Given the Downloads page of a workspace with a running task
+    When live progress for the task arrives
+    Then the task's row and details show it without reloading
+
+  @download-tasks/progress-pacing @downloader
+  Scenario: A downloader reports progress sparingly
+    Given a downloader running tasks
+    When the server takes progress on its socket
+    Then it sends the latest progress of all its tasks there every two seconds in one message
+    But when the server has no socket it reports each task over the API at most every ten seconds
+
+  @download-tasks/stream-ring @api @downloader
+  Scenario: A waiting player rings the downloader filling the torrent
+    Given a downloader with an open socket filling a torrent that streams
+    When a player waits for a piece nobody has uploaded yet
+    Then the server rings that downloader, which reads the wanted pieces at once
+    And while no player wants a piece it reads them only when rung, or once a minute
 
   @download-tasks/ssrf-guard @api
   Scenario: Internal-host source URLs are rejected
