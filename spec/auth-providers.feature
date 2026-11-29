@@ -104,3 +104,10 @@ Feature: Auth providers
     Given an admin
     When they create an OIDC provider with no discoveryUrl
     Then the API responds 400
+
+  @auth-providers/email-collapsed @web
+  Scenario: Many providers fold the email form
+    Given more than three enabled sign-in providers
+    When a visitor opens sign-in, even before the site config has loaded
+    Then the email form is folded behind "Sign in with email"
+    And choosing it opens the form

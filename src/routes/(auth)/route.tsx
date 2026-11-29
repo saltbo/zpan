@@ -1,18 +1,15 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
-import { PreferenceControls } from '@/components/layout/preference-controls'
+import { AuthLayout } from '@/components/auth/auth-layout'
 
 export const Route = createFileRoute('/(auth)')({
-  component: AuthLayout,
+  component: AuthRoute,
 })
 
-/** Sign-in, sign-up, and password pages need no session, so they carry language and theme themselves. */
-function AuthLayout() {
+/** Sign-in, sign-up, and password pages share one layout, which carries language and theme because they need no session. */
+function AuthRoute() {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex justify-end p-2 sm:p-4">
-        <PreferenceControls />
-      </header>
+    <AuthLayout>
       <Outlet />
-    </div>
+    </AuthLayout>
   )
 }
