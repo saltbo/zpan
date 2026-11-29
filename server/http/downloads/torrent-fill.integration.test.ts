@@ -1918,6 +1918,47 @@ describe('admin eviction of a download that stopped', () => {
     })
   }
 
+  it('refuses to evict a stopped torrent that a download takes over or a file comes to hold meanwhile', async () => {
+    const { ctx, a, torrentId, taskId } = await stoppedFill('cancel')
+    const [entry] = await listEntries(ctx.db, a.orgId)
+    await ctx.app.request(`/api/torrents/${entry.id}`, { method: 'DELETE', headers: a.headers })
+    await age(ctx.db, taskId)
+    const read = ctx.deps.torrents.getForAdmin.bind(ctx.deps.torrents)
+
+    // A download takes it over between the read and the claim.
+    const takeover = vi.spyOn(ctx.deps.torrents, 'getForAdmin').mockImplementationOnce(async (id, stillSince) => {
+      const seen = await read(id, stillSince)
+      await ctx.deps.torrents.setSource(id, { taskId: 'next-task', downloaderId: 'dl' }, new Date())
+      return seen
+    })
+    const changed = await evict(ctx.app, a.headers, torrentId)
+    expect(changed.status).toBe(409)
+    expect(JSON.stringify(await changed.json())).toContain('TORRENT_CHANGED')
+    takeover.mockRestore()
+
+    // A workspace comes to hold it between the read and the claim.
+    await ctx.db.run(sql`UPDATE torrents SET source_task_id = ${taskId} WHERE id = ${torrentId}`)
+    vi.spyOn(ctx.deps.torrents, 'getForAdmin').mockImplementationOnce(async (id, stillSince) => {
+      const seen = await read(id, stillSince)
+      await ctx.deps.workspaceTorrents.insert({
+        orgId: a.orgId,
+        torrentId: id,
+        infoHash: seen?.infoHash as string,
+        source: 'stremthru',
+        sourceUri: `magnet:?xt=urn:btih:${seen?.infoHash}`,
+        displayName: null,
+        taskId: null,
+        status: 'active',
+        createdBy: { type: 'api_key', ref: 'key-1', issuer: null },
+        now: new Date(),
+      })
+      return seen
+    })
+    const held = await evict(ctx.app, a.headers, torrentId)
+    expect(held.status).toBe(409)
+    expect(JSON.stringify(await held.json())).toContain('TORRENT_HELD')
+  })
+
   it('keeps refusing a stopped download for the grace period, while its last uploads may still land', async () => {
     const { ctx, a, torrent, torrentId } = await stoppedFill('cancel')
     const [entry] = await listEntries(ctx.db, a.orgId)
