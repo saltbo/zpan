@@ -12,16 +12,16 @@ import (
 
 func TestWakeURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://drive.example.com/": "wss://drive.example.com/api/downloads/downloaders/me/wake-socket",
-		"http://localhost:8222":      "ws://localhost:8222/api/downloads/downloaders/me/wake-socket",
-		"https://example.com/sub/":   "wss://example.com/sub/api/downloads/downloaders/me/wake-socket",
+		"https://drive.example.com/": "wss://drive.example.com/api/downloads/downloaders/me/socket",
+		"http://localhost:8222":      "ws://localhost:8222/api/downloads/downloaders/me/socket",
+		"https://example.com/sub/":   "wss://example.com/sub/api/downloads/downloaders/me/socket",
 	} {
-		got, err := wakeURL(in)
+		got, err := hubURL(in)
 		if err != nil || got != want {
-			t.Fatalf("wakeURL(%q) = %q, %v; want %q", in, got, err, want)
+			t.Fatalf("hubURL(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	if _, err := wakeURL("ftp://example.com"); err == nil {
+	if _, err := hubURL("ftp://example.com"); err == nil {
 		t.Fatal("expected an unsupported scheme error")
 	}
 }
@@ -29,7 +29,7 @@ func TestWakeURL(t *testing.T) {
 func TestDialWakeAuthenticatesWithTheDownloaderToken(t *testing.T) {
 	upgrader := websocket.Upgrader{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != WakePath || r.Header.Get("Authorization") != "Bearer secret" {
+		if r.URL.Path != HubSocketPath || r.Header.Get("Authorization") != "Bearer secret" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -46,7 +46,7 @@ func TestDialWakeAuthenticatesWithTheDownloaderToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn, err := c.DialWake(context.Background())
+	conn, err := c.DialHub(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestDialWakeAuthenticatesWithTheDownloaderToken(t *testing.T) {
 	}
 
 	bad, _ := New(server.URL, "wrong")
-	if _, err := bad.DialWake(context.Background()); err == nil || errors.Is(err, ErrWakeUnavailable) {
+	if _, err := bad.DialHub(context.Background()); err == nil || errors.Is(err, ErrHubUnavailable) {
 		t.Fatalf("expected an authentication error, got %v", err)
 	}
 }
@@ -68,10 +68,10 @@ func TestDialWakeReportsAServerWithoutWakeSockets(t *testing.T) {
 			w.WriteHeader(status)
 		}))
 		c, _ := New(server.URL, "secret")
-		_, err := c.DialWake(context.Background())
+		_, err := c.DialHub(context.Background())
 		server.Close()
-		if !errors.Is(err, ErrWakeUnavailable) {
-			t.Fatalf("status %d: expected ErrWakeUnavailable, got %v", status, err)
+		if !errors.Is(err, ErrHubUnavailable) {
+			t.Fatalf("status %d: expected ErrHubUnavailable, got %v", status, err)
 		}
 	}
 }

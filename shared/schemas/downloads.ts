@@ -280,9 +280,10 @@ export const downloaderHeartbeatSchema = z.object({
   downloadBps: int64Schema().default(0),
   uploadBps: int64Schema().default(0),
   freeDiskBytes: int64Schema().default(0),
-  // The downloader holds an open wake socket (GET /api/downloads/downloaders/me/wake-socket),
-  // so the server rings it when work arrives instead of it polling fast.
-  wakeConnected: z.boolean().optional(),
+  // The downloader holds its socket to the download hub open
+  // (GET /api/downloads/downloaders/me/socket), so the server rings it when
+  // work arrives instead of it polling fast.
+  socketConnected: z.boolean().optional(),
 })
 
 export const downloaderHeartbeatResponseSchema = z.object({
@@ -523,16 +524,8 @@ export type DownloadProgressReport = z.infer<typeof downloadProgressReportSchema
 
 // Downloader → hub: `{ type: 'progress', reports }`, at most 100 reports.
 
-// What the hub offers a downloader, sent once when its socket opens. A server
-// that sends no hello takes progress only over HTTP.
-export const DOWNLOADER_LIVE_FEATURES = ['progress', 'stream'] as const
-export type DownloaderLiveFeature = (typeof DOWNLOADER_LIVE_FEATURES)[number]
-
-// Hub → downloader. The bare text `wake` (a heartbeat request) predates these
-// and is still what rings a downloader.
-export type DownloaderHubMessage =
-  | { type: 'hello'; features: DownloaderLiveFeature[] }
-  | { type: 'stream'; taskId: string }
+// Hub → downloader, besides the bare text `wake` that asks for a heartbeat.
+export type DownloaderHubMessage = { type: 'stream'; taskId: string }
 
 // Hub → browser: the live part of each task that changed.
 export const downloadTaskLiveSchema = z.object({

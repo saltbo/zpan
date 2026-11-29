@@ -256,9 +256,9 @@ func TestStreamerReadsWantsOnlyWhenRungWhileNobodyPlays(t *testing.T) {
 	api := &countingStreamAPI{state: client.TorrentStreamState{PieceLength: 4, PieceCount: 6, ReadaheadBytes: 64, MaxChunkBytes: 64}}
 	prepared := 0
 	runner := NewTaskRunnerWithAPI(testRunnerConfig(t), &recordingAPI{})
-	runner.wake = NewWakeListener(nil, quietLogger)
-	runner.wake.connected.Store(true)
-	runner.wake.stream.Store(true)
+	runner.hub = NewHubSocket(nil, quietLogger)
+	runner.hub.connected.Store(true)
+	runner.hub.connected.Store(true)
 	streamer := newTestStreamer(fx, api, &prepared)
 	streamer.rung = make(chan struct{}, 1)
 	streamer.ringable = runner.streamRingable
@@ -288,7 +288,7 @@ func TestStreamerReadsWantsOnlyWhenRungWhileNobodyPlays(t *testing.T) {
 	waitFor(t, func() bool { return api.reads.Load() >= 5 })
 
 	// Without rings it polls at the fast pace.
-	runner.wake.stream.Store(false)
+	runner.hub.connected.Store(false)
 	api.setWants(nil)
 	before := api.reads.Load()
 	waitFor(t, func() bool { return api.reads.Load() >= before+3 })

@@ -216,7 +216,7 @@ type Heartbeat struct {
 	DownloadBps        int64    `json:"downloadBps"`
 	UploadBps          int64    `json:"uploadBps"`
 	FreeDiskBytes      int64    `json:"freeDiskBytes"`
-	WakeConnected      bool     `json:"wakeConnected"`
+	SocketConnected    bool     `json:"socketConnected"`
 }
 
 type HeartbeatResult struct {
@@ -506,7 +506,7 @@ func heartbeatRequestBody(heartbeat Heartbeat) openapi.RecordDownloaderHeartbeat
 		Platform:           heartbeat.Platform,
 		UploadBps:          &heartbeat.UploadBps,
 		Version:            heartbeat.Version,
-		WakeConnected:      &heartbeat.WakeConnected,
+		SocketConnected:    &heartbeat.SocketConnected,
 	}
 }
 
@@ -523,9 +523,9 @@ func createDownloaderRequestBody(req CreateDownloaderRequest) openapi.CreateDown
 			Hostname           string                                          `json:"hostname"`
 			MaxConcurrentTasks int                                             `json:"maxConcurrentTasks"`
 			Platform           string                                          `json:"platform"`
+			SocketConnected    *bool                                           `json:"socketConnected,omitempty"`
 			UploadBps          *int64                                          `json:"uploadBps,omitempty"`
 			Version            string                                          `json:"version"`
-			WakeConnected      *bool                                           `json:"wakeConnected,omitempty"`
 		}{
 			Arch:               req.Heartbeat.Arch,
 			Capabilities:       req.Heartbeat.Capabilities,

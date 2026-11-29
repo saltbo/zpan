@@ -49,7 +49,7 @@ describe('createDownloadHubGateway', () => {
   })
 
   it('hands an upgrade to the object as the authenticated downloader or viewer, or returns null without a hub', async () => {
-    const upgrade = new Request('https://zpan.test/api/downloads/downloaders/me/wake-socket', {
+    const upgrade = new Request('https://zpan.test/api/downloads/downloaders/me/socket', {
       headers: {
         Authorization: 'Bearer secret',
         Cookie: 'session=secret',

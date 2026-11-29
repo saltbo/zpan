@@ -45,7 +45,7 @@ type TaskRunner struct {
 	downloader *Manager
 	uploader   *Uploader
 	seeds      *SeedManager
-	wake       *WakeListener
+	hub        *HubSocket
 	progress   *progressReporter
 	geoIP      *geoip.DB
 	logger     *slog.Logger
@@ -103,10 +103,10 @@ func NewTaskRunnerWithAPI(cfg config.Config, api apiClient) *TaskRunner {
 		attempts: map[string]int{},
 	}
 	var channel progressChannel
-	if dialer, ok := api.(wakeDialer); ok {
-		runner.wake = NewWakeListener(dialer.DialWake, func() *slog.Logger { return runner.logger })
-		runner.wake.OnStream(runner.ringStream)
-		channel = runner.wake
+	if dialer, ok := api.(hubDialer); ok {
+		runner.hub = NewHubSocket(dialer.DialHub, func() *slog.Logger { return runner.logger })
+		runner.hub.OnStream(runner.ringStream)
+		channel = runner.hub
 	}
 	runner.progress = newProgressReporter(api, channel)
 	runner.uploader = NewUploader(api, runner.setTaskTransferSpeed, runner.progress)
@@ -120,7 +120,7 @@ func (w *TaskRunner) Run(ctx context.Context) error {
 }
 
 // RunGraceful drains when drainCtx ends: it takes no new tasks, closes the
-// wake socket, stops tasks that are still downloading, and lets uploads finish
+// hub socket, stops tasks that are still downloading, and lets uploads finish
 // for up to cfg.ShutdownTimeout. When forceCtx ends, or the grace period runs
 // out, every remaining task stops and is reported interrupted so the server
 // can run it again.
@@ -187,12 +187,12 @@ func (w *TaskRunner) RunGraceful(drainCtx, forceCtx context.Context) error {
 	var wakeSignals <-chan struct{}
 	wakeCtx, stopWake := context.WithCancel(runCtx)
 	defer stopWake()
-	if w.wake != nil {
-		wakeSignals = w.wake.Signals()
+	if w.hub != nil {
+		wakeSignals = w.hub.Signals()
 		wakeDone := make(chan struct{})
 		go func() {
 			defer close(wakeDone)
-			w.wake.Run(wakeCtx)
+			w.hub.Run(wakeCtx)
 		}()
 		defer func() {
 			stopWake()
@@ -862,8 +862,8 @@ func (w *TaskRunner) finish(taskID string) {
 		w.wg.Done()
 		// A slot is free: poll now so queued work starts without waiting for
 		// the idle pace.
-		if w.wake != nil {
-			w.wake.signal()
+		if w.hub != nil {
+			w.hub.signal()
 		}
 	}
 }
@@ -1035,7 +1035,7 @@ func (w *TaskRunner) heartbeat() client.Heartbeat {
 		DownloadBps:        speeds.downloadBps,
 		UploadBps:          speeds.uploadBps,
 		FreeDiskBytes:      freeDiskBytes,
-		WakeConnected:      w.wake != nil && w.wake.Connected(),
+		SocketConnected:    w.hub != nil && w.hub.Connected(),
 	}
 }
 

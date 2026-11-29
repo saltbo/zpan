@@ -20,12 +20,12 @@ import (
 
 func quietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func withFastWakeTimings(t *testing.T) {
+func withFastHubTimings(t *testing.T) {
 	t.Helper()
-	ping, read, minB, unavailable := wakePingInterval, wakeReadTimeout, wakeMinBackoff, wakeUnavailableRetry
-	wakePingInterval, wakeReadTimeout, wakeMinBackoff, wakeUnavailableRetry = 20*time.Millisecond, time.Second, 10*time.Millisecond, time.Hour
+	ping, read, minB, unavailable := hubPingInterval, hubReadTimeout, hubMinBackoff, hubUnavailableRetry
+	hubPingInterval, hubReadTimeout, hubMinBackoff, hubUnavailableRetry = 20*time.Millisecond, time.Second, 10*time.Millisecond, time.Hour
 	t.Cleanup(func() {
-		wakePingInterval, wakeReadTimeout, wakeMinBackoff, wakeUnavailableRetry = ping, read, minB, unavailable
+		hubPingInterval, hubReadTimeout, hubMinBackoff, hubUnavailableRetry = ping, read, minB, unavailable
 	})
 }
 
@@ -33,9 +33,9 @@ func testRunnerConfig(t *testing.T) config.Config {
 	return config.Config{Engine: "http", DownloadDir: t.TempDir(), StateDir: t.TempDir(), MaxConcurrentTasks: 1}
 }
 
-// runUntilCleanup stops the listener before withFastWakeTimings restores the
+// runUntilCleanup stops the listener before withFastHubTimings restores the
 // timings it reads.
-func runUntilCleanup(t *testing.T, listener *WakeListener) {
+func runUntilCleanup(t *testing.T, listener *HubSocket) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -49,7 +49,7 @@ func runUntilCleanup(t *testing.T, listener *WakeListener) {
 	})
 }
 
-func waitSignal(t *testing.T, l *WakeListener) {
+func waitSignal(t *testing.T, l *HubSocket) {
 	t.Helper()
 	select {
 	case <-l.Signals():
@@ -70,7 +70,7 @@ func waitFor(t *testing.T, cond func() bool) {
 }
 
 func TestWakeListenerTurnsRingsIntoPollSignals(t *testing.T) {
-	withFastWakeTimings(t)
+	withFastHubTimings(t)
 	rings := make(chan string, 4)
 	var pings, connections atomic.Int32
 	upgrader := websocket.Upgrader{}
@@ -108,7 +108,7 @@ func TestWakeListenerTurnsRingsIntoPollSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := NewWakeListener(api.DialWake, quietLogger)
+	listener := NewHubSocket(api.DialHub, quietLogger)
 	runUntilCleanup(t, listener)
 
 	// Connecting asks for a poll so the server learns the socket is up.
@@ -129,11 +129,11 @@ func TestWakeListenerTurnsRingsIntoPollSignals(t *testing.T) {
 }
 
 func TestWakeListenerBacksOffWhenTheServerHasNoWakeSocket(t *testing.T) {
-	withFastWakeTimings(t)
+	withFastHubTimings(t)
 	var dials atomic.Int32
-	listener := NewWakeListener(func(context.Context) (*websocket.Conn, error) {
+	listener := NewHubSocket(func(context.Context) (*websocket.Conn, error) {
 		dials.Add(1)
-		return nil, fmt.Errorf("%w: 404", client.ErrWakeUnavailable)
+		return nil, fmt.Errorf("%w: 404", client.ErrHubUnavailable)
 	}, quietLogger)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -157,9 +157,9 @@ func TestWakeListenerBacksOffWhenTheServerHasNoWakeSocket(t *testing.T) {
 }
 
 func TestWakeListenerRetriesTransientDialErrors(t *testing.T) {
-	withFastWakeTimings(t)
+	withFastHubTimings(t)
 	var dials atomic.Int32
-	listener := NewWakeListener(func(context.Context) (*websocket.Conn, error) {
+	listener := NewHubSocket(func(context.Context) (*websocket.Conn, error) {
 		dials.Add(1)
 		return nil, fmt.Errorf("connection refused")
 	}, quietLogger)
@@ -169,20 +169,20 @@ func TestWakeListenerRetriesTransientDialErrors(t *testing.T) {
 
 func TestTaskRunnerReportsTheWakeSocketInItsHeartbeat(t *testing.T) {
 	runner := NewTaskRunnerWithAPI(testRunnerConfig(t), &recordingAPI{})
-	if runner.wake != nil {
-		t.Fatal("an API without DialWake gets no wake listener")
+	if runner.hub != nil {
+		t.Fatal("an API without DialHub gets no wake listener")
 	}
-	if runner.heartbeat().WakeConnected {
-		t.Fatal("expected wakeConnected false without a listener")
+	if runner.heartbeat().SocketConnected {
+		t.Fatal("expected socketConnected false without a listener")
 	}
-	runner.wake = NewWakeListener(nil, quietLogger)
-	runner.wake.connected.Store(true)
-	if !runner.heartbeat().WakeConnected {
-		t.Fatal("expected wakeConnected true while the socket is up")
+	runner.hub = NewHubSocket(nil, quietLogger)
+	runner.hub.connected.Store(true)
+	if !runner.heartbeat().SocketConnected {
+		t.Fatal("expected socketConnected true while the socket is up")
 	}
 
 	api, _ := client.New("https://example.com", "token")
-	if NewTaskRunnerWithAPI(testRunnerConfig(t), api).wake == nil {
+	if NewTaskRunnerWithAPI(testRunnerConfig(t), api).hub == nil {
 		t.Fatal("the real client gets a wake listener")
 	}
 }
@@ -202,7 +202,7 @@ func TestTaskRunnerPollsAtOnceWhenRung(t *testing.T) {
 	api := &countingHeartbeatAPI{heartbeats: make(chan client.Heartbeat, 4)}
 	runner := NewTaskRunnerWithAPI(testRunnerConfig(t), api)
 	runner.logger = quietLogger()
-	runner.wake = NewWakeListener(func(ctx context.Context) (*websocket.Conn, error) {
+	runner.hub = NewHubSocket(func(ctx context.Context) (*websocket.Conn, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}, quietLogger)
@@ -222,7 +222,7 @@ func TestTaskRunnerPollsAtOnceWhenRung(t *testing.T) {
 	}
 	expectHeartbeat()
 	// The server asked for the next poll in an hour; a ring polls now.
-	runner.wake.signal()
+	runner.hub.signal()
 	expectHeartbeat()
 	cancel()
 	if err := <-done; err != nil {
@@ -233,7 +233,7 @@ func TestTaskRunnerPollsAtOnceWhenRung(t *testing.T) {
 // [spec: download-tasks/progress-pacing]
 // [spec: download-tasks/stream-ring]
 func TestWakeListenerSpeaksTheHubProtocol(t *testing.T) {
-	withFastWakeTimings(t)
+	withFastHubTimings(t)
 	received := make(chan string, 8)
 	outgoing := make(chan string, 8)
 	upgrader := websocket.Upgrader{}
@@ -269,21 +269,16 @@ func TestWakeListenerSpeaksTheHubProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listener := NewWakeListener(api.DialWake, quietLogger)
+	listener := NewHubSocket(api.DialHub, quietLogger)
 	streams := make(chan string, 2)
 	listener.OnStream(func(taskID string) { streams <- taskID })
-	if err := listener.SendJSON(map[string]string{"type": "progress"}); !errors.Is(err, errWakeNotConnected) {
+	if err := listener.SendJSON(map[string]string{"type": "progress"}); !errors.Is(err, errHubNotConnected) {
 		t.Fatalf("expected a send before connecting to fail, got %v", err)
 	}
 	runUntilCleanup(t, listener)
 	waitSignal(t, listener)
 
-	// Before the hello the server is taken to have no hub features.
-	if listener.ProgressReady() || listener.StreamReady() {
-		t.Fatal("expected no features before the hello")
-	}
-	outgoing <- `{"type":"hello","features":["progress","stream"]}`
-	waitFor(t, func() bool { return listener.ProgressReady() && listener.StreamReady() })
+	waitFor(t, listener.Connected)
 
 	if err := listener.SendJSON(progressMessage{Type: "progress", Reports: []progressReport{{TaskID: "t1", Kind: progressKindDownload}}}); err != nil {
 		t.Fatal(err)
@@ -309,21 +304,20 @@ func TestWakeListenerSpeaksTheHubProtocol(t *testing.T) {
 		t.Fatal("expected the stream ring")
 	}
 
-	// A dropped socket forgets what the hub offered.
+	// A dropped socket asks for a poll so the heartbeat reports it.
 	outgoing <- "close"
 	waitSignal(t, listener)
-	waitFor(t, func() bool { return !listener.ProgressReady() })
 }
 
 func TestTaskRunnerPollsWhenASlotFrees(t *testing.T) {
 	runner := NewTaskRunnerWithAPI(testRunnerConfig(t), &recordingAPI{})
-	runner.wake = NewWakeListener(nil, quietLogger)
+	runner.hub = NewHubSocket(nil, quietLogger)
 	if _, ok := runner.startTask(context.Background(), "task"); !ok {
 		t.Fatal("expected the task to start")
 	}
 	runner.finish("task")
 	select {
-	case <-runner.wake.Signals():
+	case <-runner.hub.Signals():
 	default:
 		t.Fatal("expected a poll signal once the slot freed")
 	}

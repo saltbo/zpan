@@ -169,7 +169,7 @@ func (w *TaskRunner) ringStream(taskID string) {
 }
 
 func (w *TaskRunner) streamRingable() bool {
-	return w.wake != nil && w.wake.StreamReady()
+	return w.hub != nil && w.hub.Connected()
 }
 
 func (s *torrentStreamer) run(ctx context.Context) {
