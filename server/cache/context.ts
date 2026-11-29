@@ -7,18 +7,32 @@ export interface CacheEvent {
   durationMs: number
 }
 
-const cacheEvents = new AsyncLocalStorage<CacheEvent[]>()
+interface CacheRequestState {
+  events: CacheEvent[]
+  invalidatedAt: Map<string, number>
+}
+
+const cacheState = new AsyncLocalStorage<CacheRequestState>()
 
 export function runWithCacheEvents<T>(callback: () => T): T {
-  return cacheEvents.run([], callback)
+  return cacheState.run({ events: [], invalidatedAt: new Map() }, callback)
 }
 
 export function recordCacheEvent(event: CacheEvent): void {
-  cacheEvents.getStore()?.push(event)
+  cacheState.getStore()?.events.push(event)
 }
 
 export function currentCacheEvents(): readonly CacheEvent[] {
-  return cacheEvents.getStore() ?? []
+  return cacheState.getStore()?.events ?? []
+}
+
+export function recordCacheInvalidation(namespace: string, at: number): void {
+  cacheState.getStore()?.invalidatedAt.set(namespace, at)
+}
+
+/** When the current request last invalidated a namespace, if it did. */
+export function cacheInvalidatedAt(namespace: string): number | undefined {
+  return cacheState.getStore()?.invalidatedAt.get(namespace)
 }
 
 export function cacheServerTiming(): string | null {

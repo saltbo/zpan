@@ -23,10 +23,20 @@ export interface DistributedCacheBackend {
   delete(key: string): Promise<void>
 }
 
+export interface CacheLoadOptions {
+  /** Entries stored before this time (ms since epoch) are treated as missing. */
+  notBefore?: number
+}
+
 export interface CacheService {
   readonly mode: CacheMode
   get<T>(policy: CachePolicy<T>, key: string): Promise<CacheResult<T> | undefined>
-  getOrLoad<T>(policy: CachePolicy<T>, key: string, loader: () => Promise<T>): Promise<CacheResult<T>>
+  getOrLoad<T>(
+    policy: CachePolicy<T>,
+    key: string,
+    loader: () => Promise<T>,
+    options?: CacheLoadOptions,
+  ): Promise<CacheResult<T>>
   replace<T>(policy: CachePolicy<T>, key: string, value: T): Promise<void>
   invalidate<T>(policy: CachePolicy<T>, key: string): Promise<void>
 }
