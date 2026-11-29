@@ -1,18 +1,19 @@
-import { DEFAULT_SITE_NAME, SignupMode } from '@shared/constants'
+import { SignupMode } from '@shared/constants'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ChevronDown } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAuthBrand } from '@/components/auth/auth-brand'
+import { AuthCard, AuthDivider, AuthEmailToggle, AuthFormError } from '@/components/auth/auth-layout'
 import { ProviderCaptcha } from '@/components/captcha/provider-captcha'
 import { OAuthButtons, useOAuthProviders } from '@/components/oauth-buttons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
 import { useSiteConfig } from '@/hooks/use-site-config'
 import { ApiError, getSiteInvitation } from '@/lib/api'
 import { signUp } from '@/lib/auth-client'
+import { isEmailFormCollapsed } from '@/lib/sign-in-email-form'
 
 export const Route = createFileRoute('/(auth)/sign-up')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -28,9 +29,8 @@ function SignUp() {
   const { data: siteConfig, isLoading: configLoading } = useSiteConfig()
   const authSignupMode = siteConfig?.auth.signupMode
   const captcha = siteConfig?.auth.captcha
-  const siteName = siteConfig?.site.name ?? DEFAULT_SITE_NAME
+  const { name, tagline } = useAuthBrand()
   const { providers } = useOAuthProviders()
-  const authProviders = providers
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -38,7 +38,7 @@ function SignUp() {
   const [error, setError] = useState('')
   const [verificationSentTo, setVerificationSentTo] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [formExpanded, setFormExpanded] = useState(providers.length <= 3)
+  const [formExpanded, setFormExpanded] = useState(false)
   const [captchaToken, setCaptchaToken] = useState('')
   const siteInvitationQuery = useQuery({
     queryKey: ['site-invitation', invite],
@@ -65,79 +65,48 @@ function SignUp() {
     !siteInvitationQuery.isLoading &&
     (!siteInvitation || siteInvitation.status !== 'pending')
 
+  const signInLink = (
+    <p>
+      {t('auth.hasAccount')}{' '}
+      <Link to="/sign-in" className="font-medium text-primary hover:underline">
+        {t('auth.signIn')}
+      </Link>
+    </p>
+  )
+
   if (showClosedView) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <div className="w-full max-w-sm space-y-6 p-6">
-          <div className="space-y-2 text-center">
-            <h1 className="text-2xl font-bold">{siteName || DEFAULT_SITE_NAME}</h1>
-            <p className="text-muted-foreground">{t('auth.registrationClosed')}</p>
-          </div>
-          <p className="text-center text-sm text-muted-foreground">
-            {t('auth.hasAccount')}{' '}
-            <Link to="/sign-in" className="underline hover:text-foreground">
-              {t('auth.signIn')}
-            </Link>
-          </p>
-        </div>
-      </div>
-    )
+    return <AuthCard title={t('auth.registrationClosed')} footer={signInLink} />
   }
 
   if (mustUseInvitation && hasInvite && siteInvitationQuery.isLoading) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <div className="w-full max-w-sm space-y-6 p-6">
-          <div className="space-y-2 text-center">
-            <h1 className="text-2xl font-bold">{siteName || DEFAULT_SITE_NAME}</h1>
-            <p className="text-muted-foreground">{t('common.loading')}</p>
-          </div>
-        </div>
-      </div>
-    )
+    return <AuthCard title={t('auth.signUpTitle', { name })} subtitle={t('common.loading')} />
   }
 
   if (showInvalidInviteView) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <div className="w-full max-w-sm space-y-6 p-6">
-          <div className="space-y-2 text-center">
-            <h1 className="text-2xl font-bold">{siteName || DEFAULT_SITE_NAME}</h1>
-            <p className="text-muted-foreground">{t('auth.invalidInvitation')}</p>
-            <p className="text-sm text-muted-foreground">
-              {siteInvitation?.status === 'expired'
-                ? t('auth.invitationExpired')
-                : siteInvitation?.status === 'accepted'
-                  ? t('auth.invitationUsed')
-                  : siteInvitation?.status === 'revoked'
-                    ? t('auth.invitationRevoked')
-                    : inviteError || t('auth.invitationMissing')}
-            </p>
-          </div>
-          <p className="text-center text-sm text-muted-foreground">
-            {t('auth.hasAccount')}{' '}
-            <Link to="/sign-in" className="underline hover:text-foreground">
-              {t('auth.signIn')}
-            </Link>
-          </p>
-        </div>
-      </div>
+      <AuthCard
+        title={t('auth.invalidInvitation')}
+        subtitle={
+          siteInvitation?.status === 'expired'
+            ? t('auth.invitationExpired')
+            : siteInvitation?.status === 'accepted'
+              ? t('auth.invitationUsed')
+              : siteInvitation?.status === 'revoked'
+                ? t('auth.invitationRevoked')
+                : inviteError || t('auth.invitationMissing')
+        }
+        footer={signInLink}
+      />
     )
   }
 
   if (verificationSentTo) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <div className="flex w-full max-w-sm flex-col gap-6 p-6 text-center">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-bold">{t('auth.verifyEmailTitle')}</h1>
-            <p className="text-muted-foreground">{t('auth.verifyEmailSent', { email: verificationSentTo })}</p>
-          </div>
-          <Button asChild variant="outline">
-            <Link to="/sign-in">{t('auth.backToSignIn')}</Link>
-          </Button>
-        </div>
-      </div>
+      <AuthCard title={t('auth.verifyEmailTitle')} subtitle={t('auth.verifyEmailSent', { email: verificationSentTo })}>
+        <Button asChild variant="outline" className="w-full">
+          <Link to="/sign-in">{t('auth.backToSignIn')}</Link>
+        </Button>
+      </AuthCard>
     )
   }
 
@@ -170,102 +139,77 @@ function SignUp() {
     }
   }
 
-  const showDivider = authProviders.length > 0
-
   return (
-    <div className="flex flex-1 items-center justify-center">
-      <div className="w-full max-w-sm space-y-6 p-6">
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-bold">{siteName || DEFAULT_SITE_NAME}</h1>
-          <p className="text-muted-foreground">{t('auth.signUpSubtitle')}</p>
-        </div>
-        <OAuthButtons />
-        {showDivider && (
-          <div className="flex items-center gap-3">
-            <Separator className="flex-1" />
-            <span className="text-xs text-muted-foreground">{t('auth.orDivider')}</span>
-            <Separator className="flex-1" />
+    <AuthCard title={t('auth.signUpTitle', { name })} subtitle={tagline} footer={signInLink}>
+      <OAuthButtons />
+      {providers.length > 0 && <AuthDivider label={t('auth.orDivider')} />}
+      {isEmailFormCollapsed(providers.length, formExpanded) ? (
+        <AuthEmailToggle label={t('auth.signUpWithEmail')} onExpand={() => setFormExpanded(true)} />
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="email">{t('auth.email')}</Label>
+            <Input
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              readOnly={hasValidInvite}
+              autoComplete="email"
+              required
+            />
           </div>
-        )}
-        {authProviders.length > 3 && !formExpanded ? (
-          <button
-            type="button"
-            onClick={() => setFormExpanded(true)}
-            className="flex w-full items-center justify-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            {t('auth.signUpWithEmail')}
-            <ChevronDown className="h-4 w-4" />
-          </button>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {hasValidInvite && siteInvitation && (
+            <p className="text-sm text-muted-foreground">
+              {t('auth.invitationEmailLocked', { email: siteInvitation.email })}
+            </p>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="username">{t('auth.username')}</Label>
+            <Input
+              id="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              pattern="^[a-zA-Z0-9_]{3,30}$"
+              title={t('auth.usernameHint')}
+              autoComplete="username"
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">{t('auth.password')}</Label>
+            <Input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              required
+            />
+          </div>
+          {authSignupMode === SignupMode.INVITE_ONLY && (
             <div className="space-y-2">
-              <Label htmlFor="email">{t('auth.email')}</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                readOnly={hasValidInvite}
-                required
-              />
+              <Label htmlFor="inviteCode">{t('auth.inviteCode')}</Label>
+              <Input id="inviteCode" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} required />
             </div>
-            {hasValidInvite && siteInvitation && (
-              <p className="text-sm text-muted-foreground">
-                {t('auth.invitationEmailLocked', { email: siteInvitation.email })}
-              </p>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="username">{t('auth.username')}</Label>
-              <Input
-                id="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                pattern="^[a-zA-Z0-9_]{3,30}$"
-                title={t('auth.usernameHint')}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">{t('auth.password')}</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            {authSignupMode === SignupMode.INVITE_ONLY && (
-              <div className="space-y-2">
-                <Label htmlFor="inviteCode">{t('auth.inviteCode')}</Label>
-                <Input id="inviteCode" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} required />
-              </div>
-            )}
-            {captcha?.enabled && (
+          )}
+          {captcha?.enabled && (
+            <div className="flex justify-center">
               <ProviderCaptcha provider={captcha.provider} siteKey={captcha.siteKey} onToken={setCaptchaToken} />
-            )}
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={
-                loading ||
-                configLoading ||
-                (mustUseInvitation && !hasValidInvite) ||
-                (captcha?.enabled && !captchaToken)
-              }
-            >
-              {loading ? t('auth.creatingAccount') : t('auth.signUp')}
-            </Button>
-          </form>
-        )}
-        <p className="text-center text-sm text-muted-foreground">
-          {t('auth.hasAccount')}{' '}
-          <Link to="/sign-in" className="underline hover:text-foreground">
-            {t('auth.signIn')}
-          </Link>
-        </p>
-      </div>
-    </div>
+            </div>
+          )}
+          <AuthFormError message={error} />
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={
+              loading || configLoading || (mustUseInvitation && !hasValidInvite) || (captcha?.enabled && !captchaToken)
+            }
+          >
+            {loading ? t('auth.creatingAccount') : t('auth.signUp')}
+          </Button>
+        </form>
+      )}
+    </AuthCard>
   )
 }

@@ -121,3 +121,10 @@ Feature: Branding
     Given an admin with Pro
     When they submit an invalid color, a custom theme missing a color, a wordmark that is too long, or a logo or favicon of the wrong type or size
     Then the API rejects it and names the submitted field that caused it
+
+  @branding/auth-pages @web
+  Scenario: Sign-in carries the site's logo and name
+    Given a site with or without a branded logo and wordmark
+    When a visitor opens sign-in
+    Then the card shows the site's logo, or the ZPan mark when none is set
+    And the site's name, or its wordmark when set, appears once, in the title

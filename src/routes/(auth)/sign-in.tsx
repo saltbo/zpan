@@ -1,18 +1,19 @@
-import { DEFAULT_SITE_NAME, SignupMode } from '@shared/constants'
+import { SignupMode } from '@shared/constants'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAuthBrand } from '@/components/auth/auth-brand'
+import { AuthCard, AuthDivider, AuthEmailToggle, AuthFormError } from '@/components/auth/auth-layout'
 import { ProviderCaptcha } from '@/components/captcha/provider-captcha'
 import { OAuthButtons, useOAuthProviders } from '@/components/oauth-buttons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
 import { useSiteConfig } from '@/hooks/use-site-config'
 import { absoluteAuthCallbackURL } from '@/lib/auth-callback'
 import { authClient, signIn } from '@/lib/auth-client'
 import { isCredentialLoginMethod } from '@/lib/last-login-method'
+import { isEmailFormCollapsed } from '@/lib/sign-in-email-form'
 import { clearSignInRedirect, loadSignInRedirect } from '@/lib/sign-in-redirect'
 
 export const Route = createFileRoute('/(auth)/sign-in')({
@@ -30,14 +31,13 @@ function SignIn() {
   const { data: siteConfig } = useSiteConfig()
   const authSignupMode = siteConfig?.auth.signupMode
   const captcha = siteConfig?.auth.captcha
-  const siteName = siteConfig?.site.name ?? DEFAULT_SITE_NAME
+  const { name, tagline } = useAuthBrand()
   const { providers } = useOAuthProviders()
-  const authProviders = providers
   const [identity, setIdentity] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [formExpanded, setFormExpanded] = useState(providers.length <= 3)
+  const [formExpanded, setFormExpanded] = useState(false)
   const [captchaToken, setCaptchaToken] = useState('')
   const usedCredentialsLast = isCredentialLoginMethod(authClient.getLastUsedLoginMethod())
 
@@ -71,87 +71,77 @@ function SignIn() {
     }
   }
 
-  const showDivider = authProviders.length > 0
+  const signUpLink = authSignupMode !== undefined && authSignupMode !== SignupMode.CLOSED && (
+    <p>
+      {t('auth.noAccount')}{' '}
+      <Link to="/sign-up" search={{ invite: undefined }} className="font-medium text-primary hover:underline">
+        {t('auth.signUp')}
+      </Link>
+    </p>
+  )
 
   return (
-    <div className="flex flex-1 items-center justify-center">
-      <div className="w-full max-w-sm space-y-6 p-6">
-        <div className="space-y-2 text-center">
-          <h1 className="text-2xl font-bold">{siteName || DEFAULT_SITE_NAME}</h1>
-          <p className="text-muted-foreground">{t('auth.signInSubtitle')}</p>
-        </div>
-        <OAuthButtons
-          showLastUsed
-          callbackURL={callbackURL}
-          onSignIn={() => clearSignInRedirect(window.sessionStorage)}
+    <AuthCard title={t('auth.signInTitle', { name })} subtitle={tagline} footer={signUpLink}>
+      <OAuthButtons
+        showLastUsed
+        callbackURL={callbackURL}
+        onSignIn={() => clearSignInRedirect(window.sessionStorage)}
+      />
+      {providers.length > 0 && <AuthDivider label={t('auth.orDivider')} />}
+      {isEmailFormCollapsed(providers.length, formExpanded) ? (
+        <AuthEmailToggle
+          label={t('auth.signInWithEmail')}
+          lastUsedLabel={usedCredentialsLast ? t('auth.lastUsed') : undefined}
+          onExpand={() => setFormExpanded(true)}
         />
-        {showDivider && (
-          <div className="flex items-center gap-3">
-            <Separator className="flex-1" />
-            <span className="text-xs text-muted-foreground">{t('auth.orDivider')}</span>
-            <Separator className="flex-1" />
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="identity">{t('auth.emailOrUsername')}</Label>
+            <Input
+              id="identity"
+              value={identity}
+              onChange={(e) => setIdentity(e.target.value)}
+              placeholder={t('auth.emailOrUsernamePlaceholder')}
+              autoComplete="username"
+              required
+            />
           </div>
-        )}
-        {authProviders.length > 3 && !formExpanded ? (
-          <button
-            type="button"
-            onClick={() => setFormExpanded(true)}
-            className="flex w-full items-center justify-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            {t('auth.signInWithEmail')}
-            <ChevronDown className="h-4 w-4" />
-            {usedCredentialsLast && <span className="text-xs">{t('auth.lastUsed')}</span>}
-          </button>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="identity">{t('auth.emailOrUsername')}</Label>
-              <Input
-                id="identity"
-                value={identity}
-                onChange={(e) => setIdentity(e.target.value)}
-                placeholder={t('auth.emailOrUsernamePlaceholder')}
-                required
-              />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <Link
+                to="/forgot-password"
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                {t('auth.forgotPassword')}
+              </Link>
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">{t('auth.password')}</Label>
-                <Link to="/forgot-password" className="text-xs text-muted-foreground underline hover:text-foreground">
-                  {t('auth.forgotPassword')}
-                </Link>
-              </div>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            {captcha?.enabled && (
+            <Input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </div>
+          {captcha?.enabled && (
+            <div className="flex justify-center">
               <ProviderCaptcha provider={captcha.provider} siteKey={captcha.siteKey} onToken={setCaptchaToken} />
+            </div>
+          )}
+          <AuthFormError message={error} />
+          <Button type="submit" className="relative w-full" disabled={loading || (captcha?.enabled && !captchaToken)}>
+            {loading ? t('auth.signingIn') : t('auth.signIn')}
+            {usedCredentialsLast && (
+              <span className="absolute right-3 text-xs font-normal text-primary-foreground/70">
+                {t('auth.lastUsed')}
+              </span>
             )}
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="relative w-full" disabled={loading || (captcha?.enabled && !captchaToken)}>
-              {loading ? t('auth.signingIn') : t('auth.signIn')}
-              {usedCredentialsLast && (
-                <span className="absolute right-3 text-xs font-normal text-primary-foreground/70">
-                  {t('auth.lastUsed')}
-                </span>
-              )}
-            </Button>
-          </form>
-        )}
-        {authSignupMode !== undefined && authSignupMode !== SignupMode.CLOSED && (
-          <p className="text-center text-sm text-muted-foreground">
-            {t('auth.noAccount')}{' '}
-            <Link to="/sign-up" search={{ invite: undefined }} className="underline hover:text-foreground">
-              {t('auth.signUp')}
-            </Link>
-          </p>
-        )}
-      </div>
-    </div>
+          </Button>
+        </form>
+      )}
+    </AuthCard>
   )
 }
