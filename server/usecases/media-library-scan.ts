@@ -67,8 +67,8 @@ export async function enqueueMediaLibraryScan(
 // Creates the scans the unique index admits and sends their messages. A
 // refused scan may be blocked by a job whose lease lapsed, so those leases are
 // expired and the refused scans tried once more; the usual enqueue, which
-// nothing refuses, pays no extra write. Rows whose send failed are failed at
-// once, so they stop holding the lease.
+// nothing refuses, pays no extra write. Rows that were created but not sent
+// are failed at once, so they stop holding the lease.
 async function createScanJobs(
   deps: Pick<Deps, 'mediaLibraries' | 'backgroundJobs'>,
   scans: ReadonlyArray<{ library: MediaLibraryView; userId: string }>,
@@ -78,16 +78,15 @@ async function createScanJobs(
   const create = (batch: typeof scans) =>
     deps.backgroundJobs.createMany(batch.map(({ library, userId }) => scanJobInput(library, userId)))
   const jobs = await create(scans)
-  if (jobs.length < scans.length) {
-    await deps.mediaLibraries.expireScanLeases(new Date())
-    const created = new Set(jobs.map((job) => (job.metadata as MediaLibraryScanJobRequest).libraryId))
-    jobs.push(...(await create(scans.filter(({ library }) => !created.has(library.id)))))
-  }
-  if (jobs.length === 0) return jobs
   try {
-    await send(jobs.map((job) => scanMessage(job, createdBy)))
+    if (jobs.length < scans.length) {
+      await deps.mediaLibraries.expireScanLeases(new Date())
+      const created = new Set(jobs.map((job) => (job.metadata as MediaLibraryScanJobRequest).libraryId))
+      jobs.push(...(await create(scans.filter(({ library }) => !created.has(library.id)))))
+    }
+    if (jobs.length > 0) await send(jobs.map((job) => scanMessage(job, createdBy)))
   } catch (error) {
-    await deps.backgroundJobs.failMany(jobs, 'The scan could not be queued')
+    if (jobs.length > 0) await deps.backgroundJobs.failMany(jobs, 'The scan could not be queued')
     throw error
   }
   return jobs

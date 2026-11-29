@@ -466,6 +466,33 @@ describe('media libraries API', () => {
     expect((await readIndex(ctx, 'Movies')).feed.items.map((item) => item.title)).toEqual(['Dune'])
   })
 
+  it('fails the scans a sweep chunk created when expiring a lapsed lease fails [spec: media-library/unsent-scan-releases-lease]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    const shows = await ctx.add('', 'Shows', 'folder')
+    const free = await seedLibrary(ctx, movies.id, new Date())
+    const busy = await seedLibrary(ctx, shows.id, new Date(Date.now() - 1000))
+    const stale = await createBackgroundJobRepo(ctx.db).create({
+      orgId: ctx.orgId,
+      userId: ctx.userId,
+      type: 'media_library_scan',
+      metadata: { type: 'media_library_scan', libraryId: busy.id },
+    })
+    await ctx.db.run(
+      sql`UPDATE background_jobs SET updated_at = ${Date.now() - 2 * 60 * 60 * 1000} WHERE id = ${stale.id}`,
+    )
+    vi.spyOn(ctx.deps.mediaLibraries, 'expireScanLeases').mockRejectedValueOnce(new Error('D1 unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+
+    expect(await activeScans(ctx.db, free.id)).toEqual([])
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    expect(await activeScans(ctx.db, free.id)).toHaveLength(1)
+    expect(await activeScans(ctx.db, busy.id)).toHaveLength(1)
+    expect(await activeScans(ctx.db, busy.id)).not.toEqual([{ id: stale.id }])
+  })
+
   it('rejects overlapping libraries and non-folders [spec: media-library/no-nesting]', async () => {
     const ctx = await setup()
     const media = await ctx.add('', 'Media', 'folder')
