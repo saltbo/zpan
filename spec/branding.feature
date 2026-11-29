@@ -143,6 +143,13 @@ Feature: Branding
     When the site has white_label, they choose each option's level and see a sample of real controls change before saving
     And when it does not, the style section shows the Pro badge and an upgrade hint instead of the controls
 
+  @branding/drawer-small-screen @e2e
+  Scenario: The branding drawer fits a phone
+    Given an admin on a 375 or 390 px wide screen
+    When they open the branding drawer
+    Then every field sits inside the drawer with nothing running past its edge
+    And every footer action's label reads in full
+
   @branding/logo-upload @api
   Scenario: A logo is stored as a data URI
     Given an admin with Pro and no public storage

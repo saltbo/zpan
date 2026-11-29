@@ -186,7 +186,7 @@ function FileUploadField({
   const errorId = error ? `${id}-error` : undefined
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <AdminFormLabel htmlFor={id} help={hint}>
         {label}
       </AdminFormLabel>

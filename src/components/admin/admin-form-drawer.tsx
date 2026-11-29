@@ -66,7 +66,9 @@ export function AdminFormDrawer({
     </p>
   ) : null
   const footerContent = footer ? (
-    <SheetFooter className={cn('shrink-0 flex-row items-center justify-end border-t bg-background', footerClassName)}>
+    <SheetFooter
+      className={cn('shrink-0 flex-row flex-wrap items-center justify-end border-t bg-background', footerClassName)}
+    >
       {footer}
     </SheetFooter>
   ) : null
