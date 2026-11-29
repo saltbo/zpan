@@ -40,9 +40,12 @@ vi.mock('@/lib/auth-client', () => ({
   signIn: { email: vi.fn(), username: vi.fn() },
 }))
 
+vi.mock('@/components/layout/preference-controls', () => ({ PreferenceControls: () => null }))
+
 vi.mock('@/components/captcha/provider-captcha', () => ({ ProviderCaptcha: () => null }))
 
 const { Route } = await import('./sign-in')
+const { AuthLayout } = await import('@/components/auth/auth-layout')
 const SignIn = (Route as unknown as { component: () => ReactNode }).component
 
 function siteConfig(overrides: { providers?: number; signupMode?: 'open' | 'invite_only' | 'closed' } = {}) {
@@ -84,6 +87,25 @@ describe('sign-in branding [spec: branding/auth-pages]', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe('/api/site/branding/logo')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('auth.signInTitle(Acme Drive)')
     expect(container.textContent?.match(/Acme Drive/g)).toHaveLength(1)
+  })
+})
+
+describe('auth layout attribution [spec: branding/auth-pages]', () => {
+  it('does not repeat ZPan under a site named ZPan', () => {
+    render(<AuthLayout>content</AuthLayout>)
+    expect(screen.queryByText('common.poweredBy')).toBeNull()
+  })
+
+  it('credits ZPan under a site with its own name', () => {
+    state.branding = { logo_url: null, wordmark_text: 'Acme Drive', hide_powered_by: false }
+    render(<AuthLayout>content</AuthLayout>)
+    expect(screen.getByText('common.poweredBy')).toBeTruthy()
+  })
+
+  it('hides the credit when branding hides it', () => {
+    state.branding = { logo_url: null, wordmark_text: 'Acme Drive', hide_powered_by: true }
+    render(<AuthLayout>content</AuthLayout>)
+    expect(screen.queryByText('common.poweredBy')).toBeNull()
   })
 })
 

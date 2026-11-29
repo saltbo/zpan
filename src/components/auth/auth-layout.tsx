@@ -7,14 +7,14 @@ import { Button } from '@/components/ui/button'
 
 /** The page behind every auth card: the canvas, language and theme in the corner, and what the site runs on. */
 export function AuthLayout({ children }: { children: ReactNode }) {
-  const { hidePoweredBy } = useAuthBrand()
+  const { showPoweredBy } = useAuthBrand()
   return (
     <div className="flex min-h-dvh flex-col bg-canvas">
       <header className="flex justify-end p-2 sm:p-4">
         <PreferenceControls />
       </header>
       <main className="flex flex-1 flex-col items-center justify-center px-4 pb-10">{children}</main>
-      {!hidePoweredBy && (
+      {showPoweredBy && (
         <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">
           <Trans
             i18nKey="common.poweredBy"
