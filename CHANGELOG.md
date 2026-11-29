@@ -156,6 +156,15 @@ be rebuilt.
 > Landing-page shares are now publicly accessible by default unless explicitly
 > configured as private.
 
+### Upgrade steps
+
+Admin analytics start counting when v2.8 first runs. To recover sign-up history and recent activity from before the upgrade, run the backfill once after the upgrade is live, from a checkout of the same version. Run it without `--apply` first to see what it will change, then again with `--apply`:
+
+- D1: `pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite: `pnpm stats:backfill -- --sqlite <path>`
+
+It is safe to rerun. Remote Turso databases are not supported. Skipping it only leaves the analytics before the upgrade blank.
+
 [Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11

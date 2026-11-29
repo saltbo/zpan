@@ -98,7 +98,16 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 > e mudanças de estado usam endpoints de status. Compartilhamentos com landing
 > page agora são públicos por padrão, salvo configuração explícita como privados.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
+### Passos de atualização
+
+A análise administrativa começa a contar quando a v2.8 roda pela primeira vez. Para recuperar o histórico de cadastros e a atividade recente anteriores à atualização, execute o backfill uma vez depois que a atualização estiver no ar, a partir de um checkout da mesma versão. Execute primeiro sem `--apply` para ver o que vai mudar e depois com `--apply`:
+
+- D1: `pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite: `pnpm stats:backfill -- --sqlite <path>`
+
+É seguro executar de novo. Bancos Turso remotos não são suportados. Se você pular esta etapa, só a análise anterior à atualização fica vazia.
+
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11
 
@@ -115,7 +124,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 - Valores padrão de cota são tratados corretamente no formulário administrativo.
 - Falhas de consultas D1 registram toda a cadeia de causas.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
 
 ## v2.7.3 — 2026-06-09
 
@@ -141,7 +150,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 - A versão do app agora é resolvida a partir do `package.json` e injetada em
   tempo de build.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
 
 ## v2.7.2 — 2026-06-07
 
@@ -151,7 +160,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 ### Correções
 - O volume de dados do downloader remoto agora é gravável no Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
 
 ## v2.7.1 — 2026-06-07
 
@@ -162,7 +171,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 - Atribuição de downloader mais confiável e relatório preciso de velocidade de transferência.
 - Exposição da porta de escuta de torrent e uso do hostname do host para downloaders no Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
 
 ## v2.7.0 — 2026-06-06 · Downloads remotos, WebDAV e mais
 
@@ -187,7 +196,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 > **Mudança incompatível:** rotas de API RESTful mais rigorosas; links públicos de download movidos de
 > `/dl/:token` para `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
 
 ## v2.6.2 — 2026-05-11
 
@@ -197,14 +206,14 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 ### Correções
 - Layout da tabela de planos de armazenamento, mascaramento de gift-card e diálogos de checkout/histórico de pedidos.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
 
 ## v2.6.1 — 2026-05-10
 
 ### Correções
 - Fluxo de redirecionamento do checkout e exibição da cota de armazenamento na barra lateral.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
 
 ## v2.6.0 — 2026-05-10 · Licenciamento Pro e loja de cotas
 
@@ -223,7 +232,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 - Cobrança movida para o painel admin; unidades de cota, cotas de usuários e avatares no admin.
 - Sincronização em segundo plano do uso de tráfego de nuvem; aplicação do tráfego mensal em links de download.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
 
 ## v2.5.0 — 2026-04-23 · Deploy em qualquer lugar
 
@@ -237,14 +246,14 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 ### Correções
 - Unificação do design visual entre as abas de configurações e adição de i18n de avatar que faltava.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
 
 ## v2.4.1 — 2026-04-22
 
 ### Correções
 - Resolvido um 404 do Docker na porta 8222 e simplificada a build da imagem.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
 
 ## v2.4.0 — 2026-04-22 · Hospedagem de imagens
 
@@ -260,7 +269,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 
 > **Mudança incompatível:** links públicos unificados sob `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
 
 ## v2.3.0 — 2026-04-21 · Compartilhamento
 
@@ -276,7 +285,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 - Resolução de conflito de nomes no estilo Finder, um 403 correto em senhas de compartilhamento erradas
   e contagens de visualização pública deduplicadas.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
 
 ## v2.2.0 — 2026-04-19 · Equipes
 
@@ -290,7 +299,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 ### Correções
 - Filtragem da lista de equipes e contagem de membros; entrada de Equipes movida para o menu do avatar.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
 
 ## v2.1.0 — 2026-04-14 · Autenticação e onboarding
 
@@ -304,14 +313,14 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 ### Correções
 - Validação de código de convite e renderização da barra lateral no modo escuro.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
 
 ## v2.0.2 — 2026-04-12
 
 ### Recursos
 - Layout responsivo para desktop, tablet e mobile, com prévia adaptativa em mobile.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
 
 ## v2.0.1 — 2026-04-12
 
@@ -322,7 +331,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 - Configuração de deploy e autenticação para Cloudflare Workers (inferência de baseURL/trusted
   origins, `nodejs_compat_v2`).
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
 
 ## v2.0.0 — 2026-04-12 · Reescrita em TypeScript
 
@@ -337,7 +346,7 @@ Para reverter, restaure o backup completo e implante a versão anterior. Não te
 ### Correções
 - Busca global no servidor (acionada com Enter) e renderização de prévia de mídia.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
 
 ---
 

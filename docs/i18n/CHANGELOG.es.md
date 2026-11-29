@@ -100,7 +100,16 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 > Los recursos con página de presentación son públicos por defecto salvo que se
 > configuren explícitamente como privados.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
+### Pasos de actualización
+
+La analítica de administración empieza a contar cuando v2.8 se ejecuta por primera vez. Para recuperar el historial de registros y la actividad reciente anteriores a la actualización, ejecuta el backfill una vez cuando la actualización esté en marcha, desde una copia del repositorio de la misma versión. Ejecútalo primero sin `--apply` para ver qué cambiará y después con `--apply`:
+
+- D1: `pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite: `pnpm stats:backfill -- --sqlite <path>`
+
+Se puede volver a ejecutar sin riesgo. No admite bases de datos Turso remotas. Si lo omites, solo queda vacía la analítica anterior a la actualización.
+
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11
 
@@ -119,7 +128,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 - Los valores de cuota predeterminados se procesan correctamente en administración.
 - Los fallos de consultas D1 registran toda la cadena de causas.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
 
 ## v2.7.3 — 2026-06-09
 
@@ -147,7 +156,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 - La versión de la app ahora se resuelve desde `package.json` y se inyecta en
   tiempo de compilación.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
 
 ## v2.7.2 — 2026-06-07
 
@@ -157,7 +166,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 ### Correcciones
 - El volumen de datos del descargador remoto ahora es escribible en Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
 
 ## v2.7.1 — 2026-06-07
 
@@ -168,7 +177,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 - Asignación de descargadores más fiable e informes precisos de velocidad de transferencia.
 - Exposición del puerto de escucha de torrents y uso del nombre de host del anfitrión para los descargadores en Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
 
 ## v2.7.0 — 2026-06-06 · Descargas remotas, WebDAV y más
 
@@ -193,7 +202,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 > **Cambio incompatible:** rutas de API RESTful más estrictas; los enlaces de descarga públicos se movieron de
 > `/dl/:token` a `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
 
 ## v2.6.2 — 2026-05-11
 
@@ -203,14 +212,14 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 ### Correcciones
 - Diseño de la tabla de planes de almacenamiento, enmascaramiento de tarjetas de regalo y diálogos de pago/historial de pedidos.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
 
 ## v2.6.1 — 2026-05-10
 
 ### Correcciones
 - Flujo de redirección de pago y visualización de la cuota de almacenamiento en la barra lateral.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
 
 ## v2.6.0 — 2026-05-10 · Licencias Pro y tienda de cuotas
 
@@ -229,7 +238,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 - Se movió la facturación al panel de administración; unidades de cuota, cuotas de usuario y avatares en administración.
 - Sincronización en segundo plano del uso de tráfico en la nube; aplicación del tráfico mensual en los enlaces de descarga.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
 
 ## v2.5.0 — 2026-04-23 · Despliega en cualquier lugar
 
@@ -243,14 +252,14 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 ### Correcciones
 - Se unificó el diseño visual entre las pestañas de configuración y se añadió la i18n de avatar que faltaba.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
 
 ## v2.4.1 — 2026-04-22
 
 ### Correcciones
 - Se resolvió un error 404 de Docker en el puerto 8222 y se simplificó la construcción de la imagen.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
 
 ## v2.4.0 — 2026-04-22 · Alojamiento de imágenes
 
@@ -266,7 +275,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 
 > **Cambio incompatible:** enlaces públicos unificados bajo `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
 
 ## v2.3.0 — 2026-04-21 · Uso compartido
 
@@ -282,7 +291,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 - Resolución de conflictos de nombres al estilo Finder, un 403 correcto cuando las contraseñas de uso compartido son erróneas,
   y conteos de visualizaciones públicas deduplicados.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
 
 ## v2.2.0 — 2026-04-19 · Equipos
 
@@ -296,7 +305,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 ### Correcciones
 - Filtrado de la lista de equipos y conteos de miembros; se movió la entrada de Equipos al menú del avatar.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
 
 ## v2.1.0 — 2026-04-14 · Autenticación e incorporación
 
@@ -310,14 +319,14 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 ### Correcciones
 - Validación de códigos de invitación y renderizado del modo oscuro en la barra lateral.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
 
 ## v2.0.2 — 2026-04-12
 
 ### Funcionalidades
 - Diseño responsivo para escritorio, tableta y móvil, con vista previa adaptativa en móvil.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
 
 ## v2.0.1 — 2026-04-12
 
@@ -328,7 +337,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 - Configuración de despliegue y autenticación para Cloudflare Workers (inferencia de baseURL/orígenes
   de confianza, `nodejs_compat_v2`).
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
 
 ## v2.0.0 — 2026-04-12 · Reescritura en TypeScript
 
@@ -343,7 +352,7 @@ Para revertir, restaura la copia de seguridad completa y despliega la versión a
 ### Correcciones
 - Búsqueda global del lado del servidor (se activa con Enter) y renderizado de vistas previas multimedia.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
 
 ---
 

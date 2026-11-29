@@ -95,7 +95,16 @@
 > リソースの status エンドポイントを使用します。ランディングページ形式の共有は、
 > 明示的に非公開へ設定しない限り、デフォルトで公開アクセス可能になりました。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
+### アップグレード手順
+
+管理分析は v2.8 の初回起動時から集計を始めます。アップグレード前の登録履歴と最近のアクティビティを復元するには、アップグレードの公開後に同じバージョンのチェックアウトからバックフィルを 1 回実行します。まず `--apply` なしで変更内容を確認し、次に `--apply` を付けて実行します：
+
+- D1：`pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite：`pnpm stats:backfill -- --sqlite <path>`
+
+再実行しても安全です。リモートの Turso データベースには対応していません。実行しない場合は、アップグレード前の分析が空になるだけです。
+
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11
 
@@ -111,7 +120,7 @@
 - 管理フォームでデフォルトのクォータ値を正しく処理。
 - D1 クエリ失敗時に根本原因のチェーンを記録。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
 
 ## v2.7.3 — 2026-06-09
 
@@ -136,7 +145,7 @@
 - アプリのバージョンを `package.json` から解決し、ビルド時に注入するように
   しました。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
 
 ## v2.7.2 — 2026-06-07
 
@@ -146,7 +155,7 @@
 ### 修正
 - リモートダウンローダーのデータボリュームが Docker で書き込み可能になりました。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
 
 ## v2.7.1 — 2026-06-07
 
@@ -157,7 +166,7 @@
 - ダウンローダーの割り当てをより確実にし、転送速度のレポートを正確化。
 - torrent のリッスンポートを公開し、Docker のダウンローダーでホストのホスト名を使用するようにしました。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
 
 ## v2.7.0 — 2026-06-06 · リモートダウンロード、WebDAV ほか
 
@@ -182,7 +191,7 @@
 > **破壊的変更：** より厳格な RESTful API ルート。公開ダウンロードリンクが
 > `/dl/:token` から `/r/:token` へ移動。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
 
 ## v2.6.2 — 2026-05-11
 
@@ -192,14 +201,14 @@
 ### 修正
 - ストレージプランのテーブルレイアウト、ギフトカードのマスキング、チェックアウト/注文履歴ダイアログ。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
 
 ## v2.6.1 — 2026-05-10
 
 ### 修正
 - チェックアウトのリダイレクトフローと、サイドバーのストレージクォータ表示。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
 
 ## v2.6.0 — 2026-05-10 · Pro ライセンスとクォータストア
 
@@ -218,7 +227,7 @@
 - Billing を管理パネルへ移動。管理画面でのクォータ単位、ユーザークォータ、アバター。
 - クラウドのトラフィック使用量をバックグラウンド同期。ダウンロードリンクで月間トラフィックを強制。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
 
 ## v2.5.0 — 2026-04-23 · どこへでもデプロイ
 
@@ -232,14 +241,14 @@
 ### 修正
 - 設定タブ全体のビジュアルデザインを統一し、不足していたアバターの i18n を追加。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
 
 ## v2.4.1 — 2026-04-22
 
 ### 修正
 - ポート 8222 での Docker 404 を解消し、イメージビルドを簡素化。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
 
 ## v2.4.0 — 2026-04-22 · 画像ホスティング
 
@@ -255,7 +264,7 @@
 
 > **破壊的変更：** 公開リンクを `/r/:token` の下に統一。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
 
 ## v2.3.0 — 2026-04-21 · 共有
 
@@ -271,7 +280,7 @@
 - Finder スタイルの名前競合解決、共有パスワード誤りでの正しい 403、
   公開ビューカウントの重複排除。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
 
 ## v2.2.0 — 2026-04-19 · チーム
 
@@ -285,7 +294,7 @@
 ### 修正
 - チームリストのフィルタリングとメンバー数。Teams エントリをアバターメニューへ移動。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
 
 ## v2.1.0 — 2026-04-14 · 認証とオンボーディング
 
@@ -299,14 +308,14 @@
 ### 修正
 - 招待コードの検証と、サイドバーのダークモード描画。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
 
 ## v2.0.2 — 2026-04-12
 
 ### 新機能
 - デスクトップ、タブレット、モバイル向けのレスポンシブレイアウトと、適応的なモバイルプレビュー。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
 
 ## v2.0.1 — 2026-04-12
 
@@ -317,7 +326,7 @@
 - Cloudflare Workers のデプロイと認証設定（baseURL/trusted
   origins の推論、`nodejs_compat_v2`）。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
 
 ## v2.0.0 — 2026-04-12 · TypeScript への書き直し
 
@@ -332,7 +341,7 @@
 ### 修正
 - サーバーサイドのグローバル検索（Enter でトリガー）とメディアプレビューの描画。
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
+[完全なリリースノート ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
 
 ---
 

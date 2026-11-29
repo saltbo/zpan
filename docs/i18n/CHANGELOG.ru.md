@@ -99,7 +99,16 @@
 > Общие ресурсы с лендингом теперь публичны по умолчанию, если явно не указана
 > приватность.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
+### Шаги обновления
+
+Административная аналитика начинает считать с первого запуска v2.8. Чтобы восстановить историю регистраций и недавнюю активность до обновления, один раз выполните backfill после того, как обновление запущено, из checkout той же версии. Сначала запустите без `--apply`, чтобы увидеть изменения, затем с `--apply`:
+
+- D1: `pnpm stats:backfill -- --d1 <your-database> --remote`
+- SQLite: `pnpm stats:backfill -- --sqlite <path>`
+
+Повторный запуск безопасен. Удалённые базы Turso не поддерживаются. Если пропустить этот шаг, пустой останется только аналитика до обновления.
+
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.8.0)
 
 ## v2.7.4 — 2026-06-11
 
@@ -117,7 +126,7 @@
 - Значения квоты по умолчанию корректно обрабатываются в форме администратора.
 - При сбоях запросов D1 журналируется вся цепочка первопричин.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.4)
 
 ## v2.7.3 — 2026-06-09
 
@@ -143,7 +152,7 @@
 - Версия приложения теперь определяется из `package.json` и внедряется на
   этапе сборки.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.3)
 
 ## v2.7.2 — 2026-06-07
 
@@ -153,7 +162,7 @@
 ### Исправления
 - Том данных удалённого загрузчика теперь доступен для записи в Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.2)
 
 ## v2.7.1 — 2026-06-07
 
@@ -164,7 +173,7 @@
 - Более надёжное назначение загрузчиков и точное отображение скорости передачи.
 - Открытие порта прослушивания торрентов и использование хостнейма хоста для загрузчиков в Docker.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.1)
 
 ## v2.7.0 — 2026-06-06 · Удалённые загрузки, WebDAV и многое другое
 
@@ -189,7 +198,7 @@
 > **Несовместимое изменение:** более строгие RESTful-маршруты API; публичные ссылки на загрузку перенесены с
 > `/dl/:token` на `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.7.0)
 
 ## v2.6.2 — 2026-05-11
 
@@ -199,14 +208,14 @@
 ### Исправления
 - Вёрстка таблицы тарифов хранилища, маскирование подарочных карт и диалоги оформления заказа/истории заказов.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.2)
 
 ## v2.6.1 — 2026-05-10
 
 ### Исправления
 - Поток перенаправления при оформлении заказа и отображение квоты хранилища в боковой панели.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.1)
 
 ## v2.6.0 — 2026-05-10 · Pro-лицензирование и магазин квот
 
@@ -225,7 +234,7 @@
 - Раздел биллинга перенесён в административную панель; единицы квот, пользовательские квоты и аватары в админке.
 - Фоновая синхронизация использования облачного трафика; контроль ежемесячного трафика на ссылках загрузки.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.6.0)
 
 ## v2.5.0 — 2026-04-23 · Развёртывание где угодно
 
@@ -239,14 +248,14 @@
 ### Исправления
 - Унифицирован визуальный дизайн на вкладках настроек и добавлена недостающая локализация аватаров.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.5.0)
 
 ## v2.4.1 — 2026-04-22
 
 ### Исправления
 - Устранена ошибка Docker 404 на порту 8222 и упрощена сборка образа.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.1)
 
 ## v2.4.0 — 2026-04-22 · Хостинг изображений
 
@@ -262,7 +271,7 @@
 
 > **Несовместимое изменение:** публичные ссылки унифицированы под `/r/:token`.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.4.0)
 
 ## v2.3.0 — 2026-04-21 · Общий доступ
 
@@ -278,7 +287,7 @@
 - Разрешение конфликтов имён в стиле Finder, корректный код 403 при неверном пароле общего доступа
   и дедупликация счётчиков публичных просмотров.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.3.0)
 
 ## v2.2.0 — 2026-04-19 · Команды
 
@@ -292,7 +301,7 @@
 ### Исправления
 - Фильтрация списка команд и подсчёт участников; вход в раздел команд перенесён в меню аватара.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.2.0)
 
 ## v2.1.0 — 2026-04-14 · Аутентификация и онбординг
 
@@ -306,14 +315,14 @@
 ### Исправления
 - Валидация инвайт-кода и отрисовка боковой панели в тёмной теме.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.1.0)
 
 ## v2.0.2 — 2026-04-12
 
 ### Возможности
 - Адаптивная вёрстка для настольных ПК, планшетов и мобильных устройств с адаптивным мобильным предпросмотром.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.2)
 
 ## v2.0.1 — 2026-04-12
 
@@ -324,7 +333,7 @@
 - Настройка развёртывания и аутентификации для Cloudflare Workers (определение baseURL/доверенных
   источников, `nodejs_compat_v2`).
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.1)
 
 ## v2.0.0 — 2026-04-12 · Переписывание на TypeScript
 
@@ -339,7 +348,7 @@
 ### Исправления
 - Серверный глобальный поиск (срабатывает по Enter) и отрисовка предпросмотра медиа.
 
-[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
+[Полные примечания к выпуску ↗](https://github.com/saltbo/zpan/releases/tag/v2.0.0)
 
 ---
 
