@@ -647,6 +647,8 @@ describe('branding style options', () => {
     form.set('theme_radius', 'rounded')
     form.set('theme_button', 'pill')
     form.set('theme_depth', 'raised')
+    form.set('theme_signin_background', 'spotlight')
+    form.set('theme_wordmark', 'gradient')
     const res = await putBranding(app, headers, form)
     expect(res.status).toBe(402)
 
