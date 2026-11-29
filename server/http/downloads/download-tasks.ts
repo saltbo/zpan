@@ -435,8 +435,8 @@ export const downloaderTasksRoute = createRouter().openapi(downloaderTaskListRou
 const liveSocketRoute = authRoute(
   { scopes: [AuthorizationScope.DOWNLOAD_TASKS_READ] },
   {
-    operationId: 'openDownloadTasksLiveSocket',
-    summary: 'Receive live download progress',
+    operationId: 'getDownloadProgressSocket',
+    summary: 'Open the download progress socket',
     description: [
       "Upgrades to a WebSocket that carries the live progress of the workspace's running download tasks while their downloaders report it. Send `ping` every 30 seconds to keep it open; the server answers `pong`.",
       '',

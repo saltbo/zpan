@@ -71,7 +71,7 @@ async function connect(token: string): Promise<WebSocket> {
 
 async function connectViewer(orgId: string): Promise<WebSocket> {
   const hub = downloadHubStub(testEnv.DOWNLOADER_WAKE as unknown as DownloadHubNamespace)
-  const upgrade = new Request('https://zpan.test/api/downloads/live', {
+  const upgrade = new Request('https://zpan.test/api/downloads/progress-socket', {
     headers: { Upgrade: 'websocket', [VIEWER_ORG_ID_HEADER]: orgId },
   })
   return accept(await hub.fetch(upgrade))

@@ -770,9 +770,11 @@ describe('Download tasks API integration', () => {
     const { app } = await createTestApp({}, { DOWNLOADER_WAKE: namespace })
     const user = await authedHeaders(app, 'live-viewer@example.com')
 
-    expect((await app.request('/api/downloads/live', { headers: { Upgrade: 'websocket' } })).status).toBe(401)
-    expect((await app.request('/api/downloads/live', { headers: user })).status).toBe(426)
-    const opened = await app.request('/api/downloads/live', { headers: { ...user, Upgrade: 'websocket' } })
+    expect((await app.request('/api/downloads/progress-socket', { headers: { Upgrade: 'websocket' } })).status).toBe(
+      401,
+    )
+    expect((await app.request('/api/downloads/progress-socket', { headers: user })).status).toBe(426)
+    const opened = await app.request('/api/downloads/progress-socket', { headers: { ...user, Upgrade: 'websocket' } })
     expect(opened.status).toBe(200)
     const forwarded = fetch.mock.calls[0]?.[0] as Request
     expect(forwarded.headers.get('X-ZPan-Viewer-Org-Id')).toMatch(/^[A-Za-z0-9]+$/)
@@ -781,7 +783,8 @@ describe('Download tasks API integration', () => {
     const { app: plainApp } = await createTestApp()
     const plainUser = await authedHeaders(plainApp, 'live-plain@example.com')
     expect(
-      (await plainApp.request('/api/downloads/live', { headers: { ...plainUser, Upgrade: 'websocket' } })).status,
+      (await plainApp.request('/api/downloads/progress-socket', { headers: { ...plainUser, Upgrade: 'websocket' } }))
+        .status,
     ).toBe(501)
   })
 

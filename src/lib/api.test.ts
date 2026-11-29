@@ -1488,7 +1488,7 @@ describe('api', () => {
 
     it('builds the live download progress socket URL from RPC client', () => {
       const url = downloadTasksLiveUrl()
-      expect(url.pathname).toBe('/api/downloads/live')
+      expect(url.pathname).toBe('/api/downloads/progress-socket')
       expect(url.protocol).toBe(window.location.protocol === 'https:' ? 'wss:' : 'ws:')
     })
 

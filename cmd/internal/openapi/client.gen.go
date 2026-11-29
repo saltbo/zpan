@@ -12041,8 +12041,8 @@ type ClientInterface interface {
 
 	UpdateDownloaderCreditBilling(ctx context.Context, id string, body UpdateDownloaderCreditBillingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OpenDownloadTasksLiveSocket request
-	OpenDownloadTasksLiveSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// GetDownloadProgressSocket request
+	GetDownloadProgressSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDownloadTasks request
 	ListDownloadTasks(ctx context.Context, params *ListDownloadTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -13025,8 +13025,8 @@ func (c *Client) UpdateDownloaderCreditBilling(ctx context.Context, id string, b
 	return c.Client.Do(req)
 }
 
-func (c *Client) OpenDownloadTasksLiveSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOpenDownloadTasksLiveSocketRequest(c.Server)
+func (c *Client) GetDownloadProgressSocket(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDownloadProgressSocketRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -16593,8 +16593,8 @@ func NewUpdateDownloaderCreditBillingRequestWithBody(server string, id string, c
 	return req, nil
 }
 
-// NewOpenDownloadTasksLiveSocketRequest generates requests for OpenDownloadTasksLiveSocket
-func NewOpenDownloadTasksLiveSocketRequest(server string) (*http.Request, error) {
+// NewGetDownloadProgressSocketRequest generates requests for GetDownloadProgressSocket
+func NewGetDownloadProgressSocketRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -16602,7 +16602,7 @@ func NewOpenDownloadTasksLiveSocketRequest(server string) (*http.Request, error)
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/api/downloads/live")
+	operationPath := fmt.Sprintf("/api/downloads/progress-socket")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24078,8 +24078,8 @@ type ClientWithResponsesInterface interface {
 
 	UpdateDownloaderCreditBillingWithResponse(ctx context.Context, id string, body UpdateDownloaderCreditBillingJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDownloaderCreditBillingResponse, error)
 
-	// OpenDownloadTasksLiveSocketWithResponse request
-	OpenDownloadTasksLiveSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpenDownloadTasksLiveSocketResponse, error)
+	// GetDownloadProgressSocketWithResponse request
+	GetDownloadProgressSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDownloadProgressSocketResponse, error)
 
 	// ListDownloadTasksWithResponse request
 	ListDownloadTasksWithResponse(ctx context.Context, params *ListDownloadTasksParams, reqEditors ...RequestEditorFn) (*ListDownloadTasksResponse, error)
@@ -25429,7 +25429,7 @@ func (r UpdateDownloaderCreditBillingResponse) ContentType() string {
 	return ""
 }
 
-type OpenDownloadTasksLiveSocketResponse struct {
+type GetDownloadProgressSocketResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON401      *Error
@@ -25438,7 +25438,7 @@ type OpenDownloadTasksLiveSocketResponse struct {
 }
 
 // Status returns HTTPResponse.Status
-func (r OpenDownloadTasksLiveSocketResponse) Status() string {
+func (r GetDownloadProgressSocketResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -25446,7 +25446,7 @@ func (r OpenDownloadTasksLiveSocketResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r OpenDownloadTasksLiveSocketResponse) StatusCode() int {
+func (r GetDownloadProgressSocketResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -25454,7 +25454,7 @@ func (r OpenDownloadTasksLiveSocketResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OpenDownloadTasksLiveSocketResponse) ContentType() string {
+func (r GetDownloadProgressSocketResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -31145,13 +31145,13 @@ func (c *ClientWithResponses) UpdateDownloaderCreditBillingWithResponse(ctx cont
 	return ParseUpdateDownloaderCreditBillingResponse(rsp)
 }
 
-// OpenDownloadTasksLiveSocketWithResponse request returning *OpenDownloadTasksLiveSocketResponse
-func (c *ClientWithResponses) OpenDownloadTasksLiveSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpenDownloadTasksLiveSocketResponse, error) {
-	rsp, err := c.OpenDownloadTasksLiveSocket(ctx, reqEditors...)
+// GetDownloadProgressSocketWithResponse request returning *GetDownloadProgressSocketResponse
+func (c *ClientWithResponses) GetDownloadProgressSocketWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDownloadProgressSocketResponse, error) {
+	rsp, err := c.GetDownloadProgressSocket(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseOpenDownloadTasksLiveSocketResponse(rsp)
+	return ParseGetDownloadProgressSocketResponse(rsp)
 }
 
 // ListDownloadTasksWithResponse request returning *ListDownloadTasksResponse
@@ -33922,15 +33922,15 @@ func ParseUpdateDownloaderCreditBillingResponse(rsp *http.Response) (*UpdateDown
 	return response, nil
 }
 
-// ParseOpenDownloadTasksLiveSocketResponse parses an HTTP response from a OpenDownloadTasksLiveSocketWithResponse call
-func ParseOpenDownloadTasksLiveSocketResponse(rsp *http.Response) (*OpenDownloadTasksLiveSocketResponse, error) {
+// ParseGetDownloadProgressSocketResponse parses an HTTP response from a GetDownloadProgressSocketWithResponse call
+func ParseGetDownloadProgressSocketResponse(rsp *http.Response) (*GetDownloadProgressSocketResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &OpenDownloadTasksLiveSocketResponse{
+	response := &GetDownloadProgressSocketResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

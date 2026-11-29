@@ -394,7 +394,7 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
   app.route('/api/torrents', workspaceTorrents)
   app.route('/api/media', media)
   app.route('/api/downloads/tasks', downloadTasks)
-  app.route('/api/downloads/live', downloadTasksLiveRoute)
+  app.route('/api/downloads/progress-socket', downloadTasksLiveRoute)
   app.route('/api/events', events)
   app.route('/api/downloads/downloaders', downloaderSelfRoute)
   app.route('/api/downloads/downloaders', downloaderTasksRoute)

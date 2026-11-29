@@ -12,7 +12,7 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 
 vi.mock('@/lib/api', () => ({
-  downloadTasksLiveUrl: () => new URL('ws://localhost/api/downloads/live'),
+  downloadTasksLiveUrl: () => new URL('ws://localhost/api/downloads/progress-socket'),
 }))
 
 vi.mock('@/lib/download-task-cache', () => ({
@@ -60,7 +60,7 @@ describe('useDownloadTasksLive [spec: download-tasks/live-progress-page]', () =>
   it('applies live progress to the caches and keeps the socket alive', () => {
     const { unmount } = renderHook(() => useDownloadTasksLive())
     const socket = WebSocketStub.instances[0]
-    expect(socket?.url.pathname).toBe('/api/downloads/live')
+    expect(socket?.url.pathname).toBe('/api/downloads/progress-socket')
     socket?.emit('open')
 
     const tasks = [{ id: 'task-1' }]
