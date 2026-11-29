@@ -244,6 +244,49 @@ describe('media libraries API', () => {
     expect(await scanJobs(ctx.db, ctx.orgId)).toHaveLength(2)
   })
 
+  it('keeps the index and its ETag when a scan finds the same videos [spec: media-library/unchanged-index-kept]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    await ctx.add('Movies', 'Dune (2021).mkv')
+    expect((await ctx.createLibrary(movies.id)).status).toBe(201)
+    await waitForScans(ctx.db, ctx.orgId)
+    const before = await readIndex(ctx, 'Movies')
+    const dav = await webDavKey(ctx, ['read', 'create', 'update'])
+    const url = `/dav/${ctx.slug}/Movies/library.json`
+    const etag = (await ctx.app.request(url, { headers: dav })).headers.get('ETag') ?? ''
+
+    await ctx.add('Movies', 'notes.txt')
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    const jobs = await waitForScans(ctx.db, ctx.orgId)
+    expect(jobs.map((job) => job.status)).toEqual(['completed', 'completed'])
+    expect(jobs[0]).toMatchObject({ resultMetadata: { matterId: before.matter.id, itemCount: 1 } })
+
+    const after = await readIndex(ctx, 'Movies')
+    expect(after.matter).toEqual(before.matter)
+    expect(objects.has(before.matter.object)).toBe(true)
+    const revalidated = await ctx.app.request(url, { headers: { ...dav, 'If-None-Match': etag } })
+    expect(revalidated.status).toBe(304)
+
+    // A hand edit leaves the videos as they were, so only the index's own
+    // change can tell the scan that its bytes are no longer what it wrote.
+    const edited = await ctx.app.request(url, {
+      method: 'PUT',
+      headers: { ...dav, 'Content-Type': 'application/feed+json' },
+      body: JSON.stringify({ ...before.feed, items: [] }),
+    })
+    expect(edited.status).toBe(204)
+    expect((await readIndex(ctx, 'Movies')).feed.items).toEqual([])
+    await ctx.add('Movies', 'more-notes.txt')
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    expect((await waitForScans(ctx.db, ctx.orgId)).map((job) => job.status)).toEqual([
+      'completed',
+      'completed',
+      'completed',
+    ])
+    const restored = await readIndex(ctx, 'Movies')
+    expect(restored.feed.items.map((item) => item.title)).toEqual(['Dune'])
+  })
+
   it('publishes the tmdb id of a video from its file metadata at the next sweep, and nothing else from it [spec: media-library/index-tmdb-from-metadata]', async () => {
     const ctx = await setup()
     const movies = await ctx.add('', 'Movies', 'folder')

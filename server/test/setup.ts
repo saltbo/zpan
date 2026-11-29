@@ -771,6 +771,8 @@ const APP_SCHEMA_SQL = `
     folder_id TEXT NOT NULL,
     fingerprint TEXT,
     last_scanned_at INTEGER,
+    index_digest TEXT,
+    index_version TEXT,
     created_by_user_id TEXT NOT NULL,
     created_by_actor_type TEXT NOT NULL,
     created_by_actor_ref TEXT,

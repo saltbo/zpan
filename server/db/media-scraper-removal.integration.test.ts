@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { S3Service } from '../adapters/gateways/s3'
 import { createBackgroundJobRepo } from '../adapters/repos/background-job'
 import { createMatterRepo } from '../adapters/repos/matter'
-import { createMediaLibraryRepo } from '../adapters/repos/media-library'
 import { createDeps } from '../composition'
 import { serializeMediaLibraryFeed } from '../domain/media-library'
 import type { Platform } from '../platform/interface'
@@ -108,13 +107,11 @@ describe('removing server-side scraping from a production database', () => {
     const folder = add('', 'Movies', 'folder')
     const video = add('Movies', 'Sintel (2010).mp4')
     const createdBy = { type: 'user' as const, ref: 'user-1', issuer: null }
-    const library = await createMediaLibraryRepo(db).create({
-      orgId: 'org-1',
-      folderId: folder.id,
-      createdByUserId: 'user-1',
-      createdBy,
-    })
-    if (!library) throw new Error('library not created')
+    const library = { id: 'library-1' }
+    sqlite.exec(`
+      INSERT INTO media_libraries (id, org_id, folder_id, created_by_user_id, created_by_actor_type, created_at, updated_at)
+      VALUES ('${library.id}', 'org-1', '${folder.id}', 'user-1', 'user', ${now}, ${now});
+    `)
     sqlite.exec(`
       INSERT INTO media_scrapes (matter_id, org_id, library_id, status, tmdb_type, tmdb_id, language, source, match_key, file_updated_at, scraped_at)
       VALUES ('${video.id}', 'org-1', '${library.id}', 'matched', 'movie', 45745, 'zh-CN', 'search', 'sintel:2010', ${now}, ${now});

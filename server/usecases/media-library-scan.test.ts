@@ -12,6 +12,7 @@ const library: MediaLibraryState = {
   folder: { path: 'Movies', name: 'Movies', trashed: false },
   fingerprint: null,
   lastScannedAt: null,
+  writtenIndex: null,
   scanning: true,
   createdByUserId: 'user-1',
   createdBy: { type: 'user', ref: 'user-1', issuer: null },
