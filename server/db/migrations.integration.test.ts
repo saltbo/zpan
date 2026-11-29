@@ -417,3 +417,53 @@ describe('migration 0115_workspace-torrents-stored-status.sql', () => {
     }
   })
 })
+
+describe('migrations 0117 and 0118: one active scan per media library', () => {
+  const migrations = ['0117_one-active-media-library-scan.sql', '0118_add-active-media-library-scan-index.sql'].map(
+    (name) => readFileSync(join(process.cwd(), 'migrations', name), 'utf-8'),
+  )
+
+  it('fails all but the newest active scan of a library before creating the unique index [spec: media-library/one-active-scan-upgrade]', () => {
+    const db = new Database(':memory:')
+    try {
+      db.exec(`
+        CREATE TABLE background_jobs (
+          id TEXT PRIMARY KEY, org_id TEXT NOT NULL, user_id TEXT NOT NULL, type TEXT NOT NULL,
+          status TEXT NOT NULL, metadata TEXT, error_message TEXT,
+          cancelable INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+          finished_at INTEGER
+        );
+        INSERT INTO background_jobs (id, org_id, user_id, type, status, metadata, created_at, updated_at) VALUES
+          ('old-queued', 'o', 'u', 'media_library_scan', 'queued', '{"type":"media_library_scan","libraryId":"lib-a"}', 1, 1),
+          ('old-running', 'o', 'u', 'media_library_scan', 'running', '{"type":"media_library_scan","libraryId":"lib-a"}', 2, 2),
+          ('newest', 'o', 'u', 'media_library_scan', 'queued', '{"type":"media_library_scan","libraryId":"lib-a"}', 3, 3),
+          ('done', 'o', 'u', 'media_library_scan', 'completed', '{"type":"media_library_scan","libraryId":"lib-a"}', 4, 4),
+          ('other-library', 'o', 'u', 'media_library_scan', 'running', '{"type":"media_library_scan","libraryId":"lib-b"}', 1, 1),
+          ('archive', 'o', 'u', 'archive_extract', 'queued', '{"type":"archive_extract","matterId":"m"}', 1, 1);
+      `)
+
+      for (const migration of migrations) {
+        for (const statement of migration.split('--> statement-breakpoint')) db.exec(statement)
+      }
+
+      expect(
+        db.prepare('SELECT id, status, error_message AS errorMessage FROM background_jobs ORDER BY id').all(),
+      ).toEqual([
+        { id: 'archive', status: 'queued', errorMessage: null },
+        { id: 'done', status: 'completed', errorMessage: null },
+        { id: 'newest', status: 'queued', errorMessage: null },
+        { id: 'old-queued', status: 'failed', errorMessage: 'Superseded by a newer scan of this media library' },
+        { id: 'old-running', status: 'failed', errorMessage: 'Superseded by a newer scan of this media library' },
+        { id: 'other-library', status: 'running', errorMessage: null },
+      ])
+      expect(() =>
+        db.exec(`
+          INSERT INTO background_jobs (id, org_id, user_id, type, status, metadata, created_at, updated_at)
+          VALUES ('second', 'o', 'u', 'media_library_scan', 'queued', '{"type":"media_library_scan","libraryId":"lib-a"}', 5, 5)
+        `),
+      ).toThrow(/UNIQUE constraint failed/)
+    } finally {
+      db.close()
+    }
+  })
+})

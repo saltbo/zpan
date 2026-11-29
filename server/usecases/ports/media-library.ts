@@ -64,6 +64,9 @@ export interface MediaLibraryRepo {
   listForSweep(): Promise<MediaLibrarySweepState[]>
   delete(orgId: string, id: string): Promise<boolean>
   deleteMany(ids: readonly string[]): Promise<void>
+  // Fails every queued or running scan, on the whole instance, whose lease
+  // lapsed before `now`, so a new scan of its library can be queued.
+  expireScanLeases(now: Date): Promise<void>
   recordScan(orgId: string, id: string, scan: { fingerprint: string; scannedAt?: Date }): Promise<void>
   // Cheap change detector over the live subtree, excluding the library.json
   // index. A metadata write bumps updated_at, so it is covered too.

@@ -762,6 +762,9 @@ const APP_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS background_jobs_org_created_idx ON background_jobs(org_id, created_at);
   CREATE INDEX IF NOT EXISTS background_jobs_org_status_idx ON background_jobs(org_id, status);
   CREATE INDEX IF NOT EXISTS background_jobs_org_type_idx ON background_jobs(org_id, type);
+  CREATE UNIQUE INDEX IF NOT EXISTS background_jobs_active_media_library_scan_uniq
+    ON background_jobs(metadata ->> '$.libraryId')
+    WHERE type = 'media_library_scan' AND status IN ('queued', 'running');
   CREATE TABLE IF NOT EXISTS media_libraries (
     id TEXT PRIMARY KEY,
     org_id TEXT NOT NULL REFERENCES organization(id) ON DELETE CASCADE,

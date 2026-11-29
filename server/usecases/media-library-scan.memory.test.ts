@@ -104,6 +104,7 @@ describe('media library scan memory', () => {
     })
     const deps = {
       backgroundJobs: {
+        get: vi.fn(async () => ({ status: 'queued' }) as BackgroundJob),
         update: vi.fn(async (_orgId: string, _id: string, input: Record<string, unknown>) => {
           if (input.progress && !input.status) events.push('renew')
           updates.push(input)

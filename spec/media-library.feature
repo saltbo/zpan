@@ -45,6 +45,25 @@ Feature: Media libraries
     When a rescan is requested
     Then it is rejected until the queued scan's lease expires
 
+  @media-library/one-active-scan @api
+  Scenario: A rescan and the sweep that enqueue at once start one scan
+    Given a media library whose subtree changed
+    When a rescan and the sweep both find no active scan and enqueue one
+    Then exactly one scan job is queued or running for the library
+    And a losing rescan is rejected as a scan in progress, while a losing sweep skips the library without an error
+
+  @media-library/unsent-scan-releases-lease @api
+  Scenario: A scan that cannot be queued does not hold the lease
+    Given a rescan or a sweep whose scan jobs are stored but whose queue send fails
+    When a rescan or the sweep runs again right away
+    Then the stored jobs are failed and the new scans are queued without waiting for the lease
+
+  @media-library/one-active-scan-upgrade @api
+  Scenario: Upgrading keeps the newest of several active scans of one library
+    Given a database holding several queued or running scans of one library
+    When the migrations are applied
+    Then only the newest scan of that library stays active and the others are failed
+
   @media-library/no-nesting @api
   Scenario: Libraries cannot overlap
     Given a folder that is a media library, live or in trash

@@ -2,7 +2,12 @@ import type { BackgroundJob, BackgroundJobStatus } from '@shared/types'
 import { and, count, desc, eq, inArray, lt, or, type SQL, sql } from 'drizzle-orm'
 import { generateId } from '../../../shared/ids'
 import { backgroundJobs, resourceChanges } from '../../db/schema'
-import { executeWriteTransaction, rowsPerInsert } from '../../db/transaction'
+import {
+  D1_MAX_BOUND_PARAMS,
+  executeWriteTransaction,
+  executeWriteTransactionWithResults,
+  rowsPerInsert,
+} from '../../db/transaction'
 import { chunk } from '../../lib/chunk'
 import type { Database } from '../../platform/interface'
 import {
@@ -106,6 +111,18 @@ function newJobRow(input: CreateBackgroundJobInput, now: Date): BackgroundJobRow
   }
 }
 
+function jobChange(orgId: string, id: string, action: string, occurredAt: Date) {
+  return {
+    scopeType: 'organization',
+    scopeId: orgId,
+    resourceType: 'background_job',
+    resourceId: id,
+    changeType: 'upsert',
+    action,
+    occurredAt,
+  } as const
+}
+
 export function createBackgroundJobRepo(db: Database): BackgroundJobRepo {
   async function getRow(orgId: string, id: string): Promise<BackgroundJobRow | null> {
     const rows = await db
@@ -118,29 +135,80 @@ export function createBackgroundJobRepo(db: Database): BackgroundJobRepo {
 
   const repo: BackgroundJobRepo = {
     async create(input) {
-      const [job] = await repo.createMany([input])
-      return job
+      const now = new Date()
+      const row = newJobRow(input, now)
+      await executeWriteTransaction(db, [
+        db.insert(backgroundJobs).values(row),
+        resourceChangeQuery(db, jobChange(row.orgId, row.id, 'created', now)),
+      ])
+      return toBackgroundJob(row)
     },
 
+    // Each chunk inserts its rows, skipping those a unique index on active jobs
+    // rejects, and records a change for exactly the rows it inserted, read back
+    // from the table in the same write.
     async createMany(inputs) {
       const now = new Date()
       const rows = inputs.map((input) => newJobRow(input, now))
-      const changes = rows.map((row) =>
-        resourceChangeRow({
-          scopeType: 'organization',
-          scopeId: row.orgId,
-          resourceType: 'background_job',
-          resourceId: row.id,
-          changeType: 'upsert',
-          action: 'created',
-          occurredAt: now,
-        }),
+      const writes = chunk(rows, rowsPerInsert(rows[0])).flatMap((values) => [
+        db.insert(backgroundJobs).values(values).onConflictDoNothing().returning({ id: backgroundJobs.id }),
+        db.insert(resourceChanges).select(
+          db
+            .select({
+              // NULL takes the next autoincrement sequence.
+              sequence: sql<null>`NULL`.as('sequence'),
+              scopeType: sql<string>`'organization'`.as('scope_type'),
+              scopeId: backgroundJobs.orgId,
+              resourceType: sql<string>`'background_job'`.as('resource_type'),
+              resourceId: backgroundJobs.id,
+              changeType: sql<string>`'upsert'`.as('change_type'),
+              action: sql<string>`'created'`.as('action'),
+              metadata: sql<null>`NULL`.as('metadata'),
+              occurredAt: sql<number>`${now.getTime()}`.as('occurred_at'),
+            })
+            .from(backgroundJobs)
+            .where(
+              and(
+                inArray(
+                  backgroundJobs.id,
+                  values.map((row) => row.id),
+                ),
+                eq(backgroundJobs.createdAt, now),
+              ),
+            ),
+        ),
+      ])
+      const results = await executeWriteTransactionWithResults(
+        db,
+        writes,
+        writes.flatMap((_, i) => (i % 2 === 0 ? [i] : [])),
       )
+      const created = new Set(
+        results.flatMap((result, i) => (i % 2 === 0 ? (result as Array<{ id: string }>).map((row) => row.id) : [])),
+      )
+      return rows.filter((row) => created.has(row.id)).map(toBackgroundJob)
+    },
+
+    async failMany(jobs, errorMessage) {
+      const now = new Date()
+      const changes = jobs.map((job) => resourceChangeRow(jobChange(job.orgId, job.id, 'updated', now)))
       await executeWriteTransaction(db, [
-        ...chunk(rows, rowsPerInsert(rows[0])).map((values) => db.insert(backgroundJobs).values(values)),
+        ...chunk(jobs, D1_MAX_BOUND_PARAMS - 8).map((batch) =>
+          db
+            .update(backgroundJobs)
+            .set({ status: 'failed', errorMessage, cancelable: false, updatedAt: now, finishedAt: now })
+            .where(
+              and(
+                inArray(
+                  backgroundJobs.id,
+                  batch.map((job) => job.id),
+                ),
+                eq(backgroundJobs.status, 'queued'),
+              ),
+            ),
+        ),
         ...chunk(changes, rowsPerInsert(changes[0])).map((values) => db.insert(resourceChanges).values(values)),
       ])
-      return rows.map(toBackgroundJob)
     },
 
     async list(orgId, opts) {

@@ -813,6 +813,20 @@
       "when": 1795922257678,
       "tag": "0116_automatic-storage-backfills",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "6",
+      "when": 1795985697292,
+      "tag": "0117_one-active-media-library-scan",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "6",
+      "when": 1795985715588,
+      "tag": "0118_add-active-media-library-scan-index",
+      "breakpoints": true
     }
   ]
 }

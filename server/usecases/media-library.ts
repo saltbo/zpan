@@ -127,12 +127,16 @@ export async function scanMediaLibrary(
   if (!folder || folder.trashed) {
     throw conflict('The media library folder is in trash or no longer exists', 'MEDIA_LIBRARY_FOLDER_UNAVAILABLE')
   }
-  if (library.scanning) {
-    throw conflict('A scan of this media library is already queued or running', 'MEDIA_LIBRARY_SCAN_IN_PROGRESS')
-  }
-  return enqueueMediaLibraryScan(deps, {
+  if (library.scanning) throw scanInProgress()
+  const job = await enqueueMediaLibraryScan(deps, {
     library: { ...library, folder },
     userId: input.userId,
     createdBy: input.createdBy,
   })
+  if (!job) throw scanInProgress()
+  return job
+}
+
+function scanInProgress() {
+  return conflict('A scan of this media library is already queued or running', 'MEDIA_LIBRARY_SCAN_IN_PROGRESS')
 }
