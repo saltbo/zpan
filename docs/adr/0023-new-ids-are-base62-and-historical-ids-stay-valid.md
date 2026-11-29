@@ -19,3 +19,4 @@ IDs written before v2.9 may contain `_` or `-`, and old `ds_` share links and `i
 - Code that reads IDs accepts both alphabets. Inputs shaped like IDs reject anything outside `A-Za-z0-9_-`.
 - Upgrades never wait on normalization, and the runtime never checks whether it has run.
 - `scripts/normalize-ids.ts` and its tests stay maintained for operators who want uniform IDs and accept the broken links.
+- The handbook's database conventions (`database@1`, 2026-11-27) prefer UUIDv7 for new projects. ZPan is live and keeps Base62. Moving it to UUIDv7 would be one more ID rewrite with the costs above, so it is not planned.

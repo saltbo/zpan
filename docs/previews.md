@@ -1,7 +1,7 @@
 # Worker Previews
 
-Use Cloudflare Workers Builds for production and branch previews. There is no
-separately deployed `zpan-staging` Worker in the target setup.
+Cloudflare Workers Builds deploys production and every branch preview. There is no
+separate staging Worker; previews are the staging environment.
 
 | Builds setting | Value |
 | --- | --- |
@@ -22,19 +22,7 @@ from production migrations. All branches share staging data; incompatible schema
 changes require coordination or a separate database, not concurrent migrations
 against the shared database.
 
-## One-time transition
-
-1. Upgrade dependencies and validate local checks and build output.
-2. Configure Previews Base secrets with the existing **test** credentials. Secrets
-   are not inherited from production. Use `pnpm exec wrangler preview base-config
-   secret put NAME`; do not copy local development secrets into deployed assets.
-3. In Workers Builds, review the existing commands and choose **Set up Worker
-   Previews**. Cloudflare documents this as an irreversible switch of preview model.
-   Apply the settings above and remove old staging environment overrides.
-4. Deploy and verify the new Previews before removing the old Worker. Check
-   login, database and storage isolation, and cross-project integration.
-5. Remove the old `zpan-staging` Worker only after its callers and callback
-   registrations have moved. Preserve staging D1, KV, and R2 data.
+## Keep the staging Preview alive
 
 A Preview URL stays stable while its Preview exists. Keep the Cloud `staging`
 branch active and retain its Preview. Cloudflare can evict least-recently-deployed
@@ -58,7 +46,7 @@ Previews share one staging license binding. Staging Cloud signs it a certificate
 listing the preview hosts it has recently seen, and a new Preview adds its own host
 by refreshing on its first licensing read; ZPan accepts staging-signed
 certificates only for `<label>.saltbo.workers.dev` hosts (see
-[ADR 17](../adr/0017-license-keys-are-hardcoded-with-fixed-scopes.md)).
+[ADR 17](adr/0017-license-keys-are-hardcoded-with-fixed-scopes.md)).
 
 Preview secrets added to Base apply to **new** Previews. Update existing Preview
 secrets explicitly when rotating them.
@@ -204,7 +192,7 @@ the other job types). The API then rejects job creation and retries (archive
 compress and extract), media library creation and media library scans before
 persisting a job, and the file manager hides the archive and media library
 actions. Node/local execution and production Queue handling remain available.
-To prove a change to a background job, follow [Background jobs](../../CONTRIBUTING.md#background-jobs) in
+To prove a change to a background job, follow [Background jobs](../CONTRIBUTING.md#background-jobs) in
 `CONTRIBUTING.md`.
 
 Cloud maintenance is run on demand as described below. ZPan's automatic license

@@ -83,7 +83,7 @@ A code-review-only approval (reading the diff without visiting the preview) is *
 
 ### Background jobs
 
-Previews run no background jobs: they consume no Queue messages ([Preview limitations](docs/deploy/worker-previews.md#preview-limitations)), so `[previews.vars]` in `wrangler.toml` sets `ZPAN_ARCHIVE_JOBS_ENABLED = "false"`. The API then refuses to create jobs, and the file manager hides the archive and media library actions. A change to a job type registered in `JOB_PROCESSORS` (`server/usecases/background-job.ts`) — `archive_compress`, `archive_extract`, `media_library_scan`, `torrent_verify` — is proved on the Workers runtime through the E2E harness instead. The harness runs the app on the local Workers runtime with its queue consumer, a fake ZPan Cloud, and an S3 mock:
+Previews run no background jobs: they consume no Queue messages ([Preview limitations](docs/previews.md#preview-limitations)), so `[previews.vars]` in `wrangler.toml` sets `ZPAN_ARCHIVE_JOBS_ENABLED = "false"`. The API then refuses to create jobs, and the file manager hides the archive and media library actions. A change to a job type registered in `JOB_PROCESSORS` (`server/usecases/background-job.ts`) — `archive_compress`, `archive_extract`, `media_library_scan`, `torrent_verify` — is proved on the Workers runtime through the E2E harness instead. The harness runs the app on the local Workers runtime with its queue consumer, a fake ZPan Cloud, and an S3 mock:
 
 ```sh
 E2E_RUNTIME=cf pnpm e2e <spec>.spec.ts --project=desktop   # archive jobs: pnpm e2e:archive:cf
@@ -165,6 +165,8 @@ pnpm db:reset:d1             # Reset D1 local database (.wrangler)
 ```
 
 Migration files live in `migrations/` at project root. Always commit them.
+
+Create every migration with `pnpm db:generate`, never by writing the `.sql` file or its `migrations/meta/_journal.json` entry by hand. The migrator orders migrations by the journal's `when` timestamp, so a hand-written entry with a guessed timestamp can sort before migrations a database has already applied. That database then skips it silently, while CI, which starts empty, still passes. If drizzle-kit fails for lack of a TTY, pass `--name` or set `CI=true` instead.
 
 ### Storage usage backfill
 

@@ -108,10 +108,12 @@ Faça deploy via GitHub Actions sem gerenciamento de servidor. O plano gratuito 
 1. **Faça um fork** deste repositório
 2. No seu fork, vá em **Settings → Secrets and variables → Actions** e adicione:
    - `CLOUDFLARE_ACCOUNT_ID` — encontrado na barra lateral do [dashboard da Cloudflare](https://dash.cloudflare.com/)
-   - `CLOUDFLARE_API_TOKEN` — crie um [aqui](https://dash.cloudflare.com/profile/api-tokens) com permissões **Workers Scripts:Edit**, **D1:Edit** e **R2 Storage:Edit** (o escopo R2 é necessário para auto-provisionar o bucket de avatar/logo)
+   - `CLOUDFLARE_API_TOKEN` — crie um [aqui](https://dash.cloudflare.com/profile/api-tokens) com permissões **Workers Scripts:Edit**, **D1:Edit**, **Workers KV Storage:Edit** e **R2 Storage:Edit** (o escopo R2 é necessário para auto-provisionar o bucket de avatar/logo)
 3. Vá na aba **Actions**, selecione **Deploy to Cloudflare Workers** e clique em **Run workflow**
 
 Após a configuração inicial, o workflow roda automaticamente toda vez que você sincronizar seu fork com a última release.
+
+O token de deploy é usado apenas pelo GitHub Actions e pelo Wrangler. Domínios personalizados de imagem e um hostname dedicado de WebDAV precisam de permissões extras, descritas no [guia do Cloudflare Workers](https://zpan.space/docs/deployment/cloudflare/).
 
 ### AWS Lambda
 
@@ -123,7 +125,7 @@ Faça deploy via GitHub Actions usando SAM. A Lambda Function URL fornece HTTPS 
    - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`
 3. Vá na aba **Actions**, selecione **Deploy to AWS Lambda** e clique em **Run workflow**
 
-Veja [docs/deploy/aws-lambda.md](../deploy/aws-lambda.md) para instruções completas de configuração e permissões IAM.
+Veja o [guia do AWS Lambda](https://zpan.space/docs/deployment/aws-lambda/) para as permissões IAM e a configuração completa.
 
 ### Docker
 
@@ -153,9 +155,11 @@ Após a inicialização:
 
 > **Importante:** O endpoint de armazenamento precisa ser acessível a partir do **navegador do cliente**, já que os arquivos são enviados diretamente para o S3 via URLs pré-assinadas. Use `http://localhost:9000` para desenvolvimento local, ou a URL pública do seu servidor para produção.
 
+Vercel, Netlify, Azure Functions e Google Cloud Run também são compatíveis. Cada runtime tem um guia completo em [zpan.space](https://zpan.space/docs/).
+
 ## Documentação
 
-- [Contribuindo](../../CONTRIBUTING.md)
+Os guias para usuários, administradores e deploy estão em [zpan.space/docs](https://zpan.space/docs/).
 
 ## v1
 
