@@ -1,8 +1,11 @@
 import {
+  BRANDING_STYLE_OPTIONS,
   BRANDING_THEME_PRESETS,
   type BrandingConfig,
+  type BrandingStyle,
   type BrandingThemeConfig,
   type BrandingThemeValues,
+  DEFAULT_BRANDING_STYLE,
 } from '@shared/types'
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { siteConfigQueryKey, useSiteConfig } from '@/hooks/use-site-config'
@@ -24,6 +27,7 @@ const defaultBranding: BrandingConfig = {
     preset: 'default',
     custom: null,
     configured: false,
+    style: DEFAULT_BRANDING_STYLE,
   },
 }
 
@@ -79,6 +83,22 @@ function applyTheme(values: BrandingThemeValues | null, dark: boolean) {
   root.style.setProperty('--zpan-theme-canvas', dark ? themedDarkValue(values.canvas_color) : values.canvas_color)
 }
 
+/** The `data-zpan-<option>` attributes that carry the style levels, for <html> or a preview container. */
+export function brandingStyleAttributes(style: BrandingStyle): Record<`data-zpan-${keyof BrandingStyle}`, string> {
+  return {
+    'data-zpan-radius': style.radius,
+    'data-zpan-button': style.button,
+    'data-zpan-depth': style.depth,
+  }
+}
+
+function applyStyle(style: BrandingStyle | null) {
+  const root = document.documentElement
+  for (const option of BRANDING_STYLE_OPTIONS) root.removeAttribute(`data-zpan-${option}`)
+  if (!style) return
+  for (const [name, value] of Object.entries(brandingStyleAttributes(style))) root.setAttribute(name, value)
+}
+
 function effectiveThemeValues(theme: BrandingThemeConfig) {
   if (!theme.configured) return null
   if (theme.mode === 'custom') return theme.custom
@@ -104,6 +124,12 @@ function BrandingEffects({ branding }: { branding: BrandingConfig }) {
     return () => applyTheme(null, false)
   }, [theme, dark])
 
+  const { radius, button, depth } = theme.style
+  useEffect(() => {
+    applyStyle({ radius, button, depth })
+    return () => applyStyle(null)
+  }, [radius, button, depth])
+
   return null
 }
 
@@ -128,6 +154,7 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
               }
             : null,
           configured: data.branding.theme.configured,
+          style: data.branding.theme.style,
         },
       }
     : defaultBranding

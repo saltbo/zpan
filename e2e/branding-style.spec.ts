@@ -1,0 +1,98 @@
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import { pairAndApprove, signInAsAdmin, unbindCurrentCloudBinding } from './helpers'
+
+// [spec: branding/style-applied] [spec: branding/style-admin]
+test.describe('Branding style levels', () => {
+  test.afterAll(async () => {
+    await unbindCurrentCloudBinding()
+  })
+
+  test.afterEach(async ({ page }) => {
+    await page.request.delete('/api/site/settings/branding/theme')
+  })
+
+  async function computed(page: Page, target: string | Locator, property: 'borderRadius' | 'boxShadow') {
+    const locator = typeof target === 'string' ? page.locator(target) : target
+    return locator.first().evaluate((el, prop) => getComputedStyle(el)[prop], property)
+  }
+
+  const uploadButton = (page: Page) =>
+    page.getByTestId('page-header').getByRole('button', { name: 'Upload', exact: true })
+
+  // Site config is cached for up to a minute on Workers (memory per isolate and KV
+  // reads), so a saved level can take that long to reach a fresh page load.
+  async function openWithLevels(page: Page, path: string, levels: Record<string, string>) {
+    await expect
+      .poll(
+        async () => {
+          await page.goto(path)
+          return page.locator('html').evaluate((el) => ({ ...el.dataset }))
+        },
+        { timeout: 90_000, intervals: [1_000, 5_000] },
+      )
+      .toMatchObject(levels)
+  }
+
+  async function chooseLevel(page: Page, option: string, level: RegExp) {
+    await page.locator(`#branding-style-${option}`).click()
+    await page.getByRole('option', { name: level }).click()
+  }
+
+  test('@desktop @critical an admin picks levels and every page follows them', async ({ page }) => {
+    test.setTimeout(150_000)
+    await signInAsAdmin(page)
+    await pairAndApprove(page)
+
+    await page.goto('/admin/settings')
+    const brandingRow = page.locator('[data-settings-row]').filter({ hasText: 'Upload the assets users will see' })
+    await brandingRow.getByRole('button', { name: 'Edit' }).click()
+    await expect(page.getByRole('heading', { name: 'Style' })).toBeVisible()
+
+    await chooseLevel(page, 'radius', /^Rounded$/)
+    await chooseLevel(page, 'button', /^Pill$/)
+    await chooseLevel(page, 'depth', /^Flat$/)
+    const sample = page.getByTestId('branding-style-sample')
+    await expect(sample).toHaveAttribute('data-zpan-radius', 'rounded')
+    expect(
+      await computed(
+        page,
+        '[data-testid="branding-style-sample"] [data-slot="button"][data-size="sm"]',
+        'borderRadius',
+      ),
+    ).toBe('9999px')
+
+    const saved = page.waitForResponse(
+      (r) => r.url().includes('/api/site/settings/branding') && r.request().method() === 'PUT',
+    )
+    await page.getByRole('button', { name: 'Save branding' }).click()
+    expect((await saved).status()).toBe(200)
+
+    await openWithLevels(page, '/files', { zpanRadius: 'rounded', zpanButton: 'pill', zpanDepth: 'flat' })
+    const upload = uploadButton(page)
+    await expect(upload).toBeVisible()
+    expect(await computed(page, upload, 'borderRadius')).toBe('9999px')
+    // Icon-only buttons keep the control radius, scaled by the radius level (6px × 1.6).
+    // (The view toggle is joined to its neighbour, so only its outer corners are rounded.)
+    expect(await computed(page, '[aria-label="List view"]', 'borderRadius')).toMatch(/^9\.6px/)
+    // Flat depth: no shadow on an outlined control.
+    expect(await computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow')).not.toMatch(
+      /rgba\(0, 0, 0, 0\.05\)/,
+    )
+  })
+
+  test('@desktop @critical compact corners and raised depth reach a signed-in page', async ({ page }) => {
+    test.setTimeout(150_000)
+    await signInAsAdmin(page)
+    await pairAndApprove(page)
+    const form = { theme_radius: 'compact', theme_depth: 'raised' }
+    const res = await page.request.put('/api/site/settings/branding', { multipart: form })
+    expect(res.status(), await res.text()).toBe(200)
+
+    await openWithLevels(page, '/files', { zpanRadius: 'compact', zpanButton: 'default', zpanDepth: 'raised' })
+    const upload = uploadButton(page)
+    await expect(upload).toBeVisible()
+    expect(await computed(page, upload, 'borderRadius')).toBe('3px')
+    const outlineShadow = await computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow')
+    expect(outlineShadow).toMatch(/0px 2px 6px -1px/)
+  })
+})

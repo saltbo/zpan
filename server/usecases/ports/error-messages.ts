@@ -245,6 +245,7 @@ export const ZH_ERROR_MESSAGES = {
   'SVG images are not allowed': '不允许 SVG 图片',
   'Choose a preset or a custom theme': '请选择预设主题或自定义主题',
   'Choose one of the theme presets': '请选择一个预设主题',
+  'Choose one of the style levels': '请选择一个样式级别',
   'Enter a hex color, such as #1a73e8': '请输入十六进制颜色，例如 #1a73e8',
   'Enter a color for the custom theme': '请为自定义主题填写颜色',
   'Keep the wordmark to 24 characters or fewer': '文字标志不能超过 24 个字符',

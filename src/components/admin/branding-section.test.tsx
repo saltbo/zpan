@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BrandingSection } from './branding-section'
@@ -14,8 +15,14 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
+const entitlement = vi.hoisted(() => ({ whiteLabel: true }))
+
 vi.mock('@/hooks/useEntitlement', () => ({
-  useEntitlement: () => ({ hasFeature: () => true, isLoading: false }),
+  useEntitlement: () => ({ hasFeature: () => entitlement.whiteLabel, isLoading: false }),
+}))
+
+vi.mock('@/lib/auth-client', () => ({
+  useSession: () => ({ data: { user: { role: 'admin' } } }),
 }))
 
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -57,7 +64,12 @@ function renderSection() {
 }
 
 beforeEach(() => {
+  entitlement.whiteLabel = true
   vi.stubGlobal('ResizeObserver', TestResizeObserver)
+  Element.prototype.scrollIntoView = vi.fn()
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false)
+  HTMLElement.prototype.setPointerCapture = vi.fn()
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
 })
 
 afterEach(() => {
@@ -98,5 +110,59 @@ describe('BrandingSection', () => {
     await saveRejectedWith(rejection(422, 'Keep the wordmark to 24 characters or fewer', 'wordmark_text'))
 
     expect((await screen.findByRole('alert')).textContent).toBe('Keep the wordmark to 24 characters or fewer')
+  })
+})
+
+describe('BrandingSection style options [spec: branding/style-admin]', () => {
+  async function openDrawer() {
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'common.edit' }))
+    return screen.findByRole('heading', { name: 'admin.settings.branding.styleTitle' })
+  }
+
+  it('updates the live sample as each level is chosen and saves the chosen levels', async () => {
+    vi.mocked(saveBranding).mockImplementation(async () => {
+      throw new Error('stop')
+    })
+    const user = userEvent.setup()
+    await openDrawer()
+
+    const sample = screen.getByTestId('branding-style-sample')
+    expect(sample.dataset).toMatchObject({ zpanRadius: 'default', zpanButton: 'default', zpanDepth: 'default' })
+
+    await user.click(document.getElementById('branding-style-radius') as HTMLElement)
+    await user.click(await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.radius.rounded' }))
+    await user.click(document.getElementById('branding-style-button') as HTMLElement)
+    await user.click(await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.button.pill' }))
+    await user.click(document.getElementById('branding-style-depth') as HTMLElement)
+    await user.click(await screen.findByRole('option', { name: 'admin.settings.branding.styleLevels.depth.flat' }))
+
+    expect(sample.dataset).toMatchObject({ zpanRadius: 'rounded', zpanButton: 'pill', zpanDepth: 'flat' })
+
+    await user.click(screen.getByRole('button', { name: 'admin.settings.branding.save' }))
+    await waitFor(() => expect(saveBranding).toHaveBeenCalled())
+    expect(vi.mocked(saveBranding).mock.calls[0]?.[0].theme_style).toEqual({
+      radius: 'rounded',
+      button: 'pill',
+      depth: 'flat',
+    })
+  }, 15_000)
+
+  it('shows a rejected level under its option', async () => {
+    await saveRejectedWith(rejection(422, 'Choose one of the style levels', 'theme_depth'))
+
+    const message = await screen.findByText('Choose one of the style levels')
+    expect(message.id).toBe('branding-style-depth-error')
+  })
+
+  it('shows the Pro badge and an upgrade hint instead of the controls without white_label', async () => {
+    entitlement.whiteLabel = false
+    const heading = await openDrawer()
+
+    const section = heading.closest('section') as HTMLElement
+    expect(section.querySelector('[data-slot="upgrade-hint"]')).not.toBeNull()
+    expect(section.querySelector('[data-slot="pro-badge"]')).not.toBeNull()
+    expect(document.getElementById('branding-style-radius')).toBeNull()
+    expect(screen.queryByTestId('branding-style-sample')).toBeNull()
   })
 })

@@ -753,11 +753,37 @@ export interface BrandingThemeValues {
   ring_color: string
 }
 
+// Style options: each has a few named levels designed and checked for contrast, and
+// its `default` level is the stock look. `BrandingProvider` writes the level as a
+// `data-zpan-<option>` attribute on <html>, and `globals.css` defines each level.
+export const BRANDING_STYLE_LEVELS = {
+  radius: ['compact', 'default', 'rounded'],
+  button: ['default', 'pill'],
+  depth: ['flat', 'default', 'raised'],
+} as const
+
+export type BrandingStyleOption = keyof typeof BRANDING_STYLE_LEVELS
+
+export type BrandingStyle = { [K in BrandingStyleOption]: (typeof BRANDING_STYLE_LEVELS)[K][number] }
+
+export const BRANDING_STYLE_OPTIONS = Object.keys(BRANDING_STYLE_LEVELS) as BrandingStyleOption[]
+
+export const DEFAULT_BRANDING_STYLE: BrandingStyle = { radius: 'default', button: 'default', depth: 'default' }
+
+export function isBrandingStyleLevel<K extends BrandingStyleOption>(
+  option: K,
+  value: string,
+): value is BrandingStyle[K] {
+  return (BRANDING_STYLE_LEVELS[option] as readonly string[]).includes(value)
+}
+
 export interface BrandingThemeConfig {
   mode: BrandingThemeMode
   preset: BrandingThemePresetId
   custom: BrandingThemeValues | null
+  // Whether any colour is stored. Style options do not count: they leave the colours alone.
   configured: boolean
+  style: BrandingStyle
 }
 
 export const BRANDING_THEME_PRESETS: Record<BrandingThemePresetId, BrandingThemeValues> = {
@@ -812,5 +838,8 @@ export type BrandingThemeField =
   | 'theme_canvas_color'
   | 'theme_sidebar_accent_color'
   | 'theme_ring_color'
+  | 'theme_radius'
+  | 'theme_button'
+  | 'theme_depth'
 
 export type BrandingField = 'logo' | 'favicon' | 'wordmark_text' | 'hide_powered_by' | BrandingThemeField

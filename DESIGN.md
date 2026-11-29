@@ -150,6 +150,25 @@ radius scale is Tailwind's multiplied by `--zpan-radius-scale`, each `shadow-*`
 reads its `--zpan-shadow-*`, and a text button's corner is
 `--zpan-button-radius`. Their defaults are the values above.
 
+### Pro style levels
+
+Pro and Business sites can move shape and depth through named levels in
+branding, never free-form values. Each level changes only the variables above, so
+colours, and so contrast, stay those of the active theme. `BrandingProvider` writes
+the level on `<html>` as `data-zpan-radius`, `data-zpan-button`, and
+`data-zpan-depth`, and `globals.css` defines each level once.
+
+| Option | Level | Effect |
+| --- | --- | --- |
+| Corner radius | `compact` | Every radius at half size: controls 3 px, cards 6 px |
+| | `default` | The values above |
+| | `rounded` | Every radius at 1.6×: controls 9.6 px, cards 19.2 px |
+| Button shape | `default` | Text buttons use the control radius |
+| | `pill` | Text buttons are fully round; icon-only buttons keep the control radius |
+| Depth | `flat` | No shadows; surfaces rely on their borders |
+| | `default` | The one-step depth above |
+| | `raised` | Softer, deeper shadows tinted by the primary colour, stronger in dark mode |
+
 ## Motion & Micro-interaction
 
 Motion is the shadcn default: short fades and slides for dialogs, sheets, and

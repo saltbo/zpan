@@ -1,10 +1,15 @@
 import {
+  BRANDING_STYLE_LEVELS,
+  BRANDING_STYLE_OPTIONS,
   BRANDING_THEME_PRESETS,
   type BrandingConfig,
   type BrandingField,
+  type BrandingStyle,
+  type BrandingStyleOption,
   type BrandingThemeMode,
   type BrandingThemePresetId,
   type BrandingThemeValues,
+  DEFAULT_BRANDING_STYLE,
 } from '@shared/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Eye, ImageUp, Palette, RotateCcw, Upload } from 'lucide-react'
@@ -13,8 +18,9 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminFormDrawer, AdminFormField, AdminFormLabel } from '@/components/admin/admin-form-drawer'
 import { ThemeColorInput, ThemePreview } from '@/components/admin/branding-theme-preview'
-import { brandingQueryKey, useBranding } from '@/components/branding/BrandingProvider'
+import { brandingQueryKey, brandingStyleAttributes, useBranding } from '@/components/branding/BrandingProvider'
 import { ProBadge } from '@/components/ProBadge'
+import { UpgradeHint } from '@/components/UpgradeHint'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card'
 import {
@@ -25,6 +31,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useEntitlement } from '@/hooks/useEntitlement'
 import { resetBrandingField, saveBranding } from '@/lib/api'
@@ -41,7 +48,7 @@ interface BrandingFormState {
 const THEME_PRESET_IDS = Object.keys(BRANDING_THEME_PRESETS) as BrandingThemePresetId[]
 
 // The multipart field the server names in a rejection, to the drawer field that shows it.
-type DrawerField = 'logo' | 'favicon' | 'themeMode' | keyof BrandingThemeValues
+type DrawerField = 'logo' | 'favicon' | 'themeMode' | keyof BrandingThemeValues | BrandingStyleOption
 const SERVER_FIELDS: ServerFieldMap<DrawerField> = {
   logo: 'logo',
   favicon: 'favicon',
@@ -52,6 +59,9 @@ const SERVER_FIELDS: ServerFieldMap<DrawerField> = {
   theme_canvas_color: 'canvas_color',
   theme_sidebar_accent_color: 'sidebar_accent_color',
   theme_ring_color: 'ring_color',
+  theme_radius: 'radius',
+  theme_button: 'button',
+  theme_depth: 'depth',
 }
 
 const DEFAULT_BRANDING: BrandingConfig = {
@@ -64,6 +74,7 @@ const DEFAULT_BRANDING: BrandingConfig = {
     preset: 'default',
     custom: null,
     configured: false,
+    style: DEFAULT_BRANDING_STYLE,
   },
 }
 
@@ -291,6 +302,8 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
     savedCustomTheme?.sidebar_accent_color,
     savedCustomTheme?.ring_color,
   ])
+  const { radius: savedRadius, button: savedButton, depth: savedDepth } = initial.theme.style
+  const [style, setStyle] = useState<BrandingStyle>(initial.theme.style)
   const previewTheme = themeMode === 'custom' ? customTheme : BRANDING_THEME_PRESETS[themePreset]
   const themeSourceValue = themeMode === 'custom' ? 'custom' : themePreset
 
@@ -300,12 +313,17 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
     setCustomTheme(savedCustomValues)
   }, [initial.theme.mode, initial.theme.preset, savedCustomValues])
 
+  useEffect(() => {
+    setStyle({ radius: savedRadius, button: savedButton, depth: savedDepth })
+  }, [savedRadius, savedButton, savedDepth])
+
   function resetDraftFromInitial() {
     clearLogoPreview(initial.logo_url)
     clearFaviconPreview(initial.favicon_url)
     setThemeMode(initial.theme.mode)
     setThemePreset(initial.theme.preset)
     setCustomTheme(savedCustomValues)
+    setStyle({ radius: savedRadius, button: savedButton, depth: savedDepth })
   }
 
   function closeBrandingDrawer() {
@@ -322,6 +340,7 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
         theme_mode: themeMode,
         theme_preset: themePreset,
         theme_custom: customTheme,
+        theme_style: style,
       }),
     onSuccess: (saved) => {
       clearLogoPreview(saved.logo_url)
@@ -329,6 +348,7 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
       setThemeMode(saved.theme.mode)
       setThemePreset(saved.theme.preset)
       setCustomTheme(saved.theme.custom ?? BRANDING_THEME_PRESETS[saved.theme.preset])
+      setStyle(saved.theme.style)
       queryClient.invalidateQueries({ queryKey: brandingQueryKey })
       setDrawerOpen(false)
       toast.success(t('admin.settings.branding.saved'))
@@ -348,6 +368,7 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
         setThemeMode('preset')
         setThemePreset('default')
         setCustomTheme(BRANDING_THEME_PRESETS.default)
+        setStyle(DEFAULT_BRANDING_STYLE)
       }
       toast.success(t('admin.settings.branding.resetSuccess', { field: t(`admin.settings.branding.fields.${field}`) }))
     },
@@ -390,7 +411,7 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
                   <DialogTitle>{t('admin.settings.branding.preview')}</DialogTitle>
                   <DialogDescription>{t('admin.settings.branding.previewHint')}</DialogDescription>
                 </DialogHeader>
-                <ThemePreview values={previewTheme} logoUrl={state.previewLogoUrl} />
+                <ThemePreview values={previewTheme} style={style} logoUrl={state.previewLogoUrl} />
               </DialogContent>
             </Dialog>
             <Button type="button" size="sm" variant="outline" onClick={() => setDrawerOpen(true)}>
@@ -545,7 +566,108 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
             />
           </div>
         </div>
+        <BrandingStyleFields
+          style={style}
+          primaryColor={previewTheme.primary_color}
+          disabled={disabled}
+          errorFor={errorFor}
+          onChange={setStyle}
+        />
       </AdminFormDrawer>
     </>
+  )
+}
+
+function BrandingStyleFields({
+  style,
+  primaryColor,
+  disabled,
+  errorFor,
+  onChange,
+}: {
+  style: BrandingStyle
+  primaryColor: string
+  disabled: boolean
+  errorFor: (field: DrawerField) => string | undefined
+  onChange: (style: BrandingStyle) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="branding-style-title" className="grid gap-4 border-t pt-4">
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <h3 id="branding-style-title" className="text-sm font-semibold">
+            {t('admin.settings.branding.styleTitle')}
+          </h3>
+          <ProBadge tooltip={t('admin.settings.proLockedWhiteLabel')} />
+        </div>
+        <p className="text-muted-foreground text-sm">{t('admin.settings.branding.styleDescription')}</p>
+      </div>
+      {disabled ? (
+        <UpgradeHint feature="white_label" />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid auto-rows-min gap-4">
+            {BRANDING_STYLE_OPTIONS.map((option) => (
+              <AdminFormField
+                key={option}
+                id={`branding-style-${option}`}
+                label={t(`admin.settings.branding.styleOptions.${option}`)}
+                error={errorFor(option)}
+              >
+                {(controlProps) => (
+                  <Select value={style[option]} onValueChange={(level) => onChange({ ...style, [option]: level })}>
+                    <SelectTrigger {...controlProps} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BRANDING_STYLE_LEVELS[option].map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {t(`admin.settings.branding.styleLevels.${option}.${level}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </AdminFormField>
+            ))}
+          </div>
+          <StyleSample style={style} primaryColor={primaryColor} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+// Real components under the draft levels, so the admin sees the shape and depth
+// before saving. The levels apply to this container only.
+function StyleSample({ style, primaryColor }: { style: BrandingStyle; primaryColor: string }) {
+  const { t } = useTranslation()
+  return (
+    <div
+      data-testid="branding-style-sample"
+      {...brandingStyleAttributes(style)}
+      style={{ '--zpan-theme-primary': primaryColor } as React.CSSProperties}
+      className="grid content-start gap-3 rounded-xl border bg-canvas p-4"
+    >
+      <span className="text-muted-foreground text-xs">{t('admin.settings.branding.styleSample')}</span>
+      <Card className="gap-3 py-4 shadow-sm">
+        <CardContent className="grid gap-3 px-4">
+          <CardTitle className="text-sm">{t('admin.settings.branding.themeTitle')}</CardTitle>
+          <Input readOnly tabIndex={-1} aria-hidden placeholder={t('admin.settings.branding.styleSampleInput')} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" tabIndex={-1} aria-hidden>
+              {t('common.save')}
+            </Button>
+            <Button type="button" size="sm" variant="outline" tabIndex={-1} aria-hidden>
+              {t('common.cancel')}
+            </Button>
+            <Button type="button" size="icon-sm" variant="outline" tabIndex={-1} aria-hidden>
+              <Upload />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   )
 }

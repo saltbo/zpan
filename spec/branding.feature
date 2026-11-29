@@ -1,5 +1,5 @@
 Feature: Branding
-  Pro instances customize their wordmark, theme colors, and logo (white-label).
+  Pro instances customize their wordmark, theme colors, style, and logo (white-label).
   Configz serves the active look without authentication.
 
   @branding/defaults @api
@@ -73,6 +73,52 @@ Feature: Branding
     Given an admin with Pro
     When they submit invalid custom colors
     Then the API responds 422 and the stored theme is unchanged
+
+  @branding/style-default @api
+  Scenario: Style options default to the stock look
+    Given no style option is stored
+    When configz is requested
+    Then corner radius, button shape, and depth are each at their default level
+    And the theme colors still count as unconfigured
+
+  @branding/save-style @api
+  Scenario: Style levels are saved and served
+    Given an admin with Pro
+    When they save a corner radius, button shape, and depth level
+    Then the levels are persisted and configz serves them
+    And the theme colors are left as they were
+
+  @branding/invalid-style @api
+  Scenario: Unknown style levels are rejected
+    Given an admin with Pro
+    When they submit a level that is not one of the option's named levels
+    Then the API responds 422 naming the option, and the stored levels are unchanged
+
+  @branding/style-gated @api
+  Scenario: Style options require Pro
+    Given an instance without the white_label feature
+    When an admin submits a style level
+    Then the API responds 402 and nothing is stored
+
+  @branding/style-reset @api
+  Scenario: Resetting the theme resets the style
+    Given stored style levels
+    When an admin resets the theme
+    Then every style option returns to its default level
+
+  @branding/style-applied @web
+  Scenario: The site's style levels shape every page
+    Given a site with saved style levels
+    When anyone opens a page
+    Then corners follow the radius level, text buttons the button shape, and shadows the depth level
+    And icon-only buttons keep the control radius
+    And at the default levels the page looks exactly as it does without branding
+
+  @branding/style-admin @web
+  Scenario: An admin picks style levels with a live sample
+    Given an admin on the branding drawer
+    When the site has white_label, they choose each option's level and see a sample of real controls change before saving
+    And when it does not, the style section shows the Pro badge and an upgrade hint instead of the controls
 
   @branding/logo-upload @api
   Scenario: A logo is stored as a data URI
