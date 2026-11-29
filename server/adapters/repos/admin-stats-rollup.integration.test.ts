@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { buildStorageUsageBackfillSql } from '../../../scripts/backfill-storage-usage'
 import {
   ADMIN_STATS_METRIC_REGISTRY,
   assertMetricDimension,
@@ -8,6 +7,7 @@ import {
   metricDefinition,
 } from '../../domain/admin-stats-metrics'
 import { adminHeaders, createTestApp } from '../../test/setup.js'
+import { rebuildStorageUsageBreakdowns } from '../../test/storage-usage-backfill'
 import { createAdminStatsRepo } from './admin-stats'
 import { ADMIN_STATS_FACT_COUNTER_METRICS } from './admin-stats-counter-query'
 import { AdminStatsHourlyReader } from './admin-stats-hourly'
@@ -260,7 +260,7 @@ describe('admin hourly stats rollup', () => {
       VALUES ('rollup-webhook', 'cloud', 'webhook-event', 'order.quota_changed', 'hash', '{}', 'processed', ${atMs}, ${atMs})
     `)
 
-    await db.run(sql.raw(buildStorageUsageBackfillSql(generatedAt.getTime())))
+    await rebuildStorageUsageBreakdowns(db)
     await captureAdminStatsSnapshot(db, bucketStart, generatedAt)
     const first = await rebuildAdminStatsHour(db, bucketStart, generatedAt)
     const rows = await db.all<RollupRow>(sql`

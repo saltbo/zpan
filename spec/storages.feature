@@ -73,3 +73,15 @@ Feature: Storages
     Given several configured storages
     When the platform selects a storage
     Then it returns the oldest active one below capacity and skips full or disabled ones
+
+  @storages/upgrade-keeps-disabled-storage @api
+  Scenario: Upgrading keeps a storage the admin had switched off disabled
+    Given an instance upgraded from a release that stored storage status as active or inactive
+    When the database migrations run
+    Then a storage that was inactive is disabled and not writable, and legacy status strings become unknown or unhealthy
+
+  @storages/upgrade-fills-usage-breakdown @api
+  Scenario: Upgrading fills the storage breakdown for existing workspaces
+    Given a workspace with files and hosted images that existed before the usage breakdown table
+    When the database migrations run
+    Then the workspace has a breakdown row per category matching its files, and rerunning changes nothing

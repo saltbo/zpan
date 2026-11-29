@@ -168,34 +168,7 @@ Migration files live in `migrations/` at project root. Always commit them.
 
 Create every migration with `pnpm db:generate`, never by writing the `.sql` file or its `migrations/meta/_journal.json` entry by hand. The migrator orders migrations by the journal's `when` timestamp, so a hand-written entry with a guessed timestamp can sort before migrations a database has already applied. That database then skips it silently, while CI, which starts empty, still passes. If drizzle-kit fails for lack of a TTY, pass `--name` or set `CI=true` instead.
 
-### Storage usage backfill
-
-After applying the migration that creates `storage_usage_breakdowns`, run the storage usage backfill once. The command is a dry run unless `--apply` is present.
-
-```sh
-pnpm storage:backfill -- --d1 zpan-db --remote
-pnpm storage:backfill -- --d1 zpan-db --remote --apply
-
-pnpm storage:backfill -- --sqlite .local/node/zpan.db
-pnpm storage:backfill -- --sqlite .local/node/zpan.db --apply
-```
-
-The backfill recalculates all eight storage categories from `matters` and `image_hostings`. It is an operator command, not part of the application runtime or deployment lifecycle.
-
-### Storage enabled/status backfill
-
-After applying migrations 0066 through 0069, convert legacy storage status values into
-the `enabled` flag and the `unknown`/`healthy`/`unhealthy` health model:
-
-```sh
-pnpm storage-status:backfill -- --d1 zpan-db --remote
-pnpm storage-status:backfill -- --d1 zpan-db --remote --apply
-
-pnpm storage-status:backfill -- --sqlite .local/node/zpan.db
-pnpm storage-status:backfill -- --sqlite .local/node/zpan.db --apply
-```
-
-Run this once before deploying the application version that reads health status.
+Data that an upgrade has to repair is fixed by a migration too, created with `pnpm db:generate --custom`, so every runtime applies it on upgrade. Do not leave it to a script an operator has to run.
 
 ### Turso (libSQL) migrate path
 
