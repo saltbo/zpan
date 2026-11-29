@@ -19,4 +19,4 @@ A downloader that reports the `torrent_stream` capability uploads the pieces pla
 - Streamed bytes pass through the server, and a storage other than R2 charges egress for them.
 - The downloader binary grows from about 10 MB to 27 MB, because the built-in engine brings WebRTC with it.
 - A remote download streams from qBittorrent's sequential download, so a seek past what it reached waits.
-- A downloader without qBittorrent does not seed StremThru adds after they finish.
+- A finished StremThru add is handed to the configured qBittorrent or Aria2, which seeds it (#788). A downloader with neither does not seed it.
