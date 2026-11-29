@@ -23,4 +23,4 @@ Out of scope: a Postgres or MySQL dialect, native Azure Blob or Google Cloud Sto
 - Turso is a third-party service. Its outage takes down every non-Workers deployment that uses it. Docker can keep a local SQLite file.
 - Users who already run Postgres (Neon, Aurora, Supabase) cannot use it. Supporting them means a second dialect and a permanent dual-schema cost.
 - Regions with poor Turso latency, such as mainland China clouds, are not served until a different database option exists.
-- Every target is officially maintained, so each needs its template, workflow, doc page in `docs/deploy/` and a CI smoke test.
+- Every target is officially maintained, so each needs its template, workflow, deployment guide on zpan.space and a CI smoke test.

@@ -34,7 +34,7 @@ who want a web UI over their own buckets.
   member's drive, and streamed to Stremio through community addons that use
   ZPan as their Debrid service.
 - Deployment without a server to look after: Cloudflare Workers first, Docker and
-  the other runtimes in `docs/deploy/` too.
+  the other runtimes too.
 - What a mature product of this kind is expected to have around these, such as
   i18n, search, sort, paging, notifications, admin analytics, and audit.
 

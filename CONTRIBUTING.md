@@ -213,7 +213,7 @@ For local libSQL files the token can be omitted:
 TURSO_DATABASE_URL=file:./zpan.db pnpm db:migrate:node
 ```
 
-Migrations run automatically at Docker container startup when `TURSO_DATABASE_URL` is set. See [docs/deploy/docker.md](docs/deploy/docker.md) for the full Docker + Turso setup.
+Migrations run automatically at Docker container startup when `TURSO_DATABASE_URL` is set. The [Docker guide](https://zpan.space/docs/deployment/docker/) covers the full Docker and Turso setup.
 
 ## Deployment
 
