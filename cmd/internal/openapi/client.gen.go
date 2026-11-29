@@ -1180,6 +1180,7 @@ const (
 	AdminTorrentStatusEvicting    AdminTorrentStatus = "evicting"
 	AdminTorrentStatusInvalid     AdminTorrentStatus = "invalid"
 	AdminTorrentStatusReady       AdminTorrentStatus = "ready"
+	AdminTorrentStatusStopped     AdminTorrentStatus = "stopped"
 	AdminTorrentStatusVerifying   AdminTorrentStatus = "verifying"
 )
 
@@ -1193,6 +1194,8 @@ func (e AdminTorrentStatus) Valid() bool {
 	case AdminTorrentStatusInvalid:
 		return true
 	case AdminTorrentStatusReady:
+		return true
+	case AdminTorrentStatusStopped:
 		return true
 	case AdminTorrentStatusVerifying:
 		return true

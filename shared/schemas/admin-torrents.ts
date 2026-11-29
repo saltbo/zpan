@@ -4,7 +4,9 @@ import { z } from '@hono/zod-openapi'
 
 const int64 = () => z.number().int().min(0).openapi({ type: 'integer', format: 'int64' })
 
-export const ADMIN_TORRENT_STATUSES = ['downloading', 'verifying', 'ready', 'invalid', 'evicting'] as const
+// 'stopped' is a downloading torrent whose download was abandoned: nothing
+// fills it, so it can be evicted, and the next download of it takes it over.
+export const ADMIN_TORRENT_STATUSES = ['downloading', 'stopped', 'verifying', 'ready', 'invalid', 'evicting'] as const
 
 export const adminTorrentSchema = z
   .object({

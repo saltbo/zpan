@@ -63,7 +63,7 @@ const evictRoute = authRoute(
     operationId: 'evictTorrent',
     summary: 'Evict a torrent nobody holds',
     description:
-      "Deletes the torrent's objects and rows. Refused with 409 while any drive file, live or in trash, holds it, or while it is downloading or verifying.",
+      "Deletes the torrent's objects and rows. Refused with 409 while any drive file, live or in trash, holds it, or while it is downloading or verifying. A stopped torrent, whose download was abandoned, can be evicted.",
     tags: ['Torrents'],
     method: 'delete',
     path: '/{id}',

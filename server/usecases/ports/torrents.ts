@@ -99,8 +99,11 @@ export interface AbandonedFill extends EvictionCandidate {
   sourceTaskId: string | null
 }
 
-// A torrent as the admin Torrents page lists it.
-export interface AdminTorrentRecord extends TorrentRecord {
+// A torrent as the admin Torrents page lists it. A downloading torrent whose
+// download was abandoned (see listAbandonedFills) is 'stopped': nothing fills
+// it, so it can be evicted, and the next download of it takes it over.
+export interface AdminTorrentRecord extends Omit<TorrentRecord, 'status'> {
+  status: TorrentRecord['status'] | 'stopped'
   // Drive files, live or in trash, that reference the torrent, plus the
   // Torrents list entries that hold it.
   holders: number
@@ -168,8 +171,11 @@ export interface TorrentRepo {
   claimAbandonedFill(candidate: AbandonedFill, before: Date): Promise<boolean>
   // Deletes the torrent row and its entry rows.
   delete(id: string): Promise<void>
-  // Every torrent, newest first, with its holder count.
-  listForAdmin(opts: KeysetPageOpts): Promise<KeysetPage<AdminTorrentRecord>>
+  // Every torrent, newest first, with its holder count; `stillSince` is the
+  // cutoff of listAbandonedFills.
+  listForAdmin(opts: KeysetPageOpts, stillSince: Date): Promise<KeysetPage<AdminTorrentRecord>>
+  // One torrent as listForAdmin shows it.
+  getForAdmin(id: string, stillSince: Date): Promise<AdminTorrentRecord | null>
   // Drive files, live or in trash, that reference the torrent, plus the
   // Torrents list entries that hold it.
   countHolders(id: string): Promise<number>

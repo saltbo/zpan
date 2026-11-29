@@ -1827,3 +1827,123 @@ describe('streaming a torrent while it downloads', () => {
     expect(forged.status).toBe(404)
   })
 })
+
+describe('admin eviction of a download that stopped', () => {
+  type AdminRow = { id: string; status: string; holders: number }
+
+  async function adminTorrent(app: TestApp['app'], headers: Record<string, string>, infoHash: string) {
+    const res = await app.request('/api/site/torrents?pageSize=50', { headers })
+    expect(res.status).toBe(200)
+    const { items } = (await res.json()) as { items: Array<AdminRow & { infoHash: string }> }
+    return items.find((item) => item.infoHash === infoHash)
+  }
+
+  function evict(app: TestApp['app'], headers: Record<string, string>, id: string) {
+    return app.request(`/api/site/torrents/${id}`, { method: 'DELETE', headers })
+  }
+
+  // A remote download fills the torrent, then ends the way `end` says, and its
+  // task is deleted. A canceled one uploaded a file first, which the cancel
+  // purges from the drive while its object stays under bt/.
+  async function stoppedFill(end: 'cancel' | 'fail') {
+    const { ctx, a, b } = await setup()
+    const dl = await downloader(ctx, a.userId)
+    const torrent = sampleTorrent()
+    await submit(ctx.app, a.headers, torrent.magnet)
+    const [task] = await dl.poll()
+    expect((await reportInfo(ctx.app, dl, task, torrent.infoBase64)).status).toBe(200)
+    if (end === 'cancel') {
+      const [file] = torrent.files.filter((item) => !item.padding)
+      await uploadFile(ctx.app, task, {
+        parent: 'Downloads',
+        name: 'E01.mkv',
+        bytes: file.bytes,
+        torrentPath: file.path,
+      })
+      expect([...objects.keys()].some((key) => key.startsWith('bt/'))).toBe(true)
+    }
+    const row = await adminTorrent(ctx.app, a.headers, torrent.infoHash)
+    expect(row).toMatchObject({ status: 'downloading' })
+    // The fill is live: evicting it is refused.
+    const live = await evict(ctx.app, a.headers, row?.id as string)
+    expect(live.status).toBe(409)
+    expect(JSON.stringify(await live.json())).toContain('TORRENT_IN_PROGRESS')
+
+    if (end === 'cancel') {
+      const canceling = await ctx.app.request(`/api/downloads/tasks/${task.id}/status`, {
+        method: 'PUT',
+        headers: a.headers,
+        body: JSON.stringify({ status: 'canceled' }),
+      })
+      expect(canceling.status).toBe(200)
+    }
+    const ended = await ctx.app.request(`/api/downloads/tasks/${task.id}`, {
+      method: 'PATCH',
+      headers: dl.headers,
+      body: JSON.stringify(end === 'cancel' ? { status: 'canceled' } : { status: 'failed', errorMessage: 'disk full' }),
+    })
+    expect(ended.status).toBe(200)
+    const deleted = await ctx.app.request(`/api/downloads/tasks/${task.id}`, { method: 'DELETE', headers: a.headers })
+    expect(deleted.status).toBe(204)
+    return { ctx, a, b, dl, torrent, torrentId: row?.id as string, taskId: task.id }
+  }
+
+  // Moves the task's last change back past the grace period, as if it had
+  // stopped that long ago.
+  async function age(db: TestApp['db'], taskId: string) {
+    const past = Date.now() - ABANDONED_FILL_GRACE_MS - 60_000
+    await db.run(sql`UPDATE download_tasks SET updated_at = ${past} WHERE id = ${taskId}`)
+  }
+
+  for (const end of ['cancel', 'fail'] as const) {
+    it(`lets an admin evict a torrent whose download was ${end === 'cancel' ? 'canceled' : 'failed'} and deleted [spec: torrents/admin-evict-stopped]`, async () => {
+      const { ctx, a, torrent, torrentId, taskId } = await stoppedFill(end)
+      // Its own entry, failed with the task, still holds the torrent.
+      const [entry] = await listEntries(ctx.db, a.orgId)
+      expect(entry).toMatchObject({ torrentId, status: 'failed' })
+      await age(ctx.db, taskId)
+      expect(await adminTorrent(ctx.app, a.headers, torrent.infoHash)).toMatchObject({ status: 'stopped', holders: 1 })
+      const held = await evict(ctx.app, a.headers, torrentId)
+      expect(held.status).toBe(409)
+      expect(JSON.stringify(await held.json())).toContain('TORRENT_HELD')
+
+      expect(
+        (await ctx.app.request(`/api/torrents/${entry.id}`, { method: 'DELETE', headers: a.headers })).status,
+      ).toBe(204)
+      expect(await adminTorrent(ctx.app, a.headers, torrent.infoHash)).toMatchObject({ status: 'stopped', holders: 0 })
+      const evicted = await evict(ctx.app, a.headers, torrentId)
+      expect(evicted.status).toBe(204)
+      expect(await torrentStatus(ctx.db, torrent.infoHash)).toBeUndefined()
+      expect([...objects.keys()].filter((key) => key.startsWith('bt/'))).toEqual([])
+    })
+  }
+
+  it('keeps refusing a stopped download for the grace period, while its last uploads may still land', async () => {
+    const { ctx, a, torrent, torrentId } = await stoppedFill('cancel')
+    const [entry] = await listEntries(ctx.db, a.orgId)
+    await ctx.app.request(`/api/torrents/${entry.id}`, { method: 'DELETE', headers: a.headers })
+
+    expect(await adminTorrent(ctx.app, a.headers, torrent.infoHash)).toMatchObject({ status: 'downloading' })
+    const refused = await evict(ctx.app, a.headers, torrentId)
+    expect(refused.status).toBe(409)
+    expect(JSON.stringify(await refused.json())).toContain('TORRENT_IN_PROGRESS')
+    expect(await torrentStatus(ctx.db, torrent.infoHash)).toMatchObject({ status: 'downloading' })
+  })
+
+  it('lets the next download of a stopped torrent take it over', async () => {
+    const { ctx, a, b, dl, torrent, torrentId, taskId } = await stoppedFill('fail')
+    await age(ctx.db, taskId)
+    expect(await adminTorrent(ctx.app, a.headers, torrent.infoHash)).toMatchObject({ status: 'stopped' })
+
+    await submit(ctx.app, b.headers, torrent.magnet)
+    const [takeover] = await dl.poll()
+    expect((await reportInfo(ctx.app, dl, takeover, torrent.infoBase64)).status).toBe(200)
+    expect(await adminTorrent(ctx.app, a.headers, torrent.infoHash)).toMatchObject({
+      id: torrentId,
+      status: 'downloading',
+    })
+    expect((await evict(ctx.app, a.headers, torrentId)).status).toBe(409)
+    expect((await fillTorrent(ctx.app, dl, takeover, torrent)).status.state).toBe('completed')
+    await waitForTorrent(ctx.db, torrent.infoHash, 'ready')
+  })
+})

@@ -185,6 +185,32 @@ describe('Admin Torrents page', () => {
     await waitFor(() => expect(evictTorrent).toHaveBeenCalledWith('t-1'))
   })
 
+  it('offers to evict a stopped download and not one still downloading', async () => {
+    const user = userEvent.setup()
+    vi.mocked(listTorrents).mockResolvedValue({
+      items: [
+        torrent({ id: 't-1', status: 'stopped', verified: null }),
+        torrent({ id: 't-2', name: 'Sintel', status: 'downloading', verified: null }),
+      ],
+      nextPageToken: null,
+    })
+    vi.mocked(evictTorrent).mockResolvedValue(undefined)
+    renderPage()
+
+    const stopped = await screen.findByTestId('torrent-row-t-1')
+    expect(within(stopped).getByText('admin.torrents.status.stopped')).toBeTruthy()
+    const downloading = screen.getByTestId('torrent-row-t-2')
+    expect(
+      within(downloading)
+        .getByRole('button', { name: /admin.torrents.evict.action/ })
+        .hasAttribute('disabled'),
+    ).toBe(true)
+    await user.click(within(stopped).getByRole('button', { name: /admin.torrents.evict.action/ }))
+    await user.click(await screen.findByRole('button', { name: 'admin.torrents.evict.confirm' }))
+
+    await waitFor(() => expect(evictTorrent).toHaveBeenCalledWith('t-1'))
+  })
+
   it('shows the empty state and a retryable load error', async () => {
     renderPage()
     expect(await screen.findByText('admin.torrents.emptyTitle')).toBeTruthy()
