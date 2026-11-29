@@ -145,6 +145,11 @@ canvas. Popovers, menus, dialogs, and sheets are the only things above that.
 Controls are 6 px rounded, cards 12 px. Pills, such as the Pro badge and avatars,
 are fully round.
 
+Shape and depth are theme variables, so one value moves every consumer: the
+radius scale is Tailwind's multiplied by `--zpan-radius-scale`, each `shadow-*`
+reads its `--zpan-shadow-*`, and a text button's corner is
+`--zpan-button-radius`. Their defaults are the values above.
+
 ## Motion & Micro-interaction
 
 Motion is the shadcn default: short fades and slides for dialogs, sheets, and
@@ -163,7 +168,8 @@ menus, and no motion on data. Reduced motion is honoured.
 ## Components
 
 Built from shadcn/ui (new-york style, neutral base) with tokens from the theme;
-installed components are adapted where they are used, never edited. ZPan's own
+installed components are adapted where they are used, never edited, except that
+`Button` takes its corner from `--zpan-button-radius`. ZPan's own
 shared pieces are `AdminFormDrawer` and its field components, `PageHeader`,
 `AdminPageHeader`, `ProBadge`, and `UpgradeHint`.
 
