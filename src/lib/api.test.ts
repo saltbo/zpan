@@ -4615,6 +4615,29 @@ describe('api', () => {
   })
 
   describe('saveBranding', () => {
+    it('sends each chosen style level as its theme_<option> field', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({}))
+
+      await saveBranding({ theme_style: { radius: 'compact', button: 'pill', depth: 'raised' } })
+
+      const [, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit]
+      const form = init.body as FormData
+      expect(form.get('theme_radius')).toBe('compact')
+      expect(form.get('theme_button')).toBe('pill')
+      expect(form.get('theme_depth')).toBe('raised')
+    })
+
+    it('leaves out the style options it is not given', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({}))
+
+      await saveBranding({ theme_style: { depth: 'flat' } })
+
+      const form = (vi.mocked(fetch).mock.calls[0] as [string, RequestInit])[1].body as FormData
+      expect(form.get('theme_depth')).toBe('flat')
+      expect(form.has('theme_radius')).toBe(false)
+      expect(form.has('theme_button')).toBe(false)
+    })
+
     it('sends PUT /api/site/settings/branding as multipart', async () => {
       const payload = {
         logo_url: null,

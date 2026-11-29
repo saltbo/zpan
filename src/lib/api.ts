@@ -79,6 +79,7 @@ import type {
   BindingState,
   BrandingConfig,
   BrandingField,
+  BrandingStyle,
   BrandingThemeMode,
   BrandingThemePresetId,
   BrandingThemeValues,
@@ -1749,6 +1750,7 @@ export async function saveBranding(data: {
   theme_mode?: BrandingThemeMode
   theme_preset?: BrandingThemePresetId
   theme_custom?: BrandingThemeValues
+  theme_style?: Partial<BrandingStyle>
 }): Promise<BrandingConfig> {
   const form = new FormData()
   if (data.logo) form.set('logo', data.logo)
@@ -1765,6 +1767,9 @@ export async function saveBranding(data: {
     form.set('theme_canvas_color', data.theme_custom.canvas_color)
     form.set('theme_sidebar_accent_color', data.theme_custom.sidebar_accent_color)
     form.set('theme_ring_color', data.theme_custom.ring_color)
+  }
+  for (const [option, level] of Object.entries(data.theme_style ?? {})) {
+    if (level) form.set(`theme_${option}`, level)
   }
 
   const res = await fetch('/api/site/settings/branding', {

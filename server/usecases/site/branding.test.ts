@@ -56,8 +56,26 @@ describe('readBranding', () => {
       favicon_url: null,
       wordmark_text: null,
       hide_powered_by: false,
-      theme: { mode: 'preset', preset: 'default', custom: null, configured: false },
+      theme: {
+        mode: 'preset',
+        preset: 'default',
+        custom: null,
+        configured: false,
+        style: { radius: 'default', button: 'default', depth: 'default' },
+      },
     })
+  })
+
+  it('reads stored style levels without marking the colors configured', async () => {
+    const options = new Map([
+      ['branding_theme_radius', 'rounded'],
+      ['branding_theme_button', 'pill'],
+      ['branding_theme_depth', 'flat'],
+    ])
+    const { deps } = makeDeps({ options })
+    const cfg = await readBranding(deps)
+    expect(cfg.theme.style).toEqual({ radius: 'rounded', button: 'pill', depth: 'flat' })
+    expect(cfg.theme.configured).toBe(false)
   })
 
   it('ignores non-branding keys returned by the repo', async () => {
@@ -231,6 +249,9 @@ describe('setBrandingField / resetBrandingField / resetBrandingTheme', () => {
       BRANDING_KEYS.theme_canvas_color,
       BRANDING_KEYS.theme_sidebar_accent_color,
       BRANDING_KEYS.theme_ring_color,
+      BRANDING_KEYS.theme_radius,
+      BRANDING_KEYS.theme_button,
+      BRANDING_KEYS.theme_depth,
     ])
   })
 })
@@ -328,7 +349,7 @@ describe('resetBranding', () => {
   it('resets the whole theme for the umbrella "theme" field', async () => {
     const { deps, del } = makeDeps()
     await resetBranding(deps, { field: 'theme' })
-    expect(del.mock.calls.length).toBe(7) // every theme key
+    expect(del.mock.calls.length).toBe(10) // every theme key, colors and style
     expect(del).toHaveBeenCalledWith(BRANDING_KEYS.theme_mode)
     expect(del).toHaveBeenCalledWith(BRANDING_KEYS.theme_ring_color)
   })
@@ -336,7 +357,7 @@ describe('resetBranding', () => {
   it('resets the whole theme even for an individual theme knob (theme_preset)', async () => {
     const { deps, del } = makeDeps()
     await resetBranding(deps, { field: 'theme_preset' })
-    expect(del.mock.calls.length).toBe(7)
+    expect(del.mock.calls.length).toBe(10)
   })
 
   it('resets an image field', async () => {

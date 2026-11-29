@@ -1,6 +1,13 @@
 import { z } from '@hono/zod-openapi'
 import { AuthorizationScope } from '@shared/authorization'
-import { type BrandingField, type BrandingThemeMode, isBrandingThemePresetId } from '../../../shared/types'
+import {
+  BRANDING_STYLE_LEVELS,
+  BRANDING_STYLE_OPTIONS,
+  type BrandingField,
+  type BrandingThemeMode,
+  isBrandingStyleLevel,
+  isBrandingThemePresetId,
+} from '../../../shared/types'
 import { requireFeature } from '../../middleware/require-feature'
 import {
   AppError,
@@ -34,6 +41,11 @@ const brandingConfigSchema = z
       preset: z.string(),
       custom: brandingThemeValuesSchema.nullable(),
       configured: z.boolean(),
+      style: z.object({
+        radius: z.enum(BRANDING_STYLE_LEVELS.radius),
+        button: z.enum(BRANDING_STYLE_LEVELS.button),
+        depth: z.enum(BRANDING_STYLE_LEVELS.depth),
+      }),
     }),
   })
   .openapi('BrandingConfig')
@@ -87,6 +99,16 @@ function parseThemeUpdate(form: FormData): { ok: true; values: ThemeUpdate } | T
     if (value === null) continue
     if (typeof value !== 'string' || !HEX_COLOR_RE.test(value)) {
       return { ok: false, field, error: 'Enter a hex color, such as #1a73e8' }
+    }
+    values[field] = value
+  }
+
+  for (const option of BRANDING_STYLE_OPTIONS) {
+    const field = `theme_${option}` as const
+    const value = form.get(field)
+    if (value === null) continue
+    if (typeof value !== 'string' || !isBrandingStyleLevel(option, value)) {
+      return { ok: false, field, error: 'Choose one of the style levels' }
     }
     values[field] = value
   }

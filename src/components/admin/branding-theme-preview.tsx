@@ -1,15 +1,28 @@
-import type { BrandingThemeValues } from '@shared/types'
+import type { BrandingStyle, BrandingThemeValues } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { AdminFormField } from '@/components/admin/admin-form-drawer'
+import { brandingStyleAttributes } from '@/components/branding/BrandingProvider'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 const HEX6_RE = /^#[0-9a-fA-F]{6}$/
 
-export function ThemePreview({ values, logoUrl }: { values: BrandingThemeValues; logoUrl: string | null }) {
+export function ThemePreview({
+  values,
+  style,
+  logoUrl,
+}: {
+  values: BrandingThemeValues
+  style: BrandingStyle
+  logoUrl: string | null
+}) {
   const { t } = useTranslation()
   return (
-    <div className="overflow-hidden rounded-lg border border-border/60 bg-background">
+    <div
+      {...brandingStyleAttributes(style)}
+      style={{ '--zpan-theme-primary': values.primary_color } as React.CSSProperties}
+      className="overflow-hidden rounded-lg border border-border/60 bg-background"
+    >
       <div className="flex min-h-96" style={{ backgroundColor: values.canvas_color }}>
         <div className="flex w-36 flex-col border-r border-border/50 bg-sidebar p-4">
           <div className="mb-5 flex items-center gap-2">
@@ -51,7 +64,7 @@ export function ThemePreview({ values, logoUrl }: { values: BrandingThemeValues;
           </div>
           <button
             type="button"
-            className="mt-auto h-9 rounded-md px-4 text-sm font-medium"
+            className="mt-auto h-9 rounded-[var(--zpan-button-radius)] px-4 text-sm font-medium"
             style={{
               backgroundColor: values.primary_color,
               color: values.primary_foreground,

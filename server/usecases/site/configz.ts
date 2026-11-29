@@ -58,6 +58,7 @@ function brandingView(config: Awaited<ReturnType<typeof readBranding>>): SiteBra
           }
         : null,
       configured: config.theme.configured,
+      style: config.theme.style,
     },
   }
 }

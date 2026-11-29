@@ -1273,6 +1273,126 @@ func (e AuthorizationDetailsCatalogItemsAuthorizationDetailType) Valid() bool {
 	}
 }
 
+// Defines values for BrandingConfigThemeStyleButton.
+const (
+	BrandingConfigThemeStyleButtonDefault BrandingConfigThemeStyleButton = "default"
+	BrandingConfigThemeStyleButtonPill    BrandingConfigThemeStyleButton = "pill"
+)
+
+// Valid indicates whether the value is a known member of the BrandingConfigThemeStyleButton enum.
+func (e BrandingConfigThemeStyleButton) Valid() bool {
+	switch e {
+	case BrandingConfigThemeStyleButtonDefault:
+		return true
+	case BrandingConfigThemeStyleButtonPill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingConfigThemeStyleDepth.
+const (
+	BrandingConfigThemeStyleDepthDefault BrandingConfigThemeStyleDepth = "default"
+	BrandingConfigThemeStyleDepthFlat    BrandingConfigThemeStyleDepth = "flat"
+	BrandingConfigThemeStyleDepthRaised  BrandingConfigThemeStyleDepth = "raised"
+)
+
+// Valid indicates whether the value is a known member of the BrandingConfigThemeStyleDepth enum.
+func (e BrandingConfigThemeStyleDepth) Valid() bool {
+	switch e {
+	case BrandingConfigThemeStyleDepthDefault:
+		return true
+	case BrandingConfigThemeStyleDepthFlat:
+		return true
+	case BrandingConfigThemeStyleDepthRaised:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingConfigThemeStyleRadius.
+const (
+	BrandingConfigThemeStyleRadiusCompact BrandingConfigThemeStyleRadius = "compact"
+	BrandingConfigThemeStyleRadiusDefault BrandingConfigThemeStyleRadius = "default"
+	BrandingConfigThemeStyleRadiusRounded BrandingConfigThemeStyleRadius = "rounded"
+)
+
+// Valid indicates whether the value is a known member of the BrandingConfigThemeStyleRadius enum.
+func (e BrandingConfigThemeStyleRadius) Valid() bool {
+	switch e {
+	case BrandingConfigThemeStyleRadiusCompact:
+		return true
+	case BrandingConfigThemeStyleRadiusDefault:
+		return true
+	case BrandingConfigThemeStyleRadiusRounded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingStyleButton.
+const (
+	BrandingStyleButtonDefault BrandingStyleButton = "default"
+	BrandingStyleButtonPill    BrandingStyleButton = "pill"
+)
+
+// Valid indicates whether the value is a known member of the BrandingStyleButton enum.
+func (e BrandingStyleButton) Valid() bool {
+	switch e {
+	case BrandingStyleButtonDefault:
+		return true
+	case BrandingStyleButtonPill:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingStyleDepth.
+const (
+	BrandingStyleDepthDefault BrandingStyleDepth = "default"
+	BrandingStyleDepthFlat    BrandingStyleDepth = "flat"
+	BrandingStyleDepthRaised  BrandingStyleDepth = "raised"
+)
+
+// Valid indicates whether the value is a known member of the BrandingStyleDepth enum.
+func (e BrandingStyleDepth) Valid() bool {
+	switch e {
+	case BrandingStyleDepthDefault:
+		return true
+	case BrandingStyleDepthFlat:
+		return true
+	case BrandingStyleDepthRaised:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingStyleRadius.
+const (
+	BrandingStyleRadiusCompact BrandingStyleRadius = "compact"
+	BrandingStyleRadiusDefault BrandingStyleRadius = "default"
+	BrandingStyleRadiusRounded BrandingStyleRadius = "rounded"
+)
+
+// Valid indicates whether the value is a known member of the BrandingStyleRadius enum.
+func (e BrandingStyleRadius) Valid() bool {
+	switch e {
+	case BrandingStyleRadiusCompact:
+		return true
+	case BrandingStyleRadiusDefault:
+		return true
+	case BrandingStyleRadiusRounded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BrandingThemePreset.
 const (
 	Default BrandingThemePreset = "default"
@@ -5584,9 +5704,39 @@ type BrandingConfig struct {
 		} `json:"custom"`
 		Mode   string `json:"mode"`
 		Preset string `json:"preset"`
+		Style  struct {
+			Button BrandingConfigThemeStyleButton `json:"button"`
+			Depth  BrandingConfigThemeStyleDepth  `json:"depth"`
+			Radius BrandingConfigThemeStyleRadius `json:"radius"`
+		} `json:"style"`
 	} `json:"theme"`
 	WordmarkText *string `json:"wordmark_text"`
 }
+
+// BrandingConfigThemeStyleButton defines model for BrandingConfig.Theme.Style.Button.
+type BrandingConfigThemeStyleButton string
+
+// BrandingConfigThemeStyleDepth defines model for BrandingConfig.Theme.Style.Depth.
+type BrandingConfigThemeStyleDepth string
+
+// BrandingConfigThemeStyleRadius defines model for BrandingConfig.Theme.Style.Radius.
+type BrandingConfigThemeStyleRadius string
+
+// BrandingStyle defines model for BrandingStyle.
+type BrandingStyle struct {
+	Button BrandingStyleButton `json:"button"`
+	Depth  BrandingStyleDepth  `json:"depth"`
+	Radius BrandingStyleRadius `json:"radius"`
+}
+
+// BrandingStyleButton defines model for BrandingStyle.Button.
+type BrandingStyleButton string
+
+// BrandingStyleDepth defines model for BrandingStyle.Depth.
+type BrandingStyleDepth string
+
+// BrandingStyleRadius defines model for BrandingStyle.Radius.
+type BrandingStyleRadius string
 
 // BrandingThemePreset defines model for BrandingThemePreset.
 type BrandingThemePreset string
@@ -6805,6 +6955,7 @@ type SiteBranding struct {
 		Custom     *BrandingThemeValues  `json:"custom"`
 		Mode       SiteBrandingThemeMode `json:"mode"`
 		Preset     BrandingThemePreset   `json:"preset"`
+		Style      BrandingStyle         `json:"style"`
 	} `json:"theme"`
 	Wordmark *string `json:"wordmark"`
 }

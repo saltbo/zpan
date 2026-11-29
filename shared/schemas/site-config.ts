@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BRANDING_STYLE_LEVELS } from '../types'
 
 export const signupModeSchema = z.enum(['open', 'invite_only', 'closed']).openapi('SignupMode')
 export const captchaProviderSchema = z
@@ -17,6 +18,14 @@ export const brandingThemeValuesSchema = z
   })
   .openapi('BrandingThemeValues')
 
+export const brandingStyleSchema = z
+  .object({
+    radius: z.enum(BRANDING_STYLE_LEVELS.radius),
+    button: z.enum(BRANDING_STYLE_LEVELS.button),
+    depth: z.enum(BRANDING_STYLE_LEVELS.depth),
+  })
+  .openapi('BrandingStyle')
+
 export const siteBrandingSchema = z
   .object({
     logoUrl: z.string().nullable(),
@@ -28,6 +37,7 @@ export const siteBrandingSchema = z
       preset: brandingThemePresetSchema,
       custom: brandingThemeValuesSchema.nullable(),
       configured: z.boolean(),
+      style: brandingStyleSchema,
     }),
   })
   .openapi('SiteBranding')

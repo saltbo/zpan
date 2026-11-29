@@ -151,6 +151,89 @@
   --zpan-scrollbar-thumb-hover: var(--zpan-theme-primary);
 }
 
+/* ── Branding style levels (Pro) ───────────────────────
+   `BrandingProvider` writes each level on <html>, and the branding preview writes
+   it on its own container. A variable resolves where it is declared, so every
+   element carrying the attribute declares the derived scale again; the default
+   level declares nothing new and keeps the stock look. */
+[data-zpan-radius],
+[data-zpan-button] {
+  --radius: calc(0.625rem * var(--zpan-radius-scale));
+  --radius-xs: calc(0.125rem * var(--zpan-radius-scale));
+  --radius-sm: calc(0.25rem * var(--zpan-radius-scale));
+  --radius-md: calc(0.375rem * var(--zpan-radius-scale));
+  --radius-lg: calc(0.5rem * var(--zpan-radius-scale));
+  --radius-xl: calc(0.75rem * var(--zpan-radius-scale));
+  --radius-2xl: calc(1rem * var(--zpan-radius-scale));
+  --radius-3xl: calc(1.5rem * var(--zpan-radius-scale));
+  --radius-4xl: calc(2rem * var(--zpan-radius-scale));
+  --zpan-button-radius: var(--radius-md);
+}
+
+[data-zpan-radius='compact'] {
+  --zpan-radius-scale: 0.5;
+}
+
+[data-zpan-radius='rounded'] {
+  --zpan-radius-scale: 1.6;
+}
+
+/* Icon-only buttons keep the control radius; text buttons become pills. */
+[data-zpan-button='pill'] {
+  --zpan-button-radius: 9999px;
+}
+
+[data-zpan-depth] {
+  --shadow-2xs: var(--zpan-shadow-2xs);
+  --shadow-xs: var(--zpan-shadow-xs);
+  --shadow-sm: var(--zpan-shadow-sm);
+  --shadow-md: var(--zpan-shadow-md);
+  --shadow-lg: var(--zpan-shadow-lg);
+  --shadow-xl: var(--zpan-shadow-xl);
+  --shadow-2xl: var(--zpan-shadow-2xl);
+}
+
+/* Flat: surfaces rely on their borders alone. */
+[data-zpan-depth='flat'] {
+  --zpan-shadow-2xs: 0 0 #0000;
+  --zpan-shadow-xs: 0 0 #0000;
+  --zpan-shadow-sm: 0 0 #0000;
+  --zpan-shadow-md: 0 0 #0000;
+  --zpan-shadow-lg: 0 0 #0000;
+  --zpan-shadow-xl: 0 0 #0000;
+  --zpan-shadow-2xl: 0 0 #0000;
+}
+
+/* Raised: softer, deeper shadows tinted by the primary colour. Dark mode uses a
+   near-black tint at a higher strength, since a tint is invisible on a dark canvas. */
+[data-zpan-depth='raised'] {
+  --zpan-shadow-tint: color-mix(in oklab, var(--zpan-theme-primary) 30%, black);
+  --zpan-shadow-strength: 1;
+  --zpan-shadow-2xs: 0 1px 2px color-mix(in oklab, var(--zpan-shadow-tint) calc(10% * var(--zpan-shadow-strength)), transparent);
+  --zpan-shadow-xs:
+    0 1px 2px 0 color-mix(in oklab, var(--zpan-shadow-tint) calc(10% * var(--zpan-shadow-strength)), transparent),
+    0 2px 6px -1px color-mix(in oklab, var(--zpan-shadow-tint) calc(8% * var(--zpan-shadow-strength)), transparent);
+  --zpan-shadow-sm:
+    0 2px 4px -1px color-mix(in oklab, var(--zpan-shadow-tint) calc(12% * var(--zpan-shadow-strength)), transparent),
+    0 6px 16px -4px color-mix(in oklab, var(--zpan-shadow-tint) calc(14% * var(--zpan-shadow-strength)), transparent);
+  --zpan-shadow-md:
+    0 4px 8px -2px color-mix(in oklab, var(--zpan-shadow-tint) calc(12% * var(--zpan-shadow-strength)), transparent),
+    0 12px 24px -6px color-mix(in oklab, var(--zpan-shadow-tint) calc(16% * var(--zpan-shadow-strength)), transparent);
+  --zpan-shadow-lg:
+    0 8px 16px -4px color-mix(in oklab, var(--zpan-shadow-tint) calc(12% * var(--zpan-shadow-strength)), transparent),
+    0 20px 40px -8px color-mix(in oklab, var(--zpan-shadow-tint) calc(20% * var(--zpan-shadow-strength)), transparent);
+  --zpan-shadow-xl:
+    0 12px 24px -6px color-mix(in oklab, var(--zpan-shadow-tint) calc(14% * var(--zpan-shadow-strength)), transparent),
+    0 32px 56px -12px color-mix(in oklab, var(--zpan-shadow-tint) calc(22% * var(--zpan-shadow-strength)), transparent);
+  --zpan-shadow-2xl: 0 40px 80px -16px color-mix(in oklab, var(--zpan-shadow-tint) calc(32% * var(--zpan-shadow-strength)), transparent);
+}
+
+.dark[data-zpan-depth='raised'],
+.dark [data-zpan-depth='raised'] {
+  --zpan-shadow-tint: color-mix(in oklab, var(--zpan-theme-primary) 8%, black);
+  --zpan-shadow-strength: 3;
+}
+
 /* Rendered Markdown (the file preview). Pair with `prose`: the plugin sets sizes
    and spacing, this sets colours from the theme tokens, which already switch in
    dark mode, so no `prose-invert` is needed. */
