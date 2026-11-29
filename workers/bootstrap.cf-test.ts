@@ -83,6 +83,24 @@ describe('[CF] Worker fetch handler', () => {
     expect(second.status).toBe(200)
     expect(second.headers.get('x-zpan-cache')).toBe('edge')
   })
+
+  it('reads past the Worker response cache for a browser that just saved site config [spec: branding/fresh-after-save]', async () => {
+    const request = new Request('https://cache-saved.example.com/api/configz')
+    const warmCtx = createExecutionContext()
+    await worker.fetch(request, testEnv, warmCtx)
+    await waitOnExecutionContext(warmCtx)
+
+    const savedCtx = createExecutionContext()
+    const saved = await worker.fetch(
+      new Request(request, { headers: { Cookie: `zpan_site_config_saved=${Date.now()}` } }),
+      testEnv,
+      savedCtx,
+    )
+    await waitOnExecutionContext(savedCtx)
+
+    expect(saved.status).toBe(200)
+    expect(saved.headers.get('x-zpan-cache')).not.toBe('edge')
+  })
 })
 
 describe('[CF] SSR share OG meta injection', () => {

@@ -27,8 +27,8 @@ test.describe('Branding style levels', () => {
     await expect.poll(() => levelsOf(page), { timeout: 10_000 }).toMatchObject(levels)
   }
 
-  // Another visitor is served a save within the site config cache window of one
-  // minute [spec: branding/fresh-after-save], so its reloads wait out that window.
+  // Another visitor is served a save within the site config cache window of two
+  // minutes [spec: branding/fresh-after-save], so its reloads wait out that window.
   async function openAsVisitorWithLevels(page: Page, path: string, levels: Record<string, string>) {
     await expect
       .poll(
@@ -36,7 +36,7 @@ test.describe('Branding style levels', () => {
           await page.goto(path)
           return levelsOf(page)
         },
-        { timeout: 75_000, intervals: [1_000, 5_000] },
+        { timeout: 135_000, intervals: [1_000, 5_000] },
       )
       .toMatchObject(levels)
   }
@@ -104,7 +104,7 @@ test.describe('Branding style levels', () => {
     expect(outlineShadow).toMatch(/0px 2px 6px -1px/)
   })
   test('@desktop @critical the sign-in page carries the backdrop and wordmark levels', async ({ page, browser }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(330_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
     const visitor = await browser.newPage()

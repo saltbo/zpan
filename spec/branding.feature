@@ -37,7 +37,7 @@ Feature: Branding
     Given site config already cached by other server instances
     When an admin saves branding or another site setting
     Then the admin's next page load serves the new values
-    And every other visitor is served them within one minute
+    And every other visitor is served them within two minutes
 
   @branding/white-label-gated @api
   Scenario: White-label requires Pro

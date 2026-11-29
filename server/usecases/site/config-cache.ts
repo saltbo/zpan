@@ -14,9 +14,10 @@ export const SITE_CONFIG_CACHE_POLICY: CachePolicy<SiteConfig> = {
 }
 
 // After a save, other Worker isolates and KV's edge cache can serve the
-// previous copy until its TTL runs out, so every visitor sees a save within
-// about one TTL. The saving admin's reads skip copies stored before the save
-// for twice that long, which outlasts every copy stored before it.
+// previous copy until its TTL runs out, and the Worker's response cache can
+// keep a copy taken just before then for one more TTL (s-maxage=60). So every
+// visitor sees a save within two TTLs, and the saving admin's reads skip copies
+// stored before the save for that long.
 export const SITE_CONFIG_SAVE_WINDOW_MS = 2 * SITE_CONFIG_CACHE_POLICY.ttlMs
 
 export async function invalidateSiteConfig(deps: { cache?: CacheService }): Promise<void> {

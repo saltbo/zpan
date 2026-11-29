@@ -8,6 +8,7 @@ import { createAuth } from '../server/auth'
 import { resolveAuthSecrets } from '../server/auth-secrets'
 import { createDeps } from '../server/composition'
 import { isPotentialWebDavPublicRequest } from '../server/domain/webdav-public-url'
+import { siteConfigSavedAt } from '../server/http/site-config-saved'
 import { isHandledError, standaloneJsonError } from '../server/middleware/error-handler'
 import { handleImageHostingDomainRequest } from '../server/middleware/image-hosting-domain'
 import { createCloudflarePlatform } from '../server/platform/cloudflare'
@@ -260,6 +261,8 @@ async function matchConfigzResponseCache(request: Request, cache: CacheService):
   if (cache.mode !== 'distributed') return null
   const key = configzCacheKey(request, true)
   if (!key) return null
+  // The saving admin reads past this colo's copy; the app then refreshes it.
+  if (siteConfigSavedAt(request.headers.get('Cookie')) !== undefined) return null
   try {
     const matched = await responseCache.match(key)
     if (!matched) return null
