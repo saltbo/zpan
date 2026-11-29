@@ -230,6 +230,7 @@ func (l *WakeListener) handle(data []byte) {
 		l.logger().Info("download hub ready", "features", message.Features)
 	case "stream":
 		if message.TaskID != "" && l.onStream != nil {
+			l.logger().Debug("a player waits for a piece", "task_id", message.TaskID)
 			l.onStream(message.TaskID)
 		}
 	}
