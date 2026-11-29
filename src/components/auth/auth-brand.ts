@@ -8,12 +8,10 @@ export function useAuthBrand() {
   const { t } = useTranslation()
   const { data: siteConfig } = useSiteConfig()
   const { branding } = useBranding()
-  const name = branding.wordmark_text || siteConfig?.site.name || DEFAULT_SITE_NAME
   return {
-    name,
+    name: branding.wordmark_text || siteConfig?.site.name || DEFAULT_SITE_NAME,
     logoUrl: branding.logo_url ?? '/logo.png',
     tagline: siteConfig?.site.description || t('auth.defaultTagline'),
-    // "Powered by ZPan" under a site already named ZPan would only repeat its name.
-    showPoweredBy: !branding.hide_powered_by && name !== DEFAULT_SITE_NAME,
+    showPoweredBy: !branding.hide_powered_by,
   }
 }
