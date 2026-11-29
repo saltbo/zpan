@@ -17,7 +17,22 @@
 - 减少 WebDAV、文件浏览、下载与认证热路径的数据库往返并加入分层缓存。列表页现在使用稳定的游标分页和实时更新，不再依赖前端轮询。
 - 加固 Worker 缓存初始化、下载器引导凭据、容量购买恢复、API 密钥持久化、CI 隔离、Docker 检查和 TypeScript 7 工具链。
 
-> **兼容性说明：** 新的持久化标识符采用不透明 Base62 值；API 使用方不得解析 ID，已有部署可在需要统一历史数据时运行可选的规范化流程。资源 API 使用规范 REST 路由和结构化错误。最终 OAuth 合约有意移除了固定 ZPan 客户端、Restish profile/plugin、凭据辅助工具以及非标准的 authorization-constraints 扩展。
+> **兼容性说明：** 新的持久化标识符采用不透明 Base62 值，API 使用方不得解析 ID。v2.9 之前创建的 ID 和链接继续原样可用，升级无需任何操作；可选的规范化见下文。资源 API 使用规范 REST 路由和结构化错误。最终 OAuth 合约有意移除了固定 ZPan 客户端、Restish profile/plugin、凭据辅助工具以及非标准的 authorization-constraints 扩展。
+
+### 可选：规范化历史 ID
+
+大多数实例应跳过此步骤。`pnpm ids:normalize` 会把 v2.9 之前写入的 ID 改写为 Base62，代价是**所有现有分享、图床和邀请链接失效**，所有人需要重新登录，OAuth 授权和动态客户端被撤销，所有下载器被停用、需要重新配对。API 密钥和设备码保持有效。
+
+1. 停止一切写入（API、WebDAV、后台任务、队列消费者、下载器），并停掉所有旧进程或 isolate。完成或中止进行中的分片上传、归档任务和下载任务。
+2. 备份数据库并记录各表行数。D1 先导出，在本地 SQLite 副本上操作。
+3. 先做 dry run（默认模式，只输出计数）：`pnpm ids:normalize -- --sqlite ./copy.db`
+4. 在副本上执行并保留备份；D1 同时生成 SQL 计划：`pnpm ids:normalize -- --sqlite ./copy.db --apply --backup ./copy.pre.db --emit-d1-sql ./plan.sql`
+   计划中包含新旧公开 token，务必保密，回滚窗口结束后删除。
+5. 在全新的本地 D1 上执行该计划。`PRAGMA foreign_key_check` 必须没有返回行，`_zpan_id_normalization_assertions` 中每一行的 `violations` 都必须为 0。
+6. 在生产上把同一份计划作为一个批次整体执行，不要拆分。超出 D1 限制时停止，这种规模的数据库需要分阶段迁移。
+7. 分享、图床、上传、WebDAV、下载器和 OAuth 检查通过后再恢复写入，然后通知用户旧链接已失效、需要重新登录。
+
+回滚方式是恢复完整备份并部署上一个版本。不要尝试在原库上反向映射，已删除的会话和授权无法重建。
 
 [完整发布说明 ↗](https://github.com/saltbo/zpan/releases/tag/v2.9.0)
 
