@@ -330,10 +330,10 @@ export async function recordDownloaderHeartbeat(
 // without a socket polls fast while it has work, and while it streams torrents,
 // since nothing can ring it when a player waits (ADR 0025).
 export function downloaderNextPollSeconds(
-  heartbeat: Pick<DownloaderHeartbeatInput, 'capabilities' | 'currentTasks' | 'wakeConnected'>,
+  heartbeat: Pick<DownloaderHeartbeatInput, 'capabilities' | 'currentTasks' | 'socketConnected'>,
   pending: { assignments: number; activeControls: boolean; cleanupControls: number },
 ): number {
-  if (heartbeat.wakeConnected) return DOWNLOADER_IDLE_NEXT_POLL_SECONDS
+  if (heartbeat.socketConnected) return DOWNLOADER_IDLE_NEXT_POLL_SECONDS
   const busy =
     pending.assignments > 0 ||
     pending.activeControls ||

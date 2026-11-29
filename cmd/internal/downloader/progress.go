@@ -44,7 +44,7 @@ type progressMessage struct {
 
 // progressChannel is the part of the hub socket the reporter uses.
 type progressChannel interface {
-	ProgressReady() bool
+	Connected() bool
 	SendJSON(any) error
 }
 
@@ -72,7 +72,7 @@ func newProgressReporter(api apiClient, channel progressChannel) *progressReport
 // the next batch; over HTTP it is sent now, unless the task's last HTTP report
 // is more recent than httpProgressInterval.
 func (r *progressReporter) Report(ctx context.Context, taskID, kind string, progress *client.DownloadTaskProgressPatch, runtime *client.DownloadTaskRuntime) error {
-	if r.channel != nil && r.channel.ProgressReady() {
+	if r.channel != nil && r.channel.Connected() {
 		r.mu.Lock()
 		r.pending[taskID] = progressReport{TaskID: taskID, Kind: kind, Progress: progress, Runtime: runtime}
 		r.mu.Unlock()

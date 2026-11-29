@@ -18,7 +18,7 @@ import type { BackgroundJobMessage, CacheService } from '../server/usecases/port
 import { DirType } from '../shared/constants'
 import { handleScheduled } from './scheduled'
 
-export { DownloaderWake } from './download-hub'
+export { DownloadHub } from './download-hub'
 
 interface Env {
   DB: D1Database

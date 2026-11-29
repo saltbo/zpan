@@ -47,7 +47,7 @@ Feature: Remote download tasks
 
   @download-tasks/live-progress @api
   Scenario: Downloaders report progress over their socket
-    Given a downloader whose socket the server takes progress on
+    Given a downloader with an open socket
     When it reports the progress of its running tasks there every few seconds
     Then members viewing the workspace's downloads receive that progress as it arrives
     And the task's saved progress changes at most once a minute, when its phase changes, or, where credits are billed, when the bytes pulled owe another unit
@@ -68,7 +68,7 @@ Feature: Remote download tasks
   @download-tasks/progress-pacing @downloader
   Scenario: A downloader reports progress sparingly
     Given a downloader running tasks
-    When the server takes progress on its socket
+    When it has an open socket to the server
     Then it sends the latest progress of all its tasks there every two seconds in one message
     But when the server has no socket it reports each task over the API at most every ten seconds
 

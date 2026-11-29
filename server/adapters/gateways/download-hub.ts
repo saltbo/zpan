@@ -2,10 +2,8 @@ import type { Platform } from '../../platform/interface'
 import type { DownloadHubGateway } from '../../usecases/ports'
 
 // The Durable Object namespace of the download hub (workers/download-hub.ts).
-// Runtimes without it have no live channel. The binding and class keep the
-// name they had when the object only rang downloaders, since renaming a
-// Durable Object class takes a migration.
-export const DOWNLOAD_HUB_BINDING = 'DOWNLOADER_WAKE'
+// Runtimes without it have no live channel.
+export const DOWNLOAD_HUB_BINDING = 'DOWNLOAD_HUB'
 // One object serves the instance: downloaders are few, and one ring reaches all
 // of them without looking up which are online.
 export const DOWNLOAD_HUB_OBJECT_NAME = 'downloaders'

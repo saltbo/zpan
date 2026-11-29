@@ -17,7 +17,7 @@ const testEnv = {
   ...env,
   BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET || 'ci-test-secret-that-is-at-least-32-chars',
 } as unknown as Parameters<typeof worker.fetch>[1]
-const wakeUrl = 'https://zpan.test/api/downloads/downloaders/me/wake-socket'
+const wakeUrl = 'https://zpan.test/api/downloads/downloaders/me/socket'
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext
 const platform = () => createCloudflarePlatform(testEnv as never)
 
@@ -62,15 +62,12 @@ async function accept(res: Response): Promise<WebSocket> {
   return socket
 }
 
-// Connects a downloader and takes the hub's hello.
 async function connect(token: string): Promise<WebSocket> {
-  const socket = await accept(await worker.fetch(request({ token, upgrade: true }), testEnv, ctx))
-  expect(JSON.parse(await nextMessage(socket))).toEqual({ type: 'hello', features: ['progress', 'stream'] })
-  return socket
+  return accept(await worker.fetch(request({ token, upgrade: true }), testEnv, ctx))
 }
 
 async function connectViewer(orgId: string): Promise<WebSocket> {
-  const hub = downloadHubStub(testEnv.DOWNLOADER_WAKE as unknown as DownloadHubNamespace)
+  const hub = downloadHubStub(testEnv.DOWNLOAD_HUB as unknown as DownloadHubNamespace)
   const upgrade = new Request('https://zpan.test/api/downloads/progress-socket', {
     headers: { Upgrade: 'websocket', [VIEWER_ORG_ID_HEADER]: orgId },
   })
@@ -234,7 +231,7 @@ describe('[CF] download hub sockets', () => {
   })
 
   it('refuses an upgrade that names neither a downloader nor a viewer', async () => {
-    const hub = downloadHubStub(testEnv.DOWNLOADER_WAKE as unknown as DownloadHubNamespace)
+    const hub = downloadHubStub(testEnv.DOWNLOAD_HUB as unknown as DownloadHubNamespace)
     const res = await hub.fetch(new Request('https://zpan.test/', { headers: { Upgrade: 'websocket' } }))
     expect(res.status).toBe(400)
   })

@@ -286,8 +286,8 @@ func TestRunnerDrainFinishesUploadsBeforeExiting(t *testing.T) {
 		t.Fatalf("expected no new task while draining, got %v", got)
 	}
 	for _, heartbeat := range api.drainingHeartbeats(2) {
-		if heartbeat.WakeConnected {
-			t.Fatalf("expected the wake socket closed while draining, got %#v", heartbeat)
+		if heartbeat.SocketConnected {
+			t.Fatalf("expected the hub socket closed while draining, got %#v", heartbeat)
 		}
 	}
 }
