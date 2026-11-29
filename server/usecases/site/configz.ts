@@ -105,9 +105,19 @@ async function loadSiteConfig(deps: ConfigzDeps, requestUrl: string): Promise<Si
   }
 }
 
-export async function getSiteConfig(deps: ConfigzDeps, requestUrl: string): Promise<SiteConfig> {
+/** notBefore skips cached copies stored before it, such as before the caller's own save. */
+export async function getSiteConfig(
+  deps: ConfigzDeps,
+  requestUrl: string,
+  options: { notBefore?: number } = {},
+): Promise<SiteConfig> {
   if (!deps.cache) return loadSiteConfig(deps, requestUrl)
   return (
-    await deps.cache.getOrLoad(SITE_CONFIG_CACHE_POLICY, SITE_CONFIG_CACHE_KEY, () => loadSiteConfig(deps, requestUrl))
+    await deps.cache.getOrLoad(
+      SITE_CONFIG_CACHE_POLICY,
+      SITE_CONFIG_CACHE_KEY,
+      () => loadSiteConfig(deps, requestUrl),
+      options,
+    )
   ).value
 }

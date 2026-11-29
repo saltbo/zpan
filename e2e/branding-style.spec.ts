@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { pairAndApprove, signInAsAdmin, unbindCurrentCloudBinding } from './helpers'
 
-// [spec: branding/style-applied] [spec: branding/style-admin] [spec: branding/signin-style]
+// [spec: branding/style-applied] [spec: branding/style-admin] [spec: branding/signin-style] [spec: branding/fresh-after-save]
 test.describe('Branding style levels', () => {
   test.afterAll(async () => {
     await unbindCurrentCloudBinding()
@@ -19,16 +19,24 @@ test.describe('Branding style levels', () => {
   const uploadButton = (page: Page) =>
     page.getByTestId('page-header').getByRole('button', { name: 'Upload', exact: true })
 
-  // Site config is cached for up to a minute on Workers (memory per isolate and KV
-  // reads), so a saved level can take that long to reach a fresh page load.
+  const levelsOf = (page: Page) => page.locator('html').evaluate((el) => ({ ...el.dataset }))
+
+  // The saving admin's next page load already carries the saved levels.
   async function openWithLevels(page: Page, path: string, levels: Record<string, string>) {
+    await page.goto(path)
+    await expect.poll(() => levelsOf(page), { timeout: 10_000 }).toMatchObject(levels)
+  }
+
+  // Another visitor is served a save within the site config cache window of two
+  // minutes [spec: branding/fresh-after-save], so its reloads wait out that window.
+  async function openAsVisitorWithLevels(page: Page, path: string, levels: Record<string, string>) {
     await expect
       .poll(
         async () => {
           await page.goto(path)
-          return page.locator('html').evaluate((el) => ({ ...el.dataset }))
+          return levelsOf(page)
         },
-        { timeout: 90_000, intervals: [1_000, 5_000] },
+        { timeout: 135_000, intervals: [1_000, 5_000] },
       )
       .toMatchObject(levels)
   }
@@ -39,7 +47,7 @@ test.describe('Branding style levels', () => {
   }
 
   test('@desktop @critical an admin picks levels and every page follows them', async ({ page }) => {
-    test.setTimeout(150_000)
+    test.setTimeout(90_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
 
@@ -81,7 +89,7 @@ test.describe('Branding style levels', () => {
   })
 
   test('@desktop @critical compact corners and raised depth reach a signed-in page', async ({ page }) => {
-    test.setTimeout(150_000)
+    test.setTimeout(90_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
     const form = { theme_radius: 'compact', theme_depth: 'raised' }
@@ -96,7 +104,7 @@ test.describe('Branding style levels', () => {
     expect(outlineShadow).toMatch(/0px 2px 6px -1px/)
   })
   test('@desktop @critical the sign-in page carries the backdrop and wordmark levels', async ({ page, browser }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(330_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
     const visitor = await browser.newPage()
@@ -107,7 +115,7 @@ test.describe('Branding style levels', () => {
       multipart: { theme_signin_background: 'grid', theme_wordmark: 'gradient' },
     })
     expect(grid.status(), await grid.text()).toBe(200)
-    await openWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'grid', zpanWordmark: 'gradient' })
+    await openAsVisitorWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'grid', zpanWordmark: 'gradient' })
     expect(await backdrop()).toMatch(/^linear-gradient/)
     const wordmark = await visitor
       .getByRole('heading', { level: 1 })
@@ -119,7 +127,7 @@ test.describe('Branding style levels', () => {
       multipart: { theme_signin_background: 'spotlight', theme_wordmark: 'solid' },
     })
     expect(spotlight.status(), await spotlight.text()).toBe(200)
-    await openWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'spotlight', zpanWordmark: 'solid' })
+    await openAsVisitorWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'spotlight', zpanWordmark: 'solid' })
     expect(await backdrop()).toMatch(/^radial-gradient/)
     expect(
       await visitor

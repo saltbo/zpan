@@ -5,6 +5,7 @@ import { siteConfigCacheControl } from '../usecases/site/config-cache'
 import { getSiteConfig } from '../usecases/site/configz'
 import { authRoute, jsonContent } from './openapi'
 import { createRouter } from './router'
+import { siteConfigSavedAt } from './site-config-saved'
 
 const getRoute = authRoute(
   { public: true },
@@ -29,7 +30,9 @@ async function responseEtag(body: string): Promise<string> {
 }
 
 export const configz = createRouter().openapi(getRoute, async (c) => {
-  const storedConfig = await getSiteConfig(c.get('deps'), c.req.url)
+  const storedConfig = await getSiteConfig(c.get('deps'), c.req.url, {
+    notBefore: siteConfigSavedAt(c.req.header('Cookie')),
+  })
   const previewOrigin = c.get('platform').getEnv('ZPAN_PREVIEW') === 'true' ? new URL(c.req.url).origin : undefined
   const config = {
     ...storedConfig,

@@ -1,5 +1,6 @@
-import { recordCacheEvent } from '../../cache/context'
+import { recordCacheEvent, recordCacheInvalidation } from '../../cache/context'
 import type {
+  CacheLoadOptions,
   CacheMode,
   CachePolicy,
   CacheResult,
@@ -8,14 +9,22 @@ import type {
   DistributedCacheBackend,
 } from '../../usecases/ports/cache'
 
+// storedAt is when the loader that produced the value started, so a value read
+// from the source before a write never counts as stored after it.
 interface CacheEnvelope {
   freshUntil: number
+  storedAt?: number
   value: unknown
 }
 
 interface MemoryEntry {
   freshUntil: number
+  storedAt: number
   value: unknown
+}
+
+function storedSince(storedAt: number | undefined, notBefore: number | undefined): boolean {
+  return notBefore === undefined || (storedAt !== undefined && storedAt > notBefore)
 }
 
 const KV_CACHE_TTL_SECONDS = 60
@@ -55,11 +64,11 @@ export function createRuntimeCache(options: RuntimeCacheOptions): CacheService {
     return store
   }
 
-  function memoryGet<T>(policy: CachePolicy<T>, key: string): T | undefined {
+  function memoryGet<T>(policy: CachePolicy<T>, key: string, notBefore?: number): T | undefined {
     const store = memoryStore(policy.namespace)
     const entry = store.get(key)
     if (!entry) return undefined
-    if (entry.freshUntil <= now() || !policy.validate(entry.value)) {
+    if (entry.freshUntil <= now() || !storedSince(entry.storedAt, notBefore) || !policy.validate(entry.value)) {
       store.delete(key)
       return undefined
     }
@@ -72,10 +81,10 @@ export function createRuntimeCache(options: RuntimeCacheOptions): CacheService {
     return value === null ? (policy.negativeTtlMs ?? policy.ttlMs) : policy.ttlMs
   }
 
-  function memoryPut<T>(policy: CachePolicy<T>, key: string, value: T, freshUntil = now() + ttlFor(policy, value)) {
+  function memoryPut<T>(policy: CachePolicy<T>, key: string, value: T, freshUntil: number, storedAt: number) {
     const store = memoryStore(policy.namespace)
     store.delete(key)
-    store.set(key, { freshUntil, value })
+    store.set(key, { freshUntil, storedAt, value })
     while (store.size > policy.maxEntries) {
       const oldest = store.keys().next().value
       if (oldest === undefined) break
@@ -91,7 +100,7 @@ export function createRuntimeCache(options: RuntimeCacheOptions): CacheService {
     return options.mode === 'distributed' && policy.distributed !== false
   }
 
-  async function distributedGet<T>(policy: CachePolicy<T>, key: string): Promise<T | undefined> {
+  async function distributedGet<T>(policy: CachePolicy<T>, key: string, notBefore?: number): Promise<T | undefined> {
     if (!options.distributed) return undefined
     try {
       const raw = await options.distributed.get(cacheKey(policy, key), KV_CACHE_TTL_SECONDS)
@@ -102,11 +111,12 @@ export function createRuntimeCache(options: RuntimeCacheOptions): CacheService {
         envelope === null ||
         typeof envelope.freshUntil !== 'number' ||
         envelope.freshUntil <= now() ||
+        !storedSince(envelope.storedAt, notBefore) ||
         !policy.validate(envelope.value)
       ) {
         return undefined
       }
-      memoryPut(policy, key, envelope.value, envelope.freshUntil)
+      memoryPut(policy, key, envelope.value, envelope.freshUntil, envelope.storedAt ?? 0)
       return envelope.value
     } catch (error) {
       console.error(
@@ -120,9 +130,15 @@ export function createRuntimeCache(options: RuntimeCacheOptions): CacheService {
     }
   }
 
-  async function distributedPut<T>(policy: CachePolicy<T>, key: string, value: T, freshUntil: number): Promise<void> {
+  async function distributedPut<T>(
+    policy: CachePolicy<T>,
+    key: string,
+    value: T,
+    freshUntil: number,
+    storedAt: number,
+  ): Promise<void> {
     if (!options.distributed) return
-    const envelope: CacheEnvelope = { freshUntil, value }
+    const envelope: CacheEnvelope = { freshUntil, storedAt, value }
     try {
       await options.distributed.put(cacheKey(policy, key), JSON.stringify(envelope), KV_EXPIRATION_TTL_SECONDS)
     } catch (error) {
@@ -154,36 +170,45 @@ export function createRuntimeCache(options: RuntimeCacheOptions): CacheService {
       return distributed === undefined ? undefined : observed(policy.namespace, 'distributed', startedAt, distributed)
     },
 
-    async getOrLoad<T>(policy: CachePolicy<T>, key: string, loader: () => Promise<T>): Promise<CacheResult<T>> {
+    async getOrLoad<T>(
+      policy: CachePolicy<T>,
+      key: string,
+      loader: () => Promise<T>,
+      loadOptions: CacheLoadOptions = {},
+    ): Promise<CacheResult<T>> {
       const startedAt = performance.now()
       if (options.mode === 'off') return observed(policy.namespace, 'bypass', startedAt, await loader())
+      const { notBefore } = loadOptions
 
-      const inMemory = memoryGet(policy, key)
+      const inMemory = memoryGet(policy, key, notBefore)
       if (inMemory !== undefined) return observed(policy.namespace, 'memory', startedAt, inMemory)
 
       if (usesDistributed(policy)) {
-        const distributed = await distributedGet(policy, key)
+        const distributed = await distributedGet(policy, key, notBefore)
         if (distributed !== undefined) return observed(policy.namespace, 'distributed', startedAt, distributed)
       }
 
       // Loaders may perform request-bound I/O. Do not share their pending
       // promises across Worker requests; only the resolved value is cacheable.
+      const storedAt = now()
       const value = await loader()
       const freshUntil = now() + ttlFor(policy, value)
-      memoryPut(policy, key, value, freshUntil)
-      if (usesDistributed(policy)) await distributedPut(policy, key, value, freshUntil)
+      memoryPut(policy, key, value, freshUntil, storedAt)
+      if (usesDistributed(policy)) await distributedPut(policy, key, value, freshUntil, storedAt)
       return observed(policy.namespace, 'source', startedAt, value)
     },
 
     async replace<T>(policy: CachePolicy<T>, key: string, value: T): Promise<void> {
       if (options.mode === 'off') return
-      const freshUntil = now() + ttlFor(policy, value)
-      memoryPut(policy, key, value, freshUntil)
-      if (usesDistributed(policy)) await distributedPut(policy, key, value, freshUntil)
+      const storedAt = now()
+      const freshUntil = storedAt + ttlFor(policy, value)
+      memoryPut(policy, key, value, freshUntil, storedAt)
+      if (usesDistributed(policy)) await distributedPut(policy, key, value, freshUntil, storedAt)
     },
 
     async invalidate<T>(policy: CachePolicy<T>, key: string): Promise<void> {
       memoryStore(policy.namespace).delete(key)
+      if (options.mode !== 'off') recordCacheInvalidation(policy.namespace, now())
       if (!usesDistributed(policy) || !options.distributed) return
       try {
         await options.distributed.delete(cacheKey(policy, key))

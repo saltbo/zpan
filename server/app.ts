@@ -47,6 +47,7 @@ import { siteSettings } from './http/site/settings'
 import storages from './http/site/storages'
 import system from './http/site/system'
 import { adminTorrentSettings, adminTorrents } from './http/site/torrents'
+import { setSiteConfigSavedCookie } from './http/site-config-saved'
 import storageUsage from './http/storage-usage'
 import { cloudStore, cloudStoreWebhooks } from './http/store'
 import stremthru from './http/stremthru'
@@ -84,6 +85,7 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
     }
     await runWithCacheEvents(async () => {
       await next()
+      setSiteConfigSavedCookie(c)
       const serverTiming = cacheServerTiming()
       if (serverTiming) c.res.headers.append('Server-Timing', serverTiming)
     })

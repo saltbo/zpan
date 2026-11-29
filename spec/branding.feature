@@ -32,6 +32,13 @@ Feature: Branding
     When configz is requested
     Then the custom theme values are returned
 
+  @branding/fresh-after-save @api
+  Scenario: A saved site setting shows on the admin's next page load
+    Given site config already cached by other server instances
+    When an admin saves branding or another site setting
+    Then the admin's next page load serves the new values
+    And every other visitor is served them within two minutes
+
   @branding/white-label-gated @api
   Scenario: White-label requires Pro
     Given an instance without the white_label feature
