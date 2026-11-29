@@ -20,6 +20,18 @@ Feature: Site configuration
     When configz is requested before and after an admin verifies that domain
     Then the WebDAV URL uses the path fallback first and the derived dav subdomain after verification
 
+  @system/public-url-cleared @api
+  Scenario: An emptied Public URL is cleared
+    Given an admin-configured Public URL
+    When an admin saves site identity with the Public URL left empty
+    Then the save succeeds and the site uses the origin it is reached at again
+
+  @system/public-url-invalid @api
+  Scenario: An invalid Public URL is a field error
+    Given an admin
+    When they save site identity with a Public URL that is not an HTTP or HTTPS origin
+    Then the request is rejected with a validation error naming publicUrl
+
   @system/captcha-secret-private @api
   Scenario: Captcha is updated as a group without exposing its secret
     Given an admin

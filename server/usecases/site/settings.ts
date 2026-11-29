@@ -173,9 +173,10 @@ export async function getSiteSettings(
 export async function updateSiteIdentity(
   deps: SiteSettingsDeps,
   input: UpdateSiteIdentityInput,
+  requestUrl: string,
 ): Promise<SiteIdentitySettings> {
+  // The schema admits only an origin or '', so null here means the admin cleared it.
   const publicUrl = normalizePublicOrigin(input.publicUrl)
-  if (!publicUrl) throw badRequest('Public URL must be an HTTP or HTTPS origin')
 
   const current = optionMap(
     await deps.systemOptions.getMany([
@@ -200,7 +201,7 @@ export async function updateSiteIdentity(
   await deps.systemOptions.setMany([
     { key: SITE_SETTING_KEYS.name, value: input.name },
     { key: SITE_SETTING_KEYS.description, value: input.description },
-    { key: SITE_SETTING_KEYS.publicOrigin, value: publicUrl },
+    { key: SITE_SETTING_KEYS.publicOrigin, value: publicUrl ?? '' },
     ...(publicUrlChanged
       ? [
           { key: SITE_SETTING_KEYS.webdavVerifiedOrigin, value: '' },
@@ -211,7 +212,7 @@ export async function updateSiteIdentity(
   ])
   await refreshSiteRoutingConfig(deps)
   await invalidateSiteConfig(deps)
-  return { ...input, publicUrl }
+  return { ...input, publicUrl: publicUrl ?? new URL(requestUrl).origin }
 }
 
 export async function verifySiteWebDav(

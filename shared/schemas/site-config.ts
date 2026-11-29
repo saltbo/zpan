@@ -76,26 +76,26 @@ export const siteConfigSchema = z
   })
   .openapi('SiteConfig')
 
-const publicOriginSchema = z
-  .url()
-  .refine((value) => {
-    const url = new URL(value)
-    return (
-      (url.protocol === 'http:' || url.protocol === 'https:') &&
-      url.username === '' &&
-      url.password === '' &&
-      url.pathname === '/' &&
-      url.search === '' &&
-      url.hash === ''
-    )
-  }, 'Public URL must be an HTTP or HTTPS origin without a path, query, or fragment')
-  .openapi('PublicOrigin')
+// True for an HTTP or HTTPS origin with nothing after it. It never throws, so a
+// schema can run it on any string, including one that is not a URL at all.
+export function isPublicOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false
+  const url = new URL(value)
+  return (
+    (url.protocol === 'http:' || url.protocol === 'https:') &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/' &&
+    url.search === '' &&
+    url.hash === ''
+  )
+}
 
 export const siteIdentitySettingsSchema = z
   .object({
     name: z.string().min(1),
     description: z.string(),
-    publicUrl: publicOriginSchema,
+    publicUrl: z.url().describe('The configured public origin, or the request origin when none is configured'),
   })
   .openapi('SiteIdentitySettings')
 
@@ -320,7 +320,20 @@ export const siteSettingsSchema = z
   })
   .openapi('SiteSettings')
 
-export const updateSiteIdentitySchema = siteIdentitySettingsSchema
+export const updateSiteIdentitySchema = z
+  .object({
+    name: z.string().min(1),
+    description: z.string(),
+    publicUrl: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || isPublicOrigin(value),
+        'Public URL must be an HTTP or HTTPS origin without a path, query, or fragment',
+      )
+      .describe('An HTTP or HTTPS origin, or an empty string to clear it so the request origin is used again'),
+  })
+  .openapi('UpdateSiteIdentity')
 export const updateSiteRegistrationSchema = z.object({ mode: signupModeSchema }).openapi('UpdateSiteRegistration')
 export const updateSiteCaptchaSchema = z
   .object({

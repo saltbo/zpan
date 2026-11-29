@@ -6834,9 +6834,6 @@ type PublicCaptcha1 struct {
 // PublicCaptcha1Enabled defines model for PublicCaptcha.1.Enabled.
 type PublicCaptcha1Enabled bool
 
-// PublicOrigin defines model for PublicOrigin.
-type PublicOrigin = string
-
 // PublicProfile defines model for PublicProfile.
 type PublicProfile struct {
 	Shares []struct {
@@ -7095,9 +7092,11 @@ type SiteConfig struct {
 
 // SiteIdentitySettings defines model for SiteIdentitySettings.
 type SiteIdentitySettings struct {
-	Description string       `json:"description"`
-	Name        string       `json:"name"`
-	PublicUrl   PublicOrigin `json:"publicUrl"`
+	Description string `json:"description"`
+	Name        string `json:"name"`
+
+	// PublicUrl The configured public origin, or the request origin when none is configured
+	PublicUrl string `json:"publicUrl"`
 }
 
 // SiteInvitation defines model for SiteInvitation.
@@ -7404,6 +7403,15 @@ type UpdateSiteCaptcha struct {
 	Provider  CaptchaProvider `json:"provider"`
 	SecretKey *string         `json:"secretKey,omitempty"`
 	SiteKey   string          `json:"siteKey"`
+}
+
+// UpdateSiteIdentity defines model for UpdateSiteIdentity.
+type UpdateSiteIdentity struct {
+	Description string `json:"description"`
+	Name        string `json:"name"`
+
+	// PublicUrl An HTTP or HTTPS origin, or an empty string to clear it so the request origin is used again
+	PublicUrl string `json:"publicUrl"`
 }
 
 // UpdateSiteRegistration defines model for UpdateSiteRegistration.
@@ -8863,7 +8871,7 @@ type SaveEmailConfigJSONRequestBody = UpdateEmailSettings
 type SendTestEmailJSONRequestBody = CreateTestEmail
 
 // UpdateSiteIdentityJSONRequestBody defines body for UpdateSiteIdentity for application/json ContentType.
-type UpdateSiteIdentityJSONRequestBody = SiteIdentitySettings
+type UpdateSiteIdentityJSONRequestBody = UpdateSiteIdentity
 
 // SaveImageDomainProviderJSONRequestBody defines body for SaveImageDomainProvider for application/json ContentType.
 type SaveImageDomainProviderJSONRequestBody = UpdateImageDomainSettings

@@ -295,6 +295,7 @@ export {
   imageDomainProviderSaveResultSchema,
   imageDomainProviderStatusSchema,
   imageDomainSettingsSchema,
+  isPublicOrigin,
   manualImageDomainSettingsSchema,
   publicAuthProviderSchema,
   publicCaptchaSchema,
