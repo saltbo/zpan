@@ -3,9 +3,10 @@
 // A downloader with a socket to the hub reports each task's progress there every
 // few seconds. The hub hands the reports to recordDownloadProgress, which
 // returns what the task's viewers should see and writes the task record only
-// when the record has to change: once a minute, when the phase changes, and as
-// soon as the bytes pulled owe another remote-download credit unit. Everything
-// in between lives only in the viewers' sockets.
+// when the record has to change: once a minute, when the phase changes, and,
+// where the downloader bills remote-download credits, as soon as the bytes
+// pulled owe another unit. Everything in between lives only in the viewers'
+// sockets. Without billing the units a checkpoint passes are settled together.
 
 import type { DownloadProgressReport, DownloadTaskLive, DownloadTaskRuntime } from '@shared/schemas'
 import type { DownloadTask } from '@shared/types'
@@ -44,7 +45,8 @@ export async function recordDownloadProgress(
   if (latest.size === 0) return []
 
   const records = new Map((await deps.downloadTasks.findRecords([...latest.keys()])).map((row) => [row.id, row]))
-  let unitBytes: number | undefined
+  // The billing unit of a downloader that bills, null for one that does not.
+  let unitBytes: number | null | undefined
   const live: LiveTaskProgress[] = []
   for (const report of latest.values()) {
     const record = records.get(report.taskId)
@@ -54,9 +56,10 @@ export async function recordDownloadProgress(
     const current = parseTaskRuntime(record.runtime)
     const next = nextTaskRuntime(current, report.runtime, report.progress, record.status, now)
     if (report.kind === 'download' && unitBytes === undefined) {
-      unitBytes = (await deps.downloaders.getRecord(downloaderId)).remoteDownloadCreditUnitBytes
+      const downloader = await deps.downloaders.getRecord(downloaderId)
+      unitBytes = downloader.remoteDownloadCreditBillingEnabled ? downloader.remoteDownloadCreditUnitBytes : null
     }
-    if (!checkpointDue(record, current, next, report.kind === 'download' ? unitBytes : undefined, now)) {
+    if (!checkpointDue(record, current, next, report.kind === 'download' ? unitBytes : null, now)) {
       live.push({ orgId: record.orgId, task: liveFromRuntime(record, next, now) })
       continue
     }
@@ -88,12 +91,12 @@ function checkpointDue(
   record: DownloadTaskRecord,
   current: DownloadTaskRuntime | null,
   next: DownloadTaskRuntime | null,
-  unitBytes: number | undefined,
+  unitBytes: number | null | undefined,
   now: Date,
 ): boolean {
   if (now.getTime() - record.updatedAt.getTime() >= PROGRESS_CHECKPOINT_MS) return true
   if (current?.phase !== next?.phase) return true
-  if (unitBytes === undefined) return false
+  if (!unitBytes) return false
   const download = next?.progress?.download
   const { targetUnits, currentUnits } = billingUnits({
     unitBytes,

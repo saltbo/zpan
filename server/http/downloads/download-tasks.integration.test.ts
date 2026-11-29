@@ -691,8 +691,13 @@ describe('Download tasks API integration', () => {
     const afterSecond = await stored()
     expect(afterSecond.status.progress.download.bytes).toBe(1024)
 
-    // Bytes that owe another credit unit are saved, and billed, at once.
+    // Without credit billing, a new unit is no reason to save.
     const billable = unit + 1
+    await recordDownloadProgress(deps, platform, downloaderId, [report(billable)], new Date(start.getTime() + 3000))
+    expect((await stored()).status.progress.download.bytes).toBe(1024)
+
+    // With it, bytes that owe another credit unit are saved, and billed, at once.
+    await db.run(sql`UPDATE downloaders SET remote_download_credit_billing_enabled = 1 WHERE id = ${downloaderId}`)
     await recordDownloadProgress(deps, platform, downloaderId, [report(billable)], new Date(start.getTime() + 4000))
     const afterUnit = await stored()
     expect(afterUnit.status.progress.download.bytes).toBe(billable)

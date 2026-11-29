@@ -50,7 +50,7 @@ Feature: Remote download tasks
     Given a downloader whose socket the server takes progress on
     When it reports the progress of its running tasks there every few seconds
     Then members viewing the workspace's downloads receive that progress as it arrives
-    And the task's saved progress changes at most once a minute, when its phase changes, or when the bytes pulled owe another credit unit
+    And the task's saved progress changes at most once a minute, when its phase changes, or, where credits are billed, when the bytes pulled owe another unit
 
   @download-tasks/live-progress-scope @api
   Scenario: Live progress reaches only the task's own workspace
