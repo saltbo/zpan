@@ -88,6 +88,12 @@ Feature: Torrents
     When an admin evicts each
     Then the unheld one is deleted and evicting the held one is refused
 
+  @torrents/admin-evict-stopped @api
+  Scenario: Admins evict a torrent whose download stopped
+    Given a torrent whose download was canceled or failed, whose task was deleted, and that nothing holds
+    When an admin lists torrents and evicts it
+    Then it shows as stopped and is deleted, while evicting a torrent that is still downloading is refused
+
   @torrents/admin-settings @web
   Scenario: Admins set how long unheld torrents stay
     Given the Torrents admin page

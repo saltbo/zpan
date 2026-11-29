@@ -26,6 +26,11 @@ const SWEEP_BATCH = 100
 // past the 15-minute upload presigns, so no upload lands after its objects go.
 export const ABANDONED_FILL_GRACE_MS = 60 * 60 * 1000
 
+// A download whose tasks have all been still since this moment was abandoned.
+export function abandonedFillCutoff(now: Date): Date {
+  return new Date(now.getTime() - ABANDONED_FILL_GRACE_MS)
+}
+
 export type TorrentEvictionDeps = Deps
 
 export async function evictTorrents(deps: TorrentEvictionDeps, now = new Date()): Promise<number> {
@@ -35,7 +40,7 @@ export async function evictTorrents(deps: TorrentEvictionDeps, now = new Date())
   let evicted = 0
   const touchedStorages = new Set<string>()
 
-  const stillSince = new Date(now.getTime() - ABANDONED_FILL_GRACE_MS)
+  const stillSince = abandonedFillCutoff(now)
   for (const candidate of await deps.torrents.listAbandonedFills(stillSince, SWEEP_BATCH)) {
     if (!(await deps.torrents.claimAbandonedFill(candidate, stillSince))) continue
     await deleteClaimedTorrent(deps, candidate)

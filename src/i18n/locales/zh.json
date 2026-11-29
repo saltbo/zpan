@@ -2636,6 +2636,7 @@
   "admin.torrents.fileCount_one": "{{count}} 个文件",
   "admin.torrents.fileCount_other": "{{count}} 个文件",
   "admin.torrents.status.downloading": "下载中",
+  "admin.torrents.status.stopped": "已停止",
   "admin.torrents.status.verifying": "校验中",
   "admin.torrents.status.ready": "就绪",
   "admin.torrents.status.invalid": "无效",

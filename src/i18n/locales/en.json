@@ -2636,6 +2636,7 @@
   "admin.torrents.fileCount_one": "{{count}} file",
   "admin.torrents.fileCount_other": "{{count}} files",
   "admin.torrents.status.downloading": "Downloading",
+  "admin.torrents.status.stopped": "Stopped",
   "admin.torrents.status.verifying": "Verifying",
   "admin.torrents.status.ready": "Ready",
   "admin.torrents.status.invalid": "Invalid",

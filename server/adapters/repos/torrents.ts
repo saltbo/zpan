@@ -96,6 +96,36 @@ function toTorrent(row: typeof torrents.$inferSelect): TorrentRecord {
 }
 
 export function createTorrentRepo(db: Database): TorrentRepo {
+  function selectForAdmin() {
+    return db
+      .select({ torrent: torrents, holders: holderCount, sourceDownloaderName: downloaders.name })
+      .from(torrents)
+      .leftJoin(downloaders, eq(downloaders.id, torrents.sourceDownloaderId))
+  }
+
+  // Marks the downloading torrents among `rows` whose download was abandoned
+  // as stopped, by the same rule as listAbandonedFills.
+  async function toAdminRecords(
+    rows: Array<{ torrent: typeof torrents.$inferSelect; holders: number; sourceDownloaderName: string | null }>,
+    stillSince: Date,
+  ): Promise<AdminTorrentRecord[]> {
+    const downloading = rows.filter((row) => row.torrent.status === 'downloading').map((row) => row.torrent.id)
+    const stopped = new Set<string>()
+    for (const ids of chunks(downloading)) {
+      const found = await db
+        .select({ id: torrents.id })
+        .from(torrents)
+        .where(and(inArray(torrents.id, ids), eq(torrents.status, 'downloading'), sql`NOT ${liveTask(stillSince)}`))
+      for (const row of found) stopped.add(row.id)
+    }
+    return rows.map((row) => ({
+      ...toTorrent(row.torrent),
+      status: stopped.has(row.torrent.id) ? 'stopped' : (row.torrent.status as TorrentRecord['status']),
+      holders: Number(row.holders),
+      sourceDownloaderName: row.sourceDownloaderName ?? null,
+    }))
+  }
+
   async function get(id: string): Promise<TorrentRecord | null> {
     const rows = await db.select().from(torrents).where(eq(torrents.id, id)).limit(1)
     return rows[0] ? toTorrent(rows[0]) : null
@@ -410,11 +440,8 @@ export function createTorrentRepo(db: Database): TorrentRepo {
       ])
     },
 
-    async listForAdmin(opts) {
-      const found = await db
-        .select({ torrent: torrents, holders: holderCount, sourceDownloaderName: downloaders.name })
-        .from(torrents)
-        .leftJoin(downloaders, eq(downloaders.id, torrents.sourceDownloaderId))
+    async listForAdmin(opts, stillSince) {
+      const found = await selectForAdmin()
         .where(afterCreatedAtId(torrents.createdAt, torrents.id, opts.after))
         .orderBy(desc(torrents.createdAt), desc(torrents.id))
         .limit(opts.pageSize + 1)
@@ -422,12 +449,12 @@ export function createTorrentRepo(db: Database): TorrentRepo {
         createdAt: row.torrent.createdAt,
         id: row.torrent.id,
       }))
-      const items: AdminTorrentRecord[] = rows.map((row) => ({
-        ...toTorrent(row.torrent),
-        holders: Number(row.holders),
-        sourceDownloaderName: row.sourceDownloaderName ?? null,
-      }))
-      return { items, nextBoundary: next }
+      return { items: await toAdminRecords(rows, stillSince), nextBoundary: next }
+    },
+
+    async getForAdmin(id, stillSince) {
+      const rows = await selectForAdmin().where(eq(torrents.id, id)).limit(1)
+      return (await toAdminRecords(rows, stillSince))[0] ?? null
     },
 
     async countHolders(id) {
