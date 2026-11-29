@@ -401,6 +401,12 @@ export const mediaLibraries = sqliteTable(
     // Subtree fingerprint of the last scan attempt; the sweep rescans when it differs.
     fingerprint: text('fingerprint'),
     lastScannedAt: integer('last_scanned_at', { mode: 'timestamp_ms' }),
+    // Digest of the feed the last scan wrote, without its generatedAt, and the
+    // version of the index that write left (object, size, updated_at). A scan
+    // whose feed hashes the same skips the write unless the index changed
+    // since, as by a hand edit.
+    indexDigest: text('index_digest'),
+    indexVersion: text('index_version'),
     createdByUserId: text('created_by_user_id').notNull(),
     createdByActorType: text('created_by_actor_type').notNull(),
     createdByActorRef: text('created_by_actor_ref'),

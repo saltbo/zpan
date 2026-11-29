@@ -49,6 +49,7 @@ function toRecord(row: MediaLibraryRow): MediaLibraryRecord {
     folderId: row.folderId,
     fingerprint: row.fingerprint,
     lastScannedAt: row.lastScannedAt,
+    writtenIndex: row.indexDigest && row.indexVersion ? { digest: row.indexDigest, version: row.indexVersion } : null,
     createdByUserId: row.createdByUserId,
     createdBy: {
       type: row.createdByActorType as ActorType,
@@ -187,6 +188,8 @@ export function createMediaLibraryRepo(db: Database): MediaLibraryRepo {
         folderId: input.folderId,
         fingerprint: null,
         lastScannedAt: null,
+        indexDigest: null,
+        indexVersion: null,
         createdByUserId: input.createdByUserId,
         createdByActorType: input.createdBy.type,
         createdByActorRef: input.createdBy.ref,
@@ -324,6 +327,9 @@ export function createMediaLibraryRepo(db: Database): MediaLibraryRepo {
         .set({
           fingerprint: scan.fingerprint,
           ...(scan.scannedAt ? { lastScannedAt: scan.scannedAt } : {}),
+          ...(scan.writtenIndex
+            ? { indexDigest: scan.writtenIndex.digest, indexVersion: scan.writtenIndex.version }
+            : {}),
           updatedAt: new Date(),
         })
         .where(and(eq(mediaLibraries.orgId, orgId), eq(mediaLibraries.id, id)))

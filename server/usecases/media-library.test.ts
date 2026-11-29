@@ -25,6 +25,7 @@ const library: MediaLibraryState = {
   folder: null,
   fingerprint: null,
   lastScannedAt: null,
+  writtenIndex: null,
   scanning: false,
   createdByUserId: 'user-1',
   createdBy: requester.createdBy,

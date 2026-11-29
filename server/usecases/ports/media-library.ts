@@ -9,10 +9,19 @@ export interface MediaLibraryRecord {
   // Subtree fingerprint of the last successful scan or deterministic failure.
   fingerprint: string | null
   lastScannedAt: Date | null
+  // The feed the last scan wrote and the index version that write left; null
+  // until a scan writes the index.
+  writtenIndex: MediaLibraryWrittenIndex | null
   createdByUserId: string
   createdBy: ActorIdentity
   createdAt: Date
   updatedAt: Date
+}
+
+export interface MediaLibraryWrittenIndex {
+  digest: string
+  // indexVersion() of the index right after the write.
+  version: string
 }
 
 export interface MediaLibraryFolder {
@@ -67,7 +76,11 @@ export interface MediaLibraryRepo {
   // Fails every queued or running scan, on the whole instance, whose lease
   // lapsed before `now`, so a new scan of its library can be queued.
   expireScanLeases(now: Date): Promise<void>
-  recordScan(orgId: string, id: string, scan: { fingerprint: string; scannedAt?: Date }): Promise<void>
+  recordScan(
+    orgId: string,
+    id: string,
+    scan: { fingerprint: string; scannedAt?: Date; writtenIndex?: MediaLibraryWrittenIndex },
+  ): Promise<void>
   // Cheap change detector over the live subtree, excluding the library.json
   // index. A metadata write bumps updated_at, so it is covered too.
   fingerprint(orgId: string, folderPath: string): Promise<string>

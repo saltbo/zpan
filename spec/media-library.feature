@@ -33,6 +33,13 @@ Feature: Media libraries
     When the sweep runs without changes, then after a video is added and another renamed
     Then only the changed state queues scans and the index is rewritten in place
 
+  @media-library/unchanged-index-kept @api
+  Scenario: A scan that finds the same videos leaves the index untouched
+    Given a scanned media library
+    When a file that is not a video is added and the next scan runs
+    Then library.json keeps its ETag, so a conditional WebDAV GET still answers 304
+    And an index rewritten by hand since the last scan is replaced by a scan, even when the videos are the same
+
   @media-library/first-scan-enqueue-failure @api
   Scenario: A library is kept when its first scan cannot be queued
     Given queueing the first scan fails after the library is stored
