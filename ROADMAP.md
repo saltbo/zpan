@@ -7,7 +7,7 @@ This roadmap says what each version delivers and which edition it belongs to. Ho
 
 ## Release plan
 
-A minor version is released on the 1st of each month with what trunk holds by then, and its fixes ship as weekly patch releases until the next one. ZPan Cloud runs trunk, so this schedule is for self-hosted installs. Only the version in progress has a number, and its issues are in that version's milestone. Below it the plan is a queue in priority order: **Next** is what the coming versions take from, top first, and **Later** has no date. An item gets a version when it is taken into the release in progress. What did not make a release moves to the next one.
+A minor version is released on the 1st of each month with what trunk holds by then, and its fixes ship as weekly patch releases until the next one. The hosted service at drive.zpan.space runs trunk, so this schedule is for self-hosted installs. Only the version in progress has a number, and its issues are in that version's milestone. Below it the plan is a queue in priority order: **Next** is what the coming versions take from, top first, and **Later** has no date. An item gets a version when it is taken into the release in progress. What did not make a release moves to the next one.
 
 | Version | Focus | What it delivers |
 |---------|-------|------------------|
