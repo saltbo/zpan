@@ -12,6 +12,7 @@ One package holds the Hono API in `server/`, the React SPA in `src/`, and the ty
 - [spec/README.md](spec/README.md#positioning): what ZPan is for and deliberately does not do; `spec/*.feature` holds its behavior
 - [UX.md](UX.md) and [DESIGN.md](DESIGN.md): interaction rules and the visual system
 - [docs/adr/](docs/adr/): why ZPan is built the way it is
+- [ROADMAP.md](ROADMAP.md): what is planned next, each item linked to its issue
 - [docs/previews.md](docs/previews.md): how branch previews and the shared staging database work
 - User, administrator and deployment guides are on the docs site, in the `saltbo/zpan.space` repository at https://zpan.space/docs/
 

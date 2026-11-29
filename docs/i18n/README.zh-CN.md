@@ -31,6 +31,10 @@
   <a href="README.pt-BR.md">Português (BR)</a>
 </p>
 
+<p align="center">
+  🎁 为 ZPan 贡献代码或保持 star，即可<strong>免费获得 ZPan Pro</strong>。<a href="https://zpan.space/zh-cn/docs/reference/earn-pro/">了解详情</a>。
+</p>
+
 ## ZPan 是什么？
 
 ZPan 是一个构建在 S3-compatible 存储之上的轻量级文件托管平台。文件通过预签名 URL 从客户端直接上传到 S3，完全绕过服务器带宽。服务器作为控制平面，负责认证、元数据、分享、配额、团队、WebDAV、工具集成以及管理操作。
@@ -160,6 +164,8 @@ Vercel、Netlify、Azure Functions 和 Google Cloud Run 同样受支持。每种
 ## 文档
 
 用户、管理员和部署指南见 [zpan.space/docs](https://zpan.space/docs/)。
+
+接下来计划做什么，见[路线图](../../ROADMAP.md)。
 
 ## v1
 

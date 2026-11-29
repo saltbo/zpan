@@ -31,6 +31,10 @@
   <a href="README.pt-BR.md">Português (BR)</a>
 </p>
 
+<p align="center">
+  🎁 ZPan에 기여하거나 star를 유지하면 <strong>ZPan Pro를 무료로</strong> 받을 수 있습니다. <a href="https://zpan.space/docs/reference/earn-pro/">자세히 보기</a>.
+</p>
+
 ## ZPan이란?
 
 ZPan은 S3 호환 스토리지 위에 구축된 경량 파일 호스팅 플랫폼입니다. 파일은 presigned URL을 통해 클라이언트에서 S3로 직접 업로드되어 서버 대역폭을 전혀 사용하지 않습니다. 서버는 인증, 메타데이터, 공유, 할당량, 팀, WebDAV, 도구 연동, 관리 작업을 담당하는 제어 평면(control plane) 역할을 합니다.
@@ -160,6 +164,8 @@ Vercel, Netlify, Azure Functions, Google Cloud Run도 지원합니다. 모든 �
 ## 문서
 
 사용자, 관리자, 배포 가이드는 [zpan.space/docs](https://zpan.space/docs/)에 있습니다.
+
+앞으로 만들 계획은 [로드맵](../../ROADMAP.md)에 있습니다.
 
 ## v1
 

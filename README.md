@@ -31,6 +31,10 @@
   <a href="docs/i18n/README.pt-BR.md">Português (BR)</a>
 </p>
 
+<p align="center">
+  🎁 <strong>Earn ZPan Pro for free</strong> by contributing to ZPan or keeping your star on it. <a href="https://zpan.space/docs/reference/earn-pro/">See how</a>.
+</p>
+
 ## What is ZPan?
 
 ZPan is a lightweight file hosting platform built on top of S3-compatible storage. Files upload directly from the client to S3 through presigned URLs, bypassing server bandwidth entirely. The server is the control plane: auth, metadata, shares, quotas, teams, WebDAV, tool integrations, and admin operations.
@@ -160,6 +164,8 @@ Vercel, Netlify, Azure Functions and Google Cloud Run are supported too. Every r
 ## Documentation
 
 User, administrator and deployment guides are at [zpan.space/docs](https://zpan.space/docs/).
+
+What we plan to build next is in the [roadmap](ROADMAP.md).
 
 ## v1
 
