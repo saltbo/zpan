@@ -477,6 +477,8 @@ func (m *Manager) downloaderConfig() Config {
 		DownloadDir:            m.cfg.DownloadDir,
 		StateDir:               m.cfg.StateDir,
 		BTListenPort:           m.cfg.BTListenPort,
+		BTTrackers:             m.cfg.BTTrackers,
+		BTTrackerListURL:       m.cfg.BTTrackerListURL,
 		StreamEnabled:          m.cfg.StreamEnabled,
 		StreamListenPort:       m.cfg.StreamListenPort,
 		StreamDownloadLimit:    m.cfg.StreamDownloadLimit,

@@ -9,10 +9,14 @@ import (
 )
 
 type Config struct {
-	Engine                 string
-	DownloadDir            string
-	StateDir               string
-	BTListenPort           int
+	Engine       string
+	DownloadDir  string
+	StateDir     string
+	BTListenPort int
+	// BTTrackers, trackers separated by commas or new lines, replaces the list
+	// BTTrackerListURL serves; every engine adds them to each torrent.
+	BTTrackers             string
+	BTTrackerListURL       string
 	StreamEnabled          bool
 	StreamListenPort       int
 	StreamDownloadLimit    int64
@@ -29,7 +33,6 @@ type Config struct {
 type Aria2Config struct {
 	URL        string
 	Secret     string
-	BtTrackers string
 	Configured bool
 }
 

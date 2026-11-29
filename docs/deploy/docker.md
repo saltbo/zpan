@@ -85,6 +85,10 @@ Keep that port reachable from the internet if you want effective seeding and bet
 
 The Docker images include aria2 only; `ZPAN_DOWNLOADER_ENGINE=auto` (the default) starts it inside the container. qBittorrent is not bundled. To use it, run qBittorrent yourself and point the downloader at its Web UI with `ZPAN_DOWNLOADER_ENGINE=qbittorrent` and `ZPAN_DOWNLOADER_QBITTORRENT_URL` (plus `ZPAN_DOWNLOADER_QBITTORRENT_USERNAME`/`ZPAN_DOWNLOADER_QBITTORRENT_PASSWORD`, or a WebUI API key in `ZPAN_DOWNLOADER_QBITTORRENT_API_KEY`), or the matching `downloader.qbittorrent.*` keys in the downloader config. Setting `ZPAN_DOWNLOADER_ENGINE=qbittorrent` without an external URL fails to start, because there is no `qbittorrent-nox` binary in the image.
 
+### Remote downloader trackers
+
+Every engine, including the built-in streaming engine, adds a shared tracker list to each torrent, so magnets that carry no trackers still find peers beyond DHT. The list comes from `ZPAN_DOWNLOADER_BT_TRACKER_LIST_URL` (`downloader.bt_tracker_list_url`), by default `https://cf.trackerslist.com/best.txt`, which serves one tracker per line. The downloader fetches it at startup and again every 12 hours; when a fetch fails, it keeps the list it fetched last, or a small bundled list. To use a fixed list instead, set `ZPAN_DOWNLOADER_BT_TRACKERS` (`downloader.bt_trackers`) to trackers separated by commas or new lines; the list URL is then not fetched.
+
 ### Remote downloader hostname
 
 Docker gives containers a generated hostname unless one is configured. The downloader reads the mounted host hostname file during registration and heartbeats:

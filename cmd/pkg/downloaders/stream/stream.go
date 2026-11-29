@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -48,7 +47,9 @@ type Engine struct {
 	log        *slog.Logger
 	client     *torrent.Client
 	completion storage.PieceCompletion
-	trackers   [][]string
+	// trackers is where the trackers added to every torrent come from; nil
+	// when the client runs without trackers.
+	trackers *core.TrackerSource
 
 	mu      sync.Mutex
 	tasks   map[string]*torrentEntry
@@ -117,11 +118,9 @@ func (e *Engine) Start(ctx context.Context) error {
 	if clientCfg.DisableTrackers {
 		return nil
 	}
-	for tracker := range strings.SplitSeq(core.BTTrackers(e.cfg.Aria2.BtTrackers), ",") {
-		if tracker = strings.TrimSpace(tracker); tracker != "" {
-			e.trackers = append(e.trackers, []string{tracker})
-		}
-	}
+	e.trackers = &core.TrackerSource{List: e.cfg.BTTrackers, URL: e.cfg.BTTrackerListURL}
+	// Fetch the list now, so the first add does not wait for it.
+	_ = e.trackers.Trackers()
 	return nil
 }
 
@@ -217,7 +216,11 @@ func (e *Engine) add(ctx context.Context, task downloader.DownloadTask) (*torren
 		UsePartFiles:    g.Some(false),
 	})
 	spec.Storage = files
-	spec.Trackers = append(spec.Trackers, e.trackers...)
+	if e.trackers != nil {
+		for _, tracker := range e.trackers.Trackers() {
+			spec.Trackers = append(spec.Trackers, []string{tracker})
+		}
+	}
 	t, _, err := e.client.AddTorrentSpec(spec)
 	if err != nil {
 		_ = files.Close()
@@ -271,7 +274,7 @@ func (e *Engine) Download(ctx context.Context, task downloader.DownloadTask, pro
 		return downloader.Result{}, err
 	}
 	t := held.torrent
-	if err := waitForInfo(ctx, t, progress); err != nil {
+	if err := e.waitForInfo(ctx, t, progress); err != nil {
 		return downloader.Result{}, err
 	}
 	metadata, err := torrentFile(t)
@@ -286,20 +289,18 @@ func (e *Engine) Download(ctx context.Context, task downloader.DownloadTask, pro
 
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	var last int64
+	meter := newRateMeter(t, time.Now())
 	for t.BytesMissing() > 0 {
 		select {
 		case <-ctx.Done():
 			return downloader.Result{}, ctx.Err()
-		case <-ticker.C:
+		case now := <-ticker.C:
+			if err := progress(e.update(t, meter.sample(t, now))); err != nil {
+				return downloader.Result{}, err
+			}
 		}
-		done := t.BytesCompleted()
-		if err := progress(update(t, done, max(0, done-last))); err != nil {
-			return downloader.Result{}, err
-		}
-		last = done
 	}
-	if err := progress(update(t, t.BytesCompleted(), 0)); err != nil {
+	if err := progress(e.update(t, rates{})); err != nil {
 		return downloader.Result{}, err
 	}
 
@@ -331,7 +332,7 @@ func (e *Engine) handOff(ctx context.Context, task downloader.DownloadTask, meta
 	return seed
 }
 
-func waitForInfo(ctx context.Context, t *torrent.Torrent, progress downloader.ProgressReporter) error {
+func (e *Engine) waitForInfo(ctx context.Context, t *torrent.Torrent, progress downloader.ProgressReporter) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -341,7 +342,7 @@ func waitForInfo(ctx context.Context, t *torrent.Torrent, progress downloader.Pr
 		case <-t.GotInfo():
 			return nil
 		case <-ticker.C:
-			if err := progress(update(t, 0, 0)); err != nil {
+			if err := progress(e.update(t, rates{})); err != nil {
 				return err
 			}
 		}
@@ -359,38 +360,13 @@ func torrentFile(t *torrent.Torrent) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func update(t *torrent.Torrent, done int64, bps int64) downloader.ProgressUpdate {
-	out := downloader.ProgressUpdate{Downloaded: done, Bps: bps, Runtime: runtime(t, bps)}
+func (e *Engine) update(t *torrent.Torrent, r rates) downloader.ProgressUpdate {
+	out := downloader.ProgressUpdate{Downloaded: t.BytesCompleted(), Bps: r.download, Runtime: e.runtime(t, r)}
 	if t.Info() != nil {
 		total := t.Length()
 		out.Total = &total
 	}
 	return out
-}
-
-func runtime(t *torrent.Torrent, bps int64) *downloader.TaskRuntime {
-	stats := t.Stats()
-	peers := int64(stats.ActivePeers)
-	seeders := int64(stats.ConnectedSeeders)
-	phase := "downloading"
-	if t.Info() == nil {
-		phase = "metadata"
-	}
-	return &downloader.TaskRuntime{
-		Engine:      engineName,
-		Phase:       phase,
-		State:       phase,
-		Connections: &peers,
-		Torrent: &downloader.TorrentRuntime{
-			InfoHash: t.InfoHash().HexString(),
-			Name:     t.Name(),
-			Seeders:  &seeders,
-			Peers:    &peers,
-		},
-		Progress: &downloader.RuntimeProgress{
-			Download: downloader.TransferProgress{Bytes: t.BytesCompleted(), Bps: bps},
-		},
-	}
 }
 
 func (e *Engine) InspectTask(_ context.Context, task downloader.DownloadTask) (downloader.TaskSnapshot, bool, error) {
@@ -401,7 +377,7 @@ func (e *Engine) InspectTask(_ context.Context, task downloader.DownloadTask) (d
 		return downloader.TaskSnapshot{
 			State:      downloader.TaskStateDownloading,
 			Downloaded: held.torrent.BytesCompleted(),
-			Runtime:    runtime(held.torrent, 0),
+			Runtime:    e.runtime(held.torrent, rates{}),
 		}, true, nil
 	}
 	// A task an earlier run started is resumed from the .torrent kept beside

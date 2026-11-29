@@ -46,7 +46,7 @@ func New(cfg downloader.Config) (downloader.Downloader, error) {
 		RetainSeed:             cfg.SeedEnabled,
 		SeedDuration:           cfg.SeedDuration,
 		SeedRatio:              cfg.SeedRatio,
-		BtTrackers:             cfg.Aria2.BtTrackers,
+		Trackers:               core.TrackerSource{List: cfg.BTTrackers, URL: cfg.BTTrackerListURL},
 		Managed:                !cfg.Aria2.Configured && (cfg.Engine == "" || cfg.Engine == "auto" || cfg.Engine == "aria2"),
 		GeoIP:                  cfg.GeoIP,
 	}, nil
@@ -62,12 +62,11 @@ type Aria2 struct {
 	RetainSeed             bool
 	SeedDuration           time.Duration
 	SeedRatio              float64
-	// BtTrackers is the comma-separated --bt-tracker list. When empty, startup
-	// uses the shared downloader tracker list with a logged fallback.
-	BtTrackers string
-	Managed    bool
-	GeoIP      geoip.Resolver
-	cmd        *exec.Cmd
+	// Trackers is where the --bt-tracker list comes from.
+	Trackers core.TrackerSource
+	Managed  bool
+	GeoIP    geoip.Resolver
+	cmd      *exec.Cmd
 }
 
 // aria2 measures --seed-time in minutes. A zero seed duration means "seed
@@ -164,7 +163,7 @@ func (a *Aria2) Stop(ctx context.Context) error {
 }
 
 func (a Aria2) startArgs(rpcPort string) ([]string, error) {
-	trackers := core.BTTrackers(a.BtTrackers)
+	trackers := core.BTTrackersForAria2(a.Trackers.Trackers())
 	args := []string{
 		"--enable-rpc=true",
 		"--rpc-listen-all=false",
