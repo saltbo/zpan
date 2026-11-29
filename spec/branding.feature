@@ -122,6 +122,14 @@ Feature: Branding
     And the site's name in the title is solid or a gradient from the primary color
     And at the default levels the pages look exactly as they do without branding
 
+  @branding/dark-contrast @web
+  Scenario: Branded colours stay readable in dark mode
+    Given a site with a built-in or custom theme
+    When anyone views a page in dark mode
+    Then links and other primary-coloured text keep their hue and reach 4.5:1 against the dark surfaces
+    And primary buttons keep 4.5:1 between their label and fill
+    And in light mode the theme's colours are used as stored
+
   @branding/style-admin @web
   Scenario: An admin picks style levels with a live sample
     Given an admin on the branding drawer

@@ -113,7 +113,10 @@ stand out.
 - **Primary** is Google Blue, and it is the only accent: primary buttons, links,
   the focus ring, the selected sidebar item, and the first chart series. A site
   admin can replace it through branding, so nothing may depend on its exact hue,
-  such as text that is readable only on blue.
+  such as text that is readable only on blue. In dark mode a branded primary and
+  ring keep their hue and are lifted to the stock dark primary's lightness, or
+  further until they reach 4.5:1 on the card, and primary buttons take the dark
+  label `on-primary-dark`.
 - **Canvas** sits behind cards and is darker than a card in both themes, so a card
   always lifts off the page.
 - **Destructive** is used for irreversible actions and their confirm buttons, and
