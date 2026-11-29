@@ -120,7 +120,11 @@ func trackers(t *torrent.Torrent) []downloader.Tracker {
 
 // peers lists the connected peers, the fastest first.
 func (e *Engine) peers(t *torrent.Torrent) []downloader.Peer {
-	pieces := t.NumPieces()
+	// The piece count is unknown until the metadata arrives.
+	pieces := 0
+	if t.Info() != nil {
+		pieces = t.NumPieces()
+	}
 	type connected struct {
 		peer downloader.Peer
 		rate float64

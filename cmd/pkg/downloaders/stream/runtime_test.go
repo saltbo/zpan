@@ -196,3 +196,22 @@ func TestRateMeterAveragesOverTheSampleInterval(t *testing.T) {
 		t.Fatalf("rates with no time passed = %+v", got)
 	}
 }
+
+// [spec: torrents/stream-engine-reports-swarm]
+func TestEngineReportsAMagnetBeforeItsMetadataArrives(t *testing.T) {
+	sw := newSwarm(t)
+	engine := startEngine(t, false)
+	task := downloader.DownloadTask{
+		ID:          "task-magnet",
+		Source:      downloader.Source{Type: "magnet", URI: "magnet:?xt=urn:btih:" + sw.infoHash},
+		Destination: downloader.Destination{ListOnly: true},
+	}
+	held, err := engine.add(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := engine.runtime(held.torrent, rates{download: 100})
+	if runtime.Phase != "metadata" || runtime.Files != nil || runtime.ETASeconds != nil || runtime.Torrent.InfoHash != sw.infoHash {
+		t.Fatalf("runtime = %+v", runtime)
+	}
+}
