@@ -7,7 +7,7 @@ This roadmap says what each version delivers and which edition it belongs to. Ho
 
 ## Release plan
 
-Each version ships one or two major features.
+Each version ships one or two major features. Every planned item has an issue labelled with its minor version, such as `v2.11`, or `later` when it has no version yet. Work on an item starts when trunk carries its version, not before.
 
 | Version | Focus | What it delivers |
 |---------|-------|------------------|
@@ -24,6 +24,7 @@ Each version ships one or two major features.
 | v2.10 · In development | **Media & Torrents** | Movies and TV Shows from media library folders, in-browser playback with subtitles, Torrents with instant transfer, Stremio playback through StremThru, streaming while downloading |
 | v2.11 · Planned | **Desktop Sync Foundation** | What a desktop sync client needs from the server: devices, a change feed, conflicts and a protocol test suite ([#812](https://github.com/saltbo/zpan/issues/812)) |
 | Later | **Storage Placement** | Choose which storage backend receives an upload, per space and file type ([#816](https://github.com/saltbo/zpan/issues/816)) |
+| Later | **Shared Storage for Copies** | Copies across spaces on the same storage share one object instead of duplicating bytes ([#811](https://github.com/saltbo/zpan/issues/811)) |
 | Later | **Webhooks** | Send ZPan events to outside systems ([#814](https://github.com/saltbo/zpan/issues/814)) |
 | Later | **Music Players** | Play music stored in ZPan from Subsonic and Navidrome clients ([#815](https://github.com/saltbo/zpan/issues/815)) |
 | Later | **Native Clients** | macOS, Windows, Linux and mobile apps, each in its own repository, built on the sync foundation |
