@@ -52,8 +52,8 @@ who want a web UI over their own buckets.
 
 **Editions.** Community is free and open source. Pro and Business are paid
 licenses bound through ZPan Cloud. Features that help you use ZPan are free;
-features that help you operate it for others start in Pro, and commerce and
-analytics start in Business. Which edition a feature belongs to is a pricing
+features that help you operate it for others start in Pro, and selling
+storage and enterprise identity start in Business. Which edition a feature belongs to is a pricing
 decision, recorded in [`shared/feature-registry.ts`](../shared/feature-registry.ts),
 which also drives the in-app comparison table.
 
