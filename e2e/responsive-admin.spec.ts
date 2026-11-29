@@ -111,7 +111,8 @@ async function expectDrawerFits(page: Page) {
     const out: string[] = []
     for (const node of el.querySelectorAll<HTMLElement>('*')) {
       const box = node.getBoundingClientRect()
-      if (box.width === 0 || node.closest('.sr-only')) continue
+      // Radix form controls add an aria-hidden, transparent input beside the control; nobody sees it.
+      if (box.width === 0 || node.closest('.sr-only') || node.matches('input[aria-hidden="true"]')) continue
       if (box.left < edge.left - 1 || box.right > edge.right + 1) {
         out.push(`${node.tagName.toLowerCase()} "${node.textContent?.trim().slice(0, 30)}" ${box.left}-${box.right}`)
       }
@@ -140,6 +141,22 @@ test.describe('Admin form drawers on a phone', () => {
       const brandingRow = page.locator('[data-settings-row]').filter({ hasText: 'Upload the assets users will see' })
       await brandingRow.getByRole('button', { name: 'Edit' }).click()
       await expect(page.getByRole('heading', { name: 'Style' })).toBeVisible()
+      await expectDrawerFits(page)
+    })
+
+    test(`mobile: the image custom-domain provider drawer fits ${width} px [spec: image-hosting-config/drawer-small-screen] @mobile`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 812 })
+      await signInAsAdmin(page)
+      await pairAndApprove(page)
+      await page.goto('/admin/settings')
+      const providerRow = page.locator('[data-settings-row]', {
+        has: page.getByText('Image custom-domain provider', { exact: true }),
+      })
+      await providerRow.getByRole('button', { name: 'Edit' }).click()
+      // Cloudflare for SaaS is the provider an unconfigured drawer opens with.
+      await expect(page.getByRole('link', { name: /Create preconfigured Cloudflare token/ })).toBeVisible()
       await expectDrawerFits(page)
     })
   }
