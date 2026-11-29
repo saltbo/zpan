@@ -7,7 +7,7 @@ import {
   DEFAULT_SITE_NAME,
   SignupMode,
 } from '@shared/constants'
-import type { SiteSettings } from '@shared/schemas'
+import { isPublicOrigin, type SiteSettings } from '@shared/schemas'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Database, Globe2, Network, ShieldCheck, UserPlus } from 'lucide-react'
@@ -60,16 +60,10 @@ const settingsSchema = z.object({
   sitePublicOrigin: z
     .string()
     .trim()
-    .url('Site URL must be a valid URL')
-    .refine((value) => {
-      const url = new URL(value)
-      return (
-        (url.protocol === 'http:' || url.protocol === 'https:') &&
-        url.pathname === '/' &&
-        url.search === '' &&
-        url.hash === ''
-      )
-    }, 'Site URL must be an HTTP or HTTPS origin without a path, query, or fragment'),
+    .refine(
+      (value) => value === '' || isPublicOrigin(value),
+      'Site URL must be an HTTP or HTTPS origin without a path, query, or fragment',
+    ),
   quotaValue: z.coerce.number<number>().positive('Quota must be a positive number'),
   quotaUnit: z.enum(['MB', 'GB']),
   teamQuotaValue: z.coerce.number<number>().positive('Quota must be a positive number'),

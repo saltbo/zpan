@@ -47,7 +47,7 @@ const updateIdentityRoute = authRoute(
     request: jsonBody(updateSiteIdentitySchema),
     responses: {
       200: jsonContent(siteIdentitySettingsSchema, 'Updated site identity settings'),
-      400: errorResponse('Invalid site identity'),
+      400: errorResponse('Invalid site identity, such as a public URL that is not an HTTP or HTTPS origin'),
       402: errorResponse('Feature not available'),
     },
   },
@@ -128,7 +128,9 @@ const updateWebDavRoute = authRoute(
 
 export const siteSettings = createRouter()
   .openapi(getRoute, async (c) => c.json(await getSiteSettings(c.get('deps'), c.req.url), 200))
-  .openapi(updateIdentityRoute, async (c) => c.json(await updateSiteIdentity(c.get('deps'), c.req.valid('json')), 200))
+  .openapi(updateIdentityRoute, async (c) =>
+    c.json(await updateSiteIdentity(c.get('deps'), c.req.valid('json'), c.req.url), 200),
+  )
   .openapi(updateRegistrationRoute, async (c) =>
     c.json(await updateSiteRegistration(c.get('deps'), c.req.valid('json')), 200),
   )

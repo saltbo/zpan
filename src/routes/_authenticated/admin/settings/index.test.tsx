@@ -133,6 +133,31 @@ describe('SettingsPage', () => {
     expect(toast.success).toHaveBeenCalledWith('admin.settings.saved')
   })
 
+  it('saves an emptied Public URL so the server clears it', async () => {
+    const view = renderSettingsPage()
+    openSection(view, 'admin.settings.identityTitle')
+    fireEvent.change(view.getByLabelText('admin.settings.sitePublicOrigin'), { target: { value: '' } })
+    fireEvent.click(view.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() =>
+      expect(updateSiteIdentity).toHaveBeenCalledWith({ name: 'ZPan', description: 'File hosting', publicUrl: '' }),
+    )
+    expect(toast.success).toHaveBeenCalledWith('admin.settings.saved')
+  })
+
+  it('shows the field error for a Public URL that is not an origin', async () => {
+    const view = renderSettingsPage()
+    openSection(view, 'admin.settings.identityTitle')
+    fireEvent.change(view.getByLabelText('admin.settings.sitePublicOrigin'), { target: { value: 'not a url' } })
+    fireEvent.click(view.getByRole('button', { name: 'common.save' }))
+
+    expect(
+      await view.findByText('Site URL must be an HTTP or HTTPS origin without a path, query, or fragment'),
+    ).toBeTruthy()
+    expect(updateSiteIdentity).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('admin.settings.identityInvalid')
+  })
+
   it('keeps Public URL editable when white-label fields are read-only', () => {
     state.whiteLabel = false
     const view = renderSettingsPage()

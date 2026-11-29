@@ -138,6 +138,45 @@ describe('Site configuration API', () => {
     expect(verifiedConfig.services.webdav.url).toBe('https://dav.files.example.com/')
   })
 
+  it('clears the public URL when it is saved empty, so the request origin is used again [spec: system/public-url-cleared]', async () => {
+    const { app, deps } = await createTestApp()
+    const admin = await adminHeaders(app)
+    await deps.systemOptions.set('site_public_origin', 'https://files.example.com')
+
+    const update = await app.request('https://request.example.com/api/site/settings/identity', {
+      method: 'PUT',
+      headers: { ...admin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'ZPan', description: '', publicUrl: '' }),
+    })
+    expect(update.status).toBe(200)
+    await expect(update.json()).resolves.toEqual({
+      name: 'ZPan',
+      description: '',
+      publicUrl: 'https://request.example.com',
+    })
+    expect(await deps.systemOptions.getValue('site_public_origin')).toBe('')
+
+    const config = (await (await app.request('https://request.example.com/api/configz')).json()) as {
+      site: { publicUrl: string }
+    }
+    expect(config.site.publicUrl).toBe('https://request.example.com')
+    const settings = await app.request('https://request.example.com/api/site/settings', { headers: admin })
+    await expect(settings.json()).resolves.toMatchObject({ identity: { publicUrl: 'https://request.example.com' } })
+  })
+
+  it('rejects an invalid public URL as a field error naming publicUrl [spec: system/public-url-invalid]', async () => {
+    const { app } = await createTestApp()
+    const admin = await adminHeaders(app)
+
+    for (const publicUrl of ['not a url', 'ftp://files.example.com', 'https://files.example.com/drive']) {
+      const update = await put(app, 'identity', admin, { name: 'ZPan', description: '', publicUrl })
+      expect(update.status, publicUrl).toBe(400)
+      await expect(update.json()).resolves.toMatchObject({
+        error: { details: expect.arrayContaining([expect.objectContaining({ metadata: { field: 'publicUrl' } })]) },
+      })
+    }
+  })
+
   it('uses the configured WebDAV domain and blocks requests when disabled', async () => {
     const { app } = await createTestApp()
     await app.request('https://pan.example.com/api/configz')

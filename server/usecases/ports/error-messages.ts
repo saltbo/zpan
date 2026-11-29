@@ -241,7 +241,8 @@ export const ZH_ERROR_MESSAGES = {
   'Captcha site key is required before enabling captcha': '启用人机验证前须填写站点密钥',
   'Captcha secret key is required before enabling captcha': '启用人机验证前须填写密钥',
   'Captcha minimum score must be between 0 and 1': '人机验证最低分数须在 0 到 1 之间',
-  'Public URL must be an HTTP or HTTPS origin': '公开地址须为 HTTP 或 HTTPS 源',
+  'Public URL must be an HTTP or HTTPS origin without a path, query, or fragment':
+    '公开地址须为 HTTP 或 HTTPS 源，不能带路径、查询参数或片段',
   'SVG images are not allowed': '不允许 SVG 图片',
   'Choose a preset or a custom theme': '请选择预设主题或自定义主题',
   'Choose one of the theme presets': '请选择一个预设主题',

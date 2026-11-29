@@ -54,6 +54,8 @@ beforeEach(() => {
   )
 })
 
+const REQUEST_URL = 'https://request.example.com/api/site/settings/identity'
+
 describe('site settings usecase', () => {
   it('returns structured defaults and never returns a captcha secret', async () => {
     const settings = await getSiteSettings(makeDeps().deps, 'https://pan.example.com/api/site/settings')
@@ -88,11 +90,15 @@ describe('site settings usecase', () => {
 
   it('updates Public URL without requiring white-label and normalizes the trailing slash', async () => {
     const { deps, setMany } = makeDeps()
-    const result = await updateSiteIdentity(deps, {
-      name: 'ZPan',
-      description: '',
-      publicUrl: 'https://files.example.com/',
-    })
+    const result = await updateSiteIdentity(
+      deps,
+      {
+        name: 'ZPan',
+        description: '',
+        publicUrl: 'https://files.example.com/',
+      },
+      REQUEST_URL,
+    )
 
     expect(result.publicUrl).toBe('https://files.example.com')
     expect(loadBindingState).not.toHaveBeenCalled()
@@ -108,17 +114,33 @@ describe('site settings usecase', () => {
     )
   })
 
+  it('clears Public URL when it is saved empty and answers with the request origin', async () => {
+    const { deps, setMany } = makeDeps()
+    const result = await updateSiteIdentity(deps, { name: 'ZPan', description: '', publicUrl: '' }, REQUEST_URL)
+
+    expect(result.publicUrl).toBe('https://request.example.com')
+    expect(setMany).toHaveBeenCalledWith(expect.arrayContaining([{ key: 'site_public_origin', value: '' }]))
+  })
+
   it('requires white-label only when name or description changes', async () => {
     const { deps, setMany } = makeDeps()
 
     await expect(
-      updateSiteIdentity(deps, { name: 'Custom', description: '', publicUrl: 'https://files.example.com' }),
+      updateSiteIdentity(
+        deps,
+        { name: 'Custom', description: '', publicUrl: 'https://files.example.com' },
+        REQUEST_URL,
+      ),
     ).rejects.toMatchObject({ httpStatus: 402, meta: { reason: 'FEATURE_NOT_AVAILABLE' } })
     expect(setMany).not.toHaveBeenCalled()
 
     vi.mocked(loadBindingState).mockResolvedValue(PRO)
     await expect(
-      updateSiteIdentity(deps, { name: 'Custom', description: '', publicUrl: 'https://files.example.com' }),
+      updateSiteIdentity(
+        deps,
+        { name: 'Custom', description: '', publicUrl: 'https://files.example.com' },
+        REQUEST_URL,
+      ),
     ).resolves.toMatchObject({ name: 'Custom' })
   })
 
