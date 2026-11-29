@@ -16,6 +16,7 @@ import (
 	"github.com/Braurbeki/arigo"
 	"github.com/cenkalti/rpc2"
 	"github.com/saltbo/zpan/internal/downloader"
+	"github.com/saltbo/zpan/pkg/downloaders/core"
 	"github.com/saltbo/zpan/pkg/torrentmeta"
 )
 
@@ -65,7 +66,7 @@ func TestAria2StartArgs(t *testing.T) {
 		StateDir:               stateDir,
 		ListenPort:             51413,
 		MaxConcurrentDownloads: 25,
-		BtTrackers:             "udp://custom.example:1337/announce",
+		Trackers:               core.TrackerSource{List: "udp://custom.example:1337/announce"},
 	}).startArgs("6800")
 	if err != nil {
 		t.Fatal(err)
@@ -101,10 +102,10 @@ func TestAria2ConstructorAndMetadata(t *testing.T) {
 		SeedEnabled:            true,
 		SeedDuration:           time.Hour,
 		SeedRatio:              1.5,
+		BTTrackers:             "udp://tracker.example:1337/announce",
 		Aria2: downloader.Aria2Config{
-			URL:        "ws://127.0.0.1:6800/jsonrpc",
-			Secret:     "secret",
-			BtTrackers: "udp://tracker.example:1337/announce",
+			URL:    "ws://127.0.0.1:6800/jsonrpc",
+			Secret: "secret",
 		},
 	}
 	d, err := New(cfg)
@@ -118,7 +119,7 @@ func TestAria2ConstructorAndMetadata(t *testing.T) {
 	if got := a.Capabilities().SourceTypes; len(got) != 3 || got[0] != "magnet" {
 		t.Fatalf("unexpected capabilities %#v", got)
 	}
-	if !a.Managed || !a.RetainSeed || a.Secret != "secret" || a.MaxConcurrentDownloads != 12 || a.SeedRatio != 1.5 {
+	if !a.Managed || !a.RetainSeed || a.Secret != "secret" || a.Trackers.List != "udp://tracker.example:1337/announce" || a.MaxConcurrentDownloads != 12 || a.SeedRatio != 1.5 {
 		t.Fatalf("unexpected constructed downloader: %#v", a)
 	}
 	a.Managed = false

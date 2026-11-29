@@ -38,7 +38,7 @@ func New(cfg downloader.Config) (downloader.Downloader, error) {
 		StateDir:   cfg.StateDir,
 		ListenPort: cfg.BTListenPort,
 		RetainSeed: cfg.SeedEnabled,
-		BtTrackers: cfg.Aria2.BtTrackers,
+		Trackers:   core.TrackerSource{List: cfg.BTTrackers, URL: cfg.BTTrackerListURL},
 		Managed:    !cfg.QBittorrent.Configured && (cfg.Engine == "" || cfg.Engine == "auto" || cfg.Engine == "qbittorrent"),
 		GeoIP:      cfg.GeoIP,
 		export:     &exportSupport{},
@@ -56,7 +56,7 @@ type QBittorrent struct {
 	StateDir   string
 	ListenPort int
 	RetainSeed bool
-	BtTrackers string
+	Trackers   core.TrackerSource
 	Managed    bool
 	GeoIP      geoip.Resolver
 	cmd        *exec.Cmd
@@ -131,7 +131,7 @@ func (q QBittorrent) startArgs(path string) ([]string, error) {
 	args := []string{}
 	if q.StateDir != "" {
 		profileDir := filepath.Join(q.StateDir, "qbittorrent")
-		trackers := core.BTTrackers(q.BtTrackers)
+		trackers := q.Trackers.Trackers()
 		if err := writeQBittorrentManagedConfig(profileDir, q.Dir, webURL.Port, listenPortString(q.ListenPort), trackers); err != nil {
 			return nil, err
 		}
@@ -143,7 +143,7 @@ func (q QBittorrent) startArgs(path string) ([]string, error) {
 	return args, nil
 }
 
-func writeQBittorrentManagedConfig(profileDir string, downloadDir string, webUIPort string, listenPort string, trackers string) error {
+func writeQBittorrentManagedConfig(profileDir string, downloadDir string, webUIPort string, listenPort string, trackers []string) error {
 	configDir := filepath.Join(profileDir, "qBittorrent", "config")
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		return err
@@ -164,7 +164,7 @@ WebUI\AuthSubnetWhitelist=127.0.0.1
 WebUI\AuthSubnetWhitelistEnabled=true
 WebUI\LocalHostAuth=false
 WebUI\Port=%s
-`, listenPort, filepath.ToSlash(downloadDir), strings.ReplaceAll(core.BTTrackersForQBittorrent(trackers), "|", `\n`), webUIPort)
+`, listenPort, filepath.ToSlash(downloadDir), strings.Join(trackers, `\n`), webUIPort)
 	return os.WriteFile(filepath.Join(configDir, "qBittorrent.conf"), []byte(config), 0o600)
 }
 
@@ -664,7 +664,7 @@ func (q QBittorrent) qbittorrentAddOptions(task downloader.DownloadTask, taskDir
 	if name := core.RequestedOutputName(task); name != "" {
 		options["rename"] = name
 	}
-	if trackers := core.BTTrackersForQBittorrent(core.BTTrackers(q.BtTrackers)); trackers != "" {
+	if trackers := core.BTTrackersForQBittorrent(q.Trackers.Trackers()); trackers != "" {
 		options["trackers"] = trackers
 	}
 	return options

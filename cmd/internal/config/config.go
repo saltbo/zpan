@@ -24,6 +24,11 @@ type Config struct {
 	ShutdownTimeout    time.Duration
 	MaxConcurrentTasks int
 	BTListenPort       int
+	// BTTrackers, trackers separated by commas or new lines, are added to
+	// every torrent in place of the list BTTrackerListURL serves; with both
+	// empty the bundled list is.
+	BTTrackers       string
+	BTTrackerListURL string
 	// StreamEnabled runs StremThru adds on the built-in streaming engine,
 	// listening on StreamListenPort (docs/design/torrents.md §14).
 	StreamEnabled    bool
@@ -65,6 +70,9 @@ const (
 	DefaultAria2URL       = "ws://127.0.0.1:6800/jsonrpc"
 	DefaultQBittorrentURL = "http://127.0.0.1:8080"
 	DefaultScrapeLanguage = "en-US"
+	// DefaultBTTrackerListURL serves the trackers every engine adds to each
+	// torrent, one per line; it is fetched again every 12 hours.
+	DefaultBTTrackerListURL = "https://cf.trackerslist.com/best.txt"
 	// DefaultShutdownTimeout matches the stop_grace_period of the compose files
 	// in deploy/, which leave a little more for the final reports.
 	DefaultShutdownTimeout = "5m"
@@ -82,6 +90,7 @@ func Defaults(v *viper.Viper) {
 	v.SetDefault("downloader.shutdown_timeout", DefaultShutdownTimeout)
 	v.SetDefault("downloader.max_concurrent_tasks", 5)
 	v.SetDefault("downloader.bt_listen_port", 6881)
+	v.SetDefault("downloader.bt_tracker_list_url", DefaultBTTrackerListURL)
 	v.SetDefault("downloader.stream.enabled", true)
 	v.SetDefault("downloader.stream.listen_port", 6882)
 	v.SetDefault("downloader.aria2.url", DefaultAria2URL)
@@ -149,6 +158,8 @@ func Load(v *viper.Viper) (Config, error) {
 		ShutdownTimeout:     shutdownTimeout,
 		MaxConcurrentTasks:  v.GetInt("downloader.max_concurrent_tasks"),
 		BTListenPort:        v.GetInt("downloader.bt_listen_port"),
+		BTTrackers:          v.GetString("downloader.bt_trackers"),
+		BTTrackerListURL:    strings.TrimSpace(v.GetString("downloader.bt_tracker_list_url")),
 		StreamEnabled:       v.GetBool("downloader.stream.enabled"),
 		StreamListenPort:    v.GetInt("downloader.stream.listen_port"),
 		StreamDownloadLimit: streamDownloadLimit,
@@ -293,6 +304,12 @@ func configYAML(cfg Config, includeRuntimeHints bool) string {
 	fmt.Fprintf(&b, "  shutdown_timeout: %s\n", yamlString(formatDuration(cfg.ShutdownTimeout, "0s")))
 	fmt.Fprintf(&b, "  max_concurrent_tasks: %d\n", cfg.MaxConcurrentTasks)
 	fmt.Fprintf(&b, "  bt_listen_port: %d\n", nonZero(cfg.BTListenPort, 6881))
+	if cfg.BTTrackers != "" {
+		fmt.Fprintf(&b, "  bt_trackers: %s\n", yamlString(cfg.BTTrackers))
+	}
+	if cfg.BTTrackerListURL != "" && cfg.BTTrackerListURL != DefaultBTTrackerListURL {
+		fmt.Fprintf(&b, "  bt_tracker_list_url: %s\n", yamlString(cfg.BTTrackerListURL))
+	}
 	b.WriteString("  seed:\n")
 	fmt.Fprintf(&b, "    enabled: %t\n", cfg.SeedEnabled)
 	fmt.Fprintf(&b, "    duration: %s\n", yamlString(formatDuration(cfg.SeedDuration, "1h")))
@@ -356,6 +373,12 @@ func configYAML(cfg Config, includeRuntimeHints bool) string {
 		fmt.Fprintf(&b, "  #   password: %s\n", yamlString("password"))
 		b.WriteString("  #   # Or authenticate with a qBittorrent WebUI API key instead:\n")
 		fmt.Fprintf(&b, "  #   # api_key: %s\n", yamlString("your-qbittorrent-api-key"))
+		b.WriteString("\n")
+		b.WriteString("  # Every engine adds the trackers this list serves to each torrent; it is\n")
+		b.WriteString("  # fetched again every 12 hours. bt_trackers, separated by commas or new\n")
+		b.WriteString("  # lines, replaces it.\n")
+		fmt.Fprintf(&b, "  # bt_tracker_list_url: %s\n", yamlString(DefaultBTTrackerListURL))
+		fmt.Fprintf(&b, "  # bt_trackers: %s\n", yamlString("udp://tracker.opentrackr.org:1337/announce"))
 		b.WriteString("\n")
 		b.WriteString("  # To upload movies as \"Title (Year)/\" with posters and .nfo files,\n")
 		b.WriteString("  # add a TMDB API Read Access Token and uncomment this block.\n")

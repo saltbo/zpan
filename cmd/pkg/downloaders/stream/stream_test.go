@@ -132,6 +132,17 @@ func startEngine(t *testing.T, seed bool) *Engine {
 // download runs the task and connects the engine's torrent to the seeder.
 func download(t *testing.T, engine *Engine, sw swarm, task downloader.DownloadTask, onProgress func()) (downloader.Result, error) {
 	t.Helper()
+	return downloadReporting(t, engine, sw, task, func(downloader.ProgressUpdate) {
+		if onProgress != nil {
+			onProgress()
+		}
+	})
+}
+
+// downloadReporting runs the task like download, handing each progress update
+// to report.
+func downloadReporting(t *testing.T, engine *Engine, sw swarm, task downloader.DownloadTask, report func(downloader.ProgressUpdate)) (downloader.Result, error) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	go func() {
@@ -146,10 +157,8 @@ func download(t *testing.T, engine *Engine, sw swarm, task downloader.DownloadTa
 			time.Sleep(20 * time.Millisecond)
 		}
 	}()
-	return engine.Download(ctx, task, func(downloader.ProgressUpdate) error {
-		if onProgress != nil {
-			onProgress()
-		}
+	return engine.Download(ctx, task, func(update downloader.ProgressUpdate) error {
+		report(update)
 		return nil
 	})
 }

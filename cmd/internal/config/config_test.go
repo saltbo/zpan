@@ -186,6 +186,9 @@ func TestWriteDefaultConfigWritesCommentedRuntimeHints(t *testing.T) {
 	if !strings.Contains(text, "  bt_listen_port: 6881") {
 		t.Fatalf("expected default BT listen port, got:\n%s", text)
 	}
+	if !strings.Contains(text, `  # bt_tracker_list_url: "`+DefaultBTTrackerListURL+`"`) || hasConfigLine(text, "  bt_trackers:") {
+		t.Fatalf("expected a commented tracker hint, got:\n%s", text)
+	}
 }
 
 func TestWriteConfigStoresGlobalTokenAndOmitsDefaultRuntimeBlocks(t *testing.T) {
@@ -516,5 +519,72 @@ func TestLoadShutdownTimeout(t *testing.T) {
 	t.Setenv("ZPAN_DOWNLOADER_SHUTDOWN_TIMEOUT", "-1s")
 	if _, err := Load(viper.New()); err == nil {
 		t.Fatal("expected a negative shutdown timeout to be rejected")
+	}
+}
+
+func TestLoadDefaultsTheTrackerListURL(t *testing.T) {
+	v := viper.New()
+	v.Set("server_url", "http://localhost:5173")
+
+	cfg, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BTTrackers != "" || cfg.BTTrackerListURL != DefaultBTTrackerListURL {
+		t.Fatalf("trackers = %q, list url = %q", cfg.BTTrackers, cfg.BTTrackerListURL)
+	}
+}
+
+func TestLoadReadsTrackersFromEnv(t *testing.T) {
+	t.Setenv("ZPAN_DOWNLOADER_BT_TRACKERS", "udp://one/announce\nudp://two/announce")
+	t.Setenv("ZPAN_DOWNLOADER_BT_TRACKER_LIST_URL", " https://trackers.example/best.txt ")
+	v := viper.New()
+	v.Set("server_url", "http://localhost:5173")
+
+	cfg, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.BTTrackers != "udp://one/announce\nudp://two/announce" || cfg.BTTrackerListURL != "https://trackers.example/best.txt" {
+		t.Fatalf("trackers = %q, list url = %q", cfg.BTTrackers, cfg.BTTrackerListURL)
+	}
+}
+
+func TestWriteConfigKeepsTheTrackerSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := Config{
+		ServerURL:          "http://localhost:5173",
+		DownloadDir:        "/downloads",
+		StateDir:           "/state",
+		MaxConcurrentTasks: 1,
+		BTTrackers:         "udp://one/announce,udp://two/announce",
+		BTTrackerListURL:   "https://trackers.example/best.txt",
+	}
+	if err := WriteConfig(path, cfg, "token"); err != nil {
+		t.Fatal(err)
+	}
+	v := viper.New()
+	v.SetConfigFile(path)
+	loaded, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.BTTrackers != cfg.BTTrackers || loaded.BTTrackerListURL != cfg.BTTrackerListURL {
+		t.Fatalf("reloaded trackers = %q, list url = %q", loaded.BTTrackers, loaded.BTTrackerListURL)
+	}
+}
+
+func TestWriteConfigOmitsTheDefaultTrackerListURL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	cfg := Config{ServerURL: "http://localhost:5173", MaxConcurrentTasks: 1, BTTrackerListURL: DefaultBTTrackerListURL}
+	if err := WriteConfig(path, cfg, "token"); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(content), "bt_tracker") {
+		t.Fatalf("expected no tracker settings, got:\n%s", content)
 	}
 }

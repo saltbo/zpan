@@ -13,6 +13,7 @@ import (
 
 	"github.com/autobrr/go-qbittorrent"
 	"github.com/saltbo/zpan/internal/downloader"
+	"github.com/saltbo/zpan/pkg/downloaders/core"
 )
 
 func downloadTask(id, sourceType, sourceURI string) downloader.DownloadTask {
@@ -33,7 +34,7 @@ func TestQBittorrentStartArgsWritesManagedListenPort(t *testing.T) {
 		Dir:        downloadDir,
 		StateDir:   stateDir,
 		ListenPort: 51413,
-		BtTrackers: "udp://custom.example:1337/announce,udp://custom2.example:1337/announce",
+		Trackers:   core.TrackerSource{List: "udp://custom.example:1337/announce,udp://custom2.example:1337/announce"},
 	}).startArgs("/usr/bin/qbittorrent-nox")
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +262,7 @@ func TestQBittorrentAddOptionsPassThroughTaskClassification(t *testing.T) {
 	task := downloadTaskWithName("task-1", "magnet", "magnet:?xt=urn:btih:abc", "fixture")
 	task.Labels.Category = "movies"
 	task.Labels.Tags = []string{"4k", "private"}
-	options := (QBittorrent{BtTrackers: "udp://tracker.example:1337/announce"}).qbittorrentAddOptions(task, "/tmp/zpan/task-1", qbittorrentTrackingTag("task-1"))
+	options := (QBittorrent{Trackers: core.TrackerSource{List: "udp://tracker.example:1337/announce"}}).qbittorrentAddOptions(task, "/tmp/zpan/task-1", qbittorrentTrackingTag("task-1"))
 
 	if options["category"] != "movies" {
 		t.Fatalf("expected task category, got %q", options["category"])
@@ -278,7 +279,7 @@ func TestQBittorrentAddOptionsPassThroughTaskClassification(t *testing.T) {
 }
 
 func TestQBittorrentAddOptionsDefaultsCategory(t *testing.T) {
-	options := (QBittorrent{BtTrackers: "udp://tracker.example:1337/announce"}).qbittorrentAddOptions(downloader.DownloadTask{ID: "task-1"}, "/tmp/zpan/task-1", qbittorrentTrackingTag("task-1"))
+	options := (QBittorrent{Trackers: core.TrackerSource{List: "udp://tracker.example:1337/announce"}}).qbittorrentAddOptions(downloader.DownloadTask{ID: "task-1"}, "/tmp/zpan/task-1", qbittorrentTrackingTag("task-1"))
 	if options["category"] != "zpan" {
 		t.Fatalf("expected default category, got %q", options["category"])
 	}
@@ -288,7 +289,7 @@ func TestQBittorrentAddOptionsDefaultsCategory(t *testing.T) {
 }
 
 func TestQBittorrentAddOptionsIgnoresTorrentTaskName(t *testing.T) {
-	options := (QBittorrent{BtTrackers: "udp://tracker.example:1337/announce"}).qbittorrentAddOptions(
+	options := (QBittorrent{Trackers: core.TrackerSource{List: "udp://tracker.example:1337/announce"}}).qbittorrentAddOptions(
 		downloadTaskWithName("task-1", "magnet", "magnet:?xt=urn:btih:abc", "movie.torrent"),
 		"/tmp/zpan/task-1",
 		qbittorrentTrackingTag("task-1"),
