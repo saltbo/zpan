@@ -78,13 +78,13 @@ Feature: Branding
   Scenario: Style options default to the stock look
     Given no style option is stored
     When configz is requested
-    Then corner radius, button shape, and depth are each at their default level
+    Then corner radius, button shape, depth, sign-in background, and wordmark are each at their default level
     And the theme colors still count as unconfigured
 
   @branding/save-style @api
   Scenario: Style levels are saved and served
     Given an admin with Pro
-    When they save a corner radius, button shape, and depth level
+    When they save a level for corner radius, button shape, depth, sign-in background, or wordmark
     Then the levels are persisted and configz serves them
     And the theme colors are left as they were
 
@@ -113,6 +113,14 @@ Feature: Branding
     Then corners follow the radius level, text buttons the button shape, and shadows the depth level
     And icon-only buttons keep the control radius
     And at the default levels the page looks exactly as it does without branding
+
+  @branding/signin-style @web
+  Scenario: The signed-out pages carry the site's sign-in background and wordmark
+    Given a site with saved sign-in background and wordmark levels
+    When a visitor opens sign-in, sign-up, or a password page
+    Then the canvas shows the plain, grid, or spotlight background, drawn from the theme colors
+    And the site's name in the title is solid or a gradient from the primary color
+    And at the default levels the pages look exactly as they do without branding
 
   @branding/style-admin @web
   Scenario: An admin picks style levels with a live sample

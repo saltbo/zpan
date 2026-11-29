@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { pairAndApprove, signInAsAdmin, unbindCurrentCloudBinding } from './helpers'
 
-// [spec: branding/style-applied] [spec: branding/style-admin]
+// [spec: branding/style-applied] [spec: branding/style-admin] [spec: branding/signin-style]
 test.describe('Branding style levels', () => {
   test.afterAll(async () => {
     await unbindCurrentCloudBinding()
@@ -94,5 +94,39 @@ test.describe('Branding style levels', () => {
     expect(await computed(page, upload, 'borderRadius')).toBe('3px')
     const outlineShadow = await computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow')
     expect(outlineShadow).toMatch(/0px 2px 6px -1px/)
+  })
+  test('@desktop @critical the sign-in page carries the backdrop and wordmark levels', async ({ page, browser }) => {
+    test.setTimeout(240_000)
+    await signInAsAdmin(page)
+    await pairAndApprove(page)
+    const visitor = await browser.newPage()
+    const backdrop = () =>
+      visitor.locator('.zpan-auth-backdrop').evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
+
+    const grid = await page.request.put('/api/site/settings/branding', {
+      multipart: { theme_signin_background: 'grid', theme_wordmark: 'gradient' },
+    })
+    expect(grid.status(), await grid.text()).toBe(200)
+    await openWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'grid', zpanWordmark: 'gradient' })
+    expect(await backdrop()).toMatch(/^linear-gradient/)
+    const wordmark = await visitor
+      .getByRole('heading', { level: 1 })
+      .locator('.zpan-wordmark')
+      .evaluate((el) => ({ clip: getComputedStyle(el).backgroundClip, color: getComputedStyle(el).color }))
+    expect(wordmark).toEqual({ clip: 'text', color: 'rgba(0, 0, 0, 0)' })
+
+    const spotlight = await page.request.put('/api/site/settings/branding', {
+      multipart: { theme_signin_background: 'spotlight', theme_wordmark: 'solid' },
+    })
+    expect(spotlight.status(), await spotlight.text()).toBe(200)
+    await openWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'spotlight', zpanWordmark: 'solid' })
+    expect(await backdrop()).toMatch(/^radial-gradient/)
+    expect(
+      await visitor
+        .getByRole('heading', { level: 1 })
+        .locator('.zpan-wordmark')
+        .evaluate((el) => getComputedStyle(el).backgroundClip),
+    ).not.toBe('text')
+    await visitor.close()
   })
 })

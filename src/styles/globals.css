@@ -234,6 +234,57 @@
   --zpan-shadow-strength: 3;
 }
 
+/* Sign-in background: a layer behind the signed-out pages, derived from the theme
+   colours. `plain` adds nothing. */
+[data-zpan-signin-background='grid'] .zpan-auth-backdrop,
+[data-zpan-signin-background='spotlight'] .zpan-auth-backdrop {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-zpan-signin-background='grid'] .zpan-auth-backdrop::before,
+[data-zpan-signin-background='spotlight'] .zpan-auth-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+[data-zpan-signin-background='grid'] .zpan-auth-backdrop::before {
+  --zpan-grid-line: color-mix(in oklab, var(--zpan-theme-primary) 14%, transparent);
+  background-image:
+    linear-gradient(to right, var(--zpan-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--zpan-grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: center top;
+  mask-image: radial-gradient(ellipse 75% 60% at 50% 35%, black 25%, transparent 80%);
+}
+
+[data-zpan-signin-background='spotlight'] .zpan-auth-backdrop::before {
+  background-image: radial-gradient(
+    ellipse 80% 55% at 50% 0%,
+    color-mix(in oklab, var(--zpan-theme-primary) 16%, transparent),
+    transparent 70%
+  );
+}
+
+/* Wordmark: the site's name in the signed-out titles. Both ends of the gradient
+   are the primary colour pulled towards the text colour, which keeps every preset
+   at 4.5:1 or more on the card in both themes, even where the primary alone is
+   not (a light preset on the dark card). The spotlight above stays at 16% so
+   muted text over it keeps 4.5:1. */
+[data-zpan-wordmark='gradient'] .zpan-wordmark {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in oklab, var(--zpan-theme-primary) 65%, var(--color-foreground)),
+    color-mix(in oklab, var(--zpan-theme-primary) 35%, var(--color-foreground))
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 /* Rendered Markdown (the file preview). Pair with `prose`: the plugin sets sizes
    and spacing, this sets colours from the theme tokens, which already switch in
    dark mode, so no `prose-invert` is needed. */

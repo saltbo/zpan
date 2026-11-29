@@ -539,7 +539,13 @@ describe('branding style options', () => {
   it('serves the default level of every option when none is stored [spec: branding/style-default]', async () => {
     const { app } = await createTestApp()
     const { theme } = await getPublicBranding(app)
-    expect(theme.style).toEqual({ radius: 'default', button: 'default', depth: 'default' })
+    expect(theme.style).toEqual({
+      radius: 'default',
+      button: 'default',
+      depth: 'default',
+      signin_background: 'plain',
+      wordmark: 'solid',
+    })
     expect(theme.configured).toBe(false)
   })
 
@@ -551,6 +557,8 @@ describe('branding style options', () => {
       radius: 'default',
       button: 'default',
       depth: 'raised',
+      signin_background: 'plain',
+      wordmark: 'solid',
     })
   })
 
@@ -566,18 +574,48 @@ describe('branding style options', () => {
     const res = await putBranding(app, headers, form)
     expect(res.status).toBe(200)
     const body = (await res.json()) as BrandingConfig
-    expect(body.theme.style).toEqual({ radius: 'rounded', button: 'pill', depth: 'flat' })
+    expect(body.theme.style).toEqual({
+      radius: 'rounded',
+      button: 'pill',
+      depth: 'flat',
+      signin_background: 'plain',
+      wordmark: 'solid',
+    })
     expect(body.theme.configured).toBe(false)
 
     const { theme } = await getPublicBranding(app)
-    expect(theme.style).toEqual({ radius: 'rounded', button: 'pill', depth: 'flat' })
+    expect(theme.style).toEqual({
+      radius: 'rounded',
+      button: 'pill',
+      depth: 'flat',
+      signin_background: 'plain',
+      wordmark: 'solid',
+    })
     expect(theme).toMatchObject({ mode: 'preset', preset: 'default', custom: null, configured: false })
+  })
+
+  it('saves and serves the sign-in background and wordmark levels [spec: branding/save-style]', async () => {
+    const { app, db } = await createTestApp()
+    const headers = await adminHeaders(app)
+    await seedProLicense(db)
+
+    const form = new FormData()
+    form.set('theme_signin_background', 'spotlight')
+    form.set('theme_wordmark', 'gradient')
+    const res = await putBranding(app, headers, form)
+    expect(res.status).toBe(200)
+
+    const { theme } = await getPublicBranding(app)
+    expect(theme.style).toMatchObject({ signin_background: 'spotlight', wordmark: 'gradient' })
+    expect(theme.configured).toBe(false)
   })
 
   it.each([
     ['theme_radius', 'huge'],
     ['theme_button', 'round'],
     ['theme_depth', 'toString'],
+    ['theme_signin_background', 'video'],
+    ['theme_wordmark', 'rainbow'],
   ])('rejects %s=%s with 422 naming the option and keeps the stored levels [spec: branding/invalid-style]', async (field, value) => {
     const { app, db } = await createTestApp()
     const headers = await adminHeaders(app)
@@ -596,6 +634,8 @@ describe('branding style options', () => {
       radius: 'compact',
       button: 'default',
       depth: 'default',
+      signin_background: 'plain',
+      wordmark: 'solid',
     })
   })
 
@@ -607,6 +647,8 @@ describe('branding style options', () => {
     form.set('theme_radius', 'rounded')
     form.set('theme_button', 'pill')
     form.set('theme_depth', 'raised')
+    form.set('theme_signin_background', 'spotlight')
+    form.set('theme_wordmark', 'gradient')
     const res = await putBranding(app, headers, form)
     expect(res.status).toBe(402)
 
@@ -614,6 +656,8 @@ describe('branding style options', () => {
       radius: 'default',
       button: 'default',
       depth: 'default',
+      signin_background: 'plain',
+      wordmark: 'solid',
     })
   })
 
@@ -632,6 +676,8 @@ describe('branding style options', () => {
       radius: 'default',
       button: 'default',
       depth: 'default',
+      signin_background: 'plain',
+      wordmark: 'solid',
     })
   })
 })

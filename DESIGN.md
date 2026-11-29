@@ -152,11 +152,15 @@ reads its `--zpan-shadow-*`, and a text button's corner is
 
 ### Pro style levels
 
-Pro and Business sites can move shape and depth through named levels in
-branding, never free-form values. Each level changes only the variables above, so
-colours, and so contrast, stay those of the active theme. `BrandingProvider` writes
-the level on `<html>` as `data-zpan-radius`, `data-zpan-button`, and
-`data-zpan-depth`, and `globals.css` defines each level once.
+Pro and Business sites can move shape, depth, and the look of the signed-out pages
+through named levels in branding, never free-form values. Shape and depth levels
+change only the variables above, so colours, and so contrast, stay those of the
+active theme; the sign-in levels derive every colour from the theme through
+`color-mix` and are tuned to keep text at 4.5:1. `BrandingProvider` writes the
+level on `<html>` as `data-zpan-radius`, `data-zpan-button`, `data-zpan-depth`,
+`data-zpan-signin-background`, and `data-zpan-wordmark`, and `globals.css` defines
+each level once. The signed-out layout carries `zpan-auth-backdrop`, and the site's
+name in its titles `zpan-wordmark`.
 
 | Option | Level | Effect |
 | --- | --- | --- |
@@ -168,6 +172,11 @@ the level on `<html>` as `data-zpan-radius`, `data-zpan-button`, and
 | Depth | `flat` | No shadows; surfaces rely on their borders |
 | | `default` | The one-step depth above |
 | | `raised` | Softer, deeper shadows tinted by the primary colour, stronger in dark mode |
+| Sign-in background | `plain` | The canvas alone |
+| | `grid` | A faint 32 px grid in the primary colour, fading out from the card |
+| | `spotlight` | A soft glow of the primary colour from the top edge, at most 16% |
+| Wordmark | `solid` | The site's name in the title's text colour |
+| | `gradient` | The name as a gradient from the primary colour towards the text colour |
 
 ## Motion & Micro-interaction
 

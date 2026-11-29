@@ -103,6 +103,21 @@ describe('auth layout attribution [spec: branding/auth-pages]', () => {
   })
 })
 
+describe('sign-in backdrop and wordmark hooks [spec: branding/signin-style]', () => {
+  it('sets the site name in the title as the wordmark that branding styles', () => {
+    state.branding = { logo_url: null, wordmark_text: 'Acme Drive', hide_powered_by: false }
+    render(<SignIn />)
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.querySelector('.zpan-wordmark')?.textContent).toBe('Acme Drive')
+    expect(heading.textContent).toBe('auth.signInTitle(Acme Drive)')
+  })
+
+  it('gives the signed-out canvas the backdrop that branding draws on', () => {
+    const { container } = render(<AuthLayout>content</AuthLayout>)
+    expect(container.firstElementChild?.classList.contains('zpan-auth-backdrop')).toBe(true)
+  })
+})
+
 describe('sign-in email form [spec: auth-providers/email-collapsed]', () => {
   it('keeps the email form open with three providers or fewer', () => {
     state.config = siteConfig({ providers: 3 })

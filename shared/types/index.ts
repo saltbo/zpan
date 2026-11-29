@@ -760,6 +760,8 @@ export const BRANDING_STYLE_LEVELS = {
   radius: ['compact', 'default', 'rounded'],
   button: ['default', 'pill'],
   depth: ['flat', 'default', 'raised'],
+  signin_background: ['plain', 'grid', 'spotlight'],
+  wordmark: ['solid', 'gradient'],
 } as const
 
 export type BrandingStyleOption = keyof typeof BRANDING_STYLE_LEVELS
@@ -768,7 +770,13 @@ export type BrandingStyle = { [K in BrandingStyleOption]: (typeof BRANDING_STYLE
 
 export const BRANDING_STYLE_OPTIONS = Object.keys(BRANDING_STYLE_LEVELS) as BrandingStyleOption[]
 
-export const DEFAULT_BRANDING_STYLE: BrandingStyle = { radius: 'default', button: 'default', depth: 'default' }
+export const DEFAULT_BRANDING_STYLE: BrandingStyle = {
+  radius: 'default',
+  button: 'default',
+  depth: 'default',
+  signin_background: 'plain',
+  wordmark: 'solid',
+}
 
 export function isBrandingStyleLevel<K extends BrandingStyleOption>(
   option: K,
@@ -841,5 +849,7 @@ export type BrandingThemeField =
   | 'theme_radius'
   | 'theme_button'
   | 'theme_depth'
+  | 'theme_signin_background'
+  | 'theme_wordmark'
 
 export type BrandingField = 'logo' | 'favicon' | 'wordmark_text' | 'hide_powered_by' | BrandingThemeField

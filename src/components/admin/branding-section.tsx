@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AdminFormDrawer, AdminFormField, AdminFormLabel } from '@/components/admin/admin-form-drawer'
 import { ThemeColorInput, ThemePreview } from '@/components/admin/branding-theme-preview'
+import { useAuthBrand } from '@/components/auth/auth-brand'
 import { brandingQueryKey, brandingStyleAttributes, useBranding } from '@/components/branding/BrandingProvider'
 import { ProBadge } from '@/components/ProBadge'
 import { UpgradeHint } from '@/components/UpgradeHint'
@@ -62,6 +63,8 @@ const SERVER_FIELDS: ServerFieldMap<DrawerField> = {
   theme_radius: 'radius',
   theme_button: 'button',
   theme_depth: 'depth',
+  theme_signin_background: 'signin_background',
+  theme_wordmark: 'wordmark',
 }
 
 const DEFAULT_BRANDING: BrandingConfig = {
@@ -76,6 +79,13 @@ const DEFAULT_BRANDING: BrandingConfig = {
     configured: false,
     style: DEFAULT_BRANDING_STYLE,
   },
+}
+
+// The saved levels as a string, so an effect can follow them without depending on
+// the style object the provider rebuilds on every render.
+function styleFromKey(key: string): BrandingStyle {
+  const levels = key.split(' ')
+  return Object.fromEntries(BRANDING_STYLE_OPTIONS.map((option, i) => [option, levels[i]])) as BrandingStyle
 }
 
 function useBrandingFormState(initial: BrandingConfig): {
@@ -302,7 +312,8 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
     savedCustomTheme?.sidebar_accent_color,
     savedCustomTheme?.ring_color,
   ])
-  const { radius: savedRadius, button: savedButton, depth: savedDepth } = initial.theme.style
+  const savedStyle = initial.theme.style
+  const savedStyleKey = BRANDING_STYLE_OPTIONS.map((option) => savedStyle[option]).join(' ')
   const [style, setStyle] = useState<BrandingStyle>(initial.theme.style)
   const previewTheme = themeMode === 'custom' ? customTheme : BRANDING_THEME_PRESETS[themePreset]
   const themeSourceValue = themeMode === 'custom' ? 'custom' : themePreset
@@ -314,8 +325,8 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
   }, [initial.theme.mode, initial.theme.preset, savedCustomValues])
 
   useEffect(() => {
-    setStyle({ radius: savedRadius, button: savedButton, depth: savedDepth })
-  }, [savedRadius, savedButton, savedDepth])
+    setStyle(styleFromKey(savedStyleKey))
+  }, [savedStyleKey])
 
   function resetDraftFromInitial() {
     clearLogoPreview(initial.logo_url)
@@ -323,7 +334,7 @@ function BrandingForm({ initial, disabled }: { initial: BrandingConfig; disabled
     setThemeMode(initial.theme.mode)
     setThemePreset(initial.theme.preset)
     setCustomTheme(savedCustomValues)
-    setStyle({ radius: savedRadius, button: savedButton, depth: savedDepth })
+    setStyle(styleFromKey(savedStyleKey))
   }
 
   function closeBrandingDrawer() {
@@ -643,6 +654,7 @@ function BrandingStyleFields({
 // before saving. The levels apply to this container only.
 function StyleSample({ style, primaryColor }: { style: BrandingStyle; primaryColor: string }) {
   const { t } = useTranslation()
+  const { name: siteName } = useAuthBrand()
   return (
     <div
       data-testid="branding-style-sample"
@@ -668,6 +680,14 @@ function StyleSample({ style, primaryColor }: { style: BrandingStyle; primaryCol
           </div>
         </CardContent>
       </Card>
+      <div
+        data-testid="branding-style-sample-signin"
+        className="zpan-auth-backdrop flex h-28 items-center justify-center overflow-hidden rounded-lg border bg-canvas"
+      >
+        <span className="text-xl font-semibold">
+          <span className="zpan-wordmark">{siteName}</span>
+        </span>
+      </div>
     </div>
   )
 }

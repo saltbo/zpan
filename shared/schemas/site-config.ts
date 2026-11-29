@@ -23,6 +23,8 @@ export const brandingStyleSchema = z
     radius: z.enum(BRANDING_STYLE_LEVELS.radius),
     button: z.enum(BRANDING_STYLE_LEVELS.button),
     depth: z.enum(BRANDING_STYLE_LEVELS.depth),
+    signin_background: z.enum(BRANDING_STYLE_LEVELS.signin_background),
+    wordmark: z.enum(BRANDING_STYLE_LEVELS.wordmark),
   })
   .openapi('BrandingStyle')
 

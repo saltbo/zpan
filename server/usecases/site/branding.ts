@@ -39,6 +39,8 @@ export const BRANDING_KEYS = {
   theme_radius: 'branding_theme_radius',
   theme_button: 'branding_theme_button',
   theme_depth: 'branding_theme_depth',
+  theme_signin_background: 'branding_theme_signin_background',
+  theme_wordmark: 'branding_theme_wordmark',
 } as const
 
 const COLOR_KEYS = [
@@ -51,7 +53,7 @@ const COLOR_KEYS = [
   'theme_ring_color',
 ] as const
 
-const STYLE_KEYS = ['theme_radius', 'theme_button', 'theme_depth'] as const
+const STYLE_KEYS = ['theme_radius', 'theme_button', 'theme_depth', 'theme_signin_background', 'theme_wordmark'] as const
 
 const THEME_KEYS = [...COLOR_KEYS, ...STYLE_KEYS] as const
 
