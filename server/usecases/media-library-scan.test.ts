@@ -44,6 +44,7 @@ function makeDeps(
   const updates: Record<string, unknown>[] = []
   const deps = {
     backgroundJobs: {
+      get: vi.fn(async () => ({ status: 'queued' }) as BackgroundJob),
       update: vi.fn(async (_orgId: string, _id: string, input: Record<string, unknown>) => {
         updates.push(input)
         return input as unknown as BackgroundJob
@@ -78,6 +79,16 @@ function makeDeps(
 }
 
 describe('processMediaLibraryScan', () => {
+  it.each(['failed', 'running'] as const)('leaves a %s job alone instead of scanning again', async (status) => {
+    const { deps, typed, updates } = makeDeps()
+    deps.backgroundJobs.get.mockResolvedValueOnce({ status } as BackgroundJob)
+
+    await expect(processMediaLibraryScan(typed, message)).resolves.toMatchObject({ status })
+
+    expect(updates).toEqual([])
+    expect(deps.mediaLibraries.get).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['missing', null],
     ['a case variant', { name: 'Library.json' }],

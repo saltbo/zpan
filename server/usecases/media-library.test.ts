@@ -12,7 +12,7 @@ const requester = {
 function makeDeps(library: MediaLibraryState | null) {
   const deps = {
     mediaLibraries: { get: vi.fn(async () => library), delete: vi.fn(async () => false) },
-    backgroundJobs: { create: vi.fn() },
+    backgroundJobs: { createMany: vi.fn() },
     jobQueue: { dispatch: vi.fn() },
   }
   return { deps, typed: deps as unknown as Deps }
@@ -48,7 +48,7 @@ describe('scanMediaLibrary', () => {
       httpStatus,
       meta: reason ? { reason } : {},
     })
-    expect(deps.backgroundJobs.create).not.toHaveBeenCalled()
+    expect(deps.backgroundJobs.createMany).not.toHaveBeenCalled()
   })
 })
 

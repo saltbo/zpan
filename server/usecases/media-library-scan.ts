@@ -48,14 +48,48 @@ const LEASE_RENEWAL_PAGES = 10
 // the next sweep retries.
 class MediaLibraryScanBlockedError extends Error {}
 
+// null when another scan of the library is already queued or running: the
+// active-scan unique index lets exactly one of two racing enqueues in.
 export async function enqueueMediaLibraryScan(
-  deps: Pick<Deps, 'backgroundJobs' | 'jobQueue'>,
+  deps: Pick<Deps, 'mediaLibraries' | 'backgroundJobs' | 'jobQueue'>,
   input: { library: MediaLibraryView; userId: string; createdBy: ActorIdentity },
-): Promise<BackgroundJob> {
+): Promise<BackgroundJob | null> {
   const { library, userId, createdBy } = input
-  const job = await deps.backgroundJobs.create(scanJobInput(library, userId))
-  await deps.jobQueue.dispatch(scanMessage(job, library, createdBy))
-  return job
+  const [job] = await createScanJobs(
+    deps,
+    [{ library, userId }],
+    ([message]) => deps.jobQueue.dispatch(message),
+    createdBy,
+  )
+  return job ?? null
+}
+
+// Creates the scans the unique index admits and sends their messages. A
+// refused scan may be blocked by a job whose lease lapsed, so those leases are
+// expired and the refused scans tried once more; the usual enqueue, which
+// nothing refuses, pays no extra write. Rows that were created but not sent
+// are failed at once, so they stop holding the lease.
+async function createScanJobs(
+  deps: Pick<Deps, 'mediaLibraries' | 'backgroundJobs'>,
+  scans: ReadonlyArray<{ library: MediaLibraryView; userId: string }>,
+  send: (messages: BackgroundJobMessage<MediaLibraryScanJobRequest>[]) => Promise<void>,
+  createdBy: ActorIdentity,
+): Promise<BackgroundJob[]> {
+  const create = (batch: typeof scans) =>
+    deps.backgroundJobs.createMany(batch.map(({ library, userId }) => scanJobInput(library, userId)))
+  const jobs = await create(scans)
+  try {
+    if (jobs.length < scans.length) {
+      await deps.mediaLibraries.expireScanLeases(new Date())
+      const created = new Set(jobs.map((job) => (job.metadata as MediaLibraryScanJobRequest).libraryId))
+      jobs.push(...(await create(scans.filter(({ library }) => !created.has(library.id)))))
+    }
+    if (jobs.length > 0) await send(jobs.map((job) => scanMessage(job, createdBy)))
+  } catch (error) {
+    if (jobs.length > 0) await deps.backgroundJobs.failMany(jobs, 'The scan could not be queued')
+    throw error
+  }
+  return jobs
 }
 
 function scanJobInput(library: MediaLibraryView, userId: string): CreateBackgroundJobInput {
@@ -70,17 +104,14 @@ function scanJobInput(library: MediaLibraryView, userId: string): CreateBackgrou
   }
 }
 
-function scanMessage(
-  job: BackgroundJob,
-  library: MediaLibraryView,
-  createdBy: ActorIdentity,
-): BackgroundJobMessage<MediaLibraryScanJobRequest> {
+function scanMessage(job: BackgroundJob, createdBy: ActorIdentity): BackgroundJobMessage<MediaLibraryScanJobRequest> {
+  const { libraryId } = job.metadata as MediaLibraryScanJobRequest
   return {
     jobId: job.id,
-    orgId: library.orgId,
+    orgId: job.orgId,
     userId: job.userId,
     createdBy,
-    request: { type: 'media_library_scan', libraryId: library.id },
+    request: { type: 'media_library_scan', libraryId },
   }
 }
 
@@ -91,7 +122,8 @@ function scanMessage(
 // The sweep's database and queue calls do not grow with the library count, so a
 // Workers invocation stays under its subrequest cap: one read for every library,
 // one write for all dead ones, and per chunk of changed libraries one job write
-// and one queue send. A failed chunk is logged and the others still go out.
+// and one queue send; a chunk that meets a lapsed scan lease pays one write to
+// expire it and one to retry. A failed chunk is logged and the others still go out.
 export async function sweepMediaLibraries(
   deps: Pick<Deps, 'licenseBinding' | 'licenseCloudBaseUrl' | 'mediaLibraries' | 'backgroundJobs' | 'jobQueue'>,
   options: { cloudBaseUrl: string },
@@ -130,14 +162,18 @@ async function deleteDeadLibraries(
   }
 }
 
+// Libraries a manual rescan claimed since the sweep read them are skipped by
+// the unique index.
 async function enqueueSweepScans(
-  deps: Pick<Deps, 'backgroundJobs' | 'jobQueue'>,
+  deps: Pick<Deps, 'mediaLibraries' | 'backgroundJobs' | 'jobQueue'>,
   libraries: readonly MediaLibraryView[],
 ): Promise<void> {
-  const jobs = await deps.backgroundJobs.createMany(
-    libraries.map((library) => scanJobInput(library, library.createdByUserId)),
+  await createScanJobs(
+    deps,
+    libraries.map((library) => ({ library, userId: library.createdByUserId })),
+    (messages) => deps.jobQueue.dispatchBatch(messages),
+    SWEEP_ACTOR,
   )
-  await deps.jobQueue.dispatchBatch(jobs.map((job, i) => scanMessage(job, libraries[i], SWEEP_ACTOR)))
 }
 
 function idList(libraries: ReadonlyArray<{ id: string }>): string {
@@ -149,6 +185,10 @@ export async function processMediaLibraryScan(
   message: BackgroundJobMessage<MediaLibraryScanJobRequest>,
 ): Promise<BackgroundJob> {
   const { orgId, jobId } = message
+  // Only a queued job runs. A failed one lost its lease or its send and may
+  // already have a successor; a running one is a redelivered message.
+  const job = await deps.backgroundJobs.get(orgId, jobId)
+  if (job.status !== 'queued') return job
   await deps.backgroundJobs.update(orgId, jobId, { status: 'running', startedAt: new Date() })
   try {
     const { index, itemCount } = await scanLibrary(deps, message)

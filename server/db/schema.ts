@@ -379,6 +379,12 @@ export const backgroundJobs = sqliteTable(
     index('background_jobs_org_type_idx').on(t.orgId, t.type),
     index('background_jobs_created_idx').on(t.createdAt),
     index('background_jobs_org_page_idx').on(t.orgId, t.createdAt, t.id),
+    // One active scan per media library: a second enqueue loses the insert
+    // instead of starting a scan whose index the first one orphans. Also
+    // serves the scan lease lookup and its expiry.
+    uniqueIndex('background_jobs_active_media_library_scan_uniq')
+      .on(sql`${t.metadata} ->> '$.libraryId'`)
+      .where(sql`${t.type} = 'media_library_scan' AND ${t.status} IN ('queued', 'running')`),
   ],
 )
 

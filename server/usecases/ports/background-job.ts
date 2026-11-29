@@ -44,8 +44,13 @@ export class BackgroundJobError extends Error {
 
 export interface BackgroundJobRepo {
   create(input: CreateBackgroundJobInput): Promise<BackgroundJob>
-  // One atomic write for all jobs; returns them in input order.
+  // One atomic write for all jobs. A job that a unique index on active jobs
+  // rejects, because an equal job is already queued or running, is skipped;
+  // returns the created jobs in input order.
   createMany(inputs: readonly CreateBackgroundJobInput[]): Promise<BackgroundJob[]>
+  // Fails the jobs that are still queued, in one write: their queue messages
+  // were never sent, so nothing would ever run or finish them.
+  failMany(jobs: ReadonlyArray<{ orgId: string; id: string }>, errorMessage: string): Promise<void>
   list(
     orgId: string,
     opts: ListBackgroundJobsOptions,

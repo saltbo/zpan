@@ -19,8 +19,8 @@ import {
 } from 'drizzle-orm'
 import { type AnySQLiteColumn, alias } from 'drizzle-orm/sqlite-core'
 import { generateId } from '../../../shared/ids'
-import { backgroundJobs, matters, mediaLibraries } from '../../db/schema'
-import { D1_MAX_BOUND_PARAMS, executeWriteTransaction } from '../../db/transaction'
+import { backgroundJobs, matters, mediaLibraries, resourceChanges } from '../../db/schema'
+import { D1_MAX_BOUND_PARAMS, executeWriteTransaction, rowsPerInsert } from '../../db/transaction'
 import {
   joinMatterPath,
   MEDIA_LIBRARY_INDEX_FILE,
@@ -36,6 +36,7 @@ import type {
   MediaLibrarySweepState,
   MediaLibraryView,
 } from '../../usecases/ports'
+import { resourceChangeRow } from './resource-change'
 
 type MediaLibraryRow = typeof mediaLibraries.$inferSelect
 
@@ -123,6 +124,12 @@ function fingerprintedMatters(orgId: SQL | AnySQLiteColumn, path: SQL): SQL {
 // COUNT(*) so a library joined to no rows counts zero.
 const FINGERPRINT = sql<string>`COUNT(${matters.id}) || ':' || COALESCE(SUM(${matters.size}), 0) || ':' || COALESCE(MAX(${matters.updatedAt}), 0) || ':' || COALESCE(SUM(${matters.updatedAt}), 0)`
 
+// The predicate of background_jobs_active_media_library_scan_uniq, written the
+// same way so SQLite can answer from that partial index.
+function activeScan(): SQL {
+  return sql`${backgroundJobs.type} = ${sql.raw(`'${MEDIA_LIBRARY_SCAN}'`)} AND ${backgroundJobs.status} IN ('queued', 'running')`
+}
+
 const folder = alias(matters, 'library_folder')
 const indexFile = alias(matters, 'library_index')
 const folderPath = sql`CASE WHEN ${folder.parent} = '' THEN ${folder.name} ELSE ${folder.parent} || '/' || ${folder.name} END`
@@ -135,11 +142,10 @@ export function createMediaLibraryRepo(db: Database): MediaLibraryRepo {
         .from(backgroundJobs)
         .where(
           and(
+            activeScan(),
+            sql`${backgroundJobs.metadata} ->> '$.libraryId' = ${mediaLibraries.id}`,
             eq(backgroundJobs.orgId, mediaLibraries.orgId),
-            eq(backgroundJobs.type, MEDIA_LIBRARY_SCAN),
-            inArray(backgroundJobs.status, ['queued', 'running']),
             gte(backgroundJobs.updatedAt, new Date(Date.now() - MEDIA_LIBRARY_SCAN_LEASE_MS)),
-            sql`json_extract(${backgroundJobs.metadata}, '$.libraryId') = ${mediaLibraries.id}`,
           ),
         ),
     )
@@ -277,6 +283,38 @@ export function createMediaLibraryRepo(db: Database): MediaLibraryRepo {
         chunk(ids, D1_MAX_BOUND_PARAMS - 1).map((batch) =>
           db.delete(mediaLibraries).where(inArray(mediaLibraries.id, batch)),
         ),
+      )
+    },
+
+    // One write over the active-scan unique index: the scans whose lease
+    // lapsed fail, with a change for each, so the index admits a new scan.
+    async expireScanLeases(now) {
+      const expired = await db
+        .update(backgroundJobs)
+        .set({
+          status: 'failed',
+          errorMessage: 'The scan stopped renewing its lease',
+          cancelable: false,
+          updatedAt: now,
+          finishedAt: now,
+        })
+        .where(and(activeScan(), lt(backgroundJobs.updatedAt, new Date(now.getTime() - MEDIA_LIBRARY_SCAN_LEASE_MS))))
+        .returning({ id: backgroundJobs.id, orgId: backgroundJobs.orgId })
+      if (expired.length === 0) return
+      const changes = expired.map((job) =>
+        resourceChangeRow({
+          scopeType: 'organization',
+          scopeId: job.orgId,
+          resourceType: 'background_job',
+          resourceId: job.id,
+          changeType: 'upsert',
+          action: 'updated',
+          occurredAt: now,
+        }),
+      )
+      await executeWriteTransaction(
+        db,
+        chunk(changes, rowsPerInsert(changes[0])).map((values) => db.insert(resourceChanges).values(values)),
       )
     },
 

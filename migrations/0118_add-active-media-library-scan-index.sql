@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `background_jobs_active_media_library_scan_uniq` ON `background_jobs` ("metadata" ->> '$.libraryId') WHERE "background_jobs"."type" = 'media_library_scan' AND "background_jobs"."status" IN ('queued', 'running');

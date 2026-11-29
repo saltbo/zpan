@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createTestApp } from '../../test/setup.js'
 import { createBackgroundJobRepo } from './background-job'
@@ -148,5 +149,27 @@ describe('background job service', () => {
     await expect(createBackgroundJobRepo(db).retry('org-retry', notRetryable.id)).rejects.toMatchObject({
       code: 'not_retryable',
     })
+  })
+})
+
+describe('createMany', () => {
+  it('skips a scan the active-scan unique index rejects and records changes only for created jobs', async () => {
+    const { db } = await createTestApp()
+    const repo = createBackgroundJobRepo(db)
+    const scan = (libraryId: string) => ({
+      orgId: 'org-scan',
+      userId: 'user-scan',
+      type: 'media_library_scan' as const,
+      metadata: { type: 'media_library_scan', libraryId },
+    })
+    const active = await repo.create(scan('lib-busy'))
+
+    const created = await repo.createMany([scan('lib-busy'), scan('lib-free')])
+
+    expect(created.map((job) => job.metadata?.libraryId)).toEqual(['lib-free'])
+    const changes = await db.all<{ resourceId: string }>(
+      sql`SELECT resource_id AS resourceId FROM resource_changes WHERE resource_type = 'background_job' ORDER BY sequence`,
+    )
+    expect(changes.map((change) => change.resourceId)).toEqual([active.id, created[0].id])
   })
 })

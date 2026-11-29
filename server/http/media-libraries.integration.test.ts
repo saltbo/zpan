@@ -115,6 +115,14 @@ async function scanJobs(db: TestApp['db'], orgId: string) {
   return (await createBackgroundJobRepo(db).list(orgId, { type: 'media_library_scan', pageSize: 100 })).items
 }
 
+async function activeScans(db: TestApp['db'], libraryId: string) {
+  return db.all<{ id: string }>(sql`
+    SELECT id FROM background_jobs
+    WHERE type = 'media_library_scan' AND status IN ('queued', 'running')
+      AND json_extract(metadata, '$.libraryId') = ${libraryId}
+  `)
+}
+
 async function waitForJob(db: TestApp['db'], orgId: string, jobId: string) {
   for (let i = 0; i < 50; i++) {
     const job = await createBackgroundJobRepo(db).get(orgId, jobId)
@@ -318,7 +326,7 @@ describe('media libraries API', () => {
     const ctx = await setup()
     const movies = await ctx.add('', 'Movies', 'folder')
     await ctx.add('Movies', 'Dune (2021).mkv')
-    vi.spyOn(ctx.deps.backgroundJobs, 'create').mockRejectedValueOnce(new Error('D1 unavailable'))
+    vi.spyOn(ctx.deps.backgroundJobs, 'createMany').mockRejectedValueOnce(new Error('D1 unavailable'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const created = await ctx.createLibrary(movies.id)
@@ -359,6 +367,130 @@ describe('media libraries API', () => {
     const job = (await accepted.json()) as { id: string; type: string }
     expect(job.type).toBe('media_library_scan')
     await expect(waitForJob(ctx.db, ctx.orgId, job.id)).resolves.toMatchObject({ status: 'completed' })
+  })
+
+  it('lets the sweep skip a library a rescan claimed after the sweep read it [spec: media-library/one-active-scan]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    const created = (await (await ctx.createLibrary(movies.id)).json()) as { id: string }
+    await waitForScans(ctx.db, ctx.orgId)
+    await ctx.add('Movies', 'Dune (2021).mkv')
+    const rescan = () =>
+      ctx.app.request(`/api/media-libraries/${created.id}/scans`, { method: 'POST', headers: ctx.headers })
+    const listForSweep = ctx.deps.mediaLibraries.listForSweep
+    const responses: Response[] = []
+    vi.spyOn(ctx.deps.mediaLibraries, 'listForSweep').mockImplementationOnce(async () => {
+      const states = await listForSweep()
+      responses.push(await rescan())
+      return states
+    })
+    const dispatch = vi.spyOn(ctx.deps.jobQueue, 'dispatch').mockResolvedValue()
+    const dispatchBatch = vi.spyOn(ctx.deps.jobQueue, 'dispatchBatch').mockResolvedValue()
+    const error = vi.spyOn(console, 'error')
+
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+
+    expect(responses.map((response) => response.status)).toEqual([201])
+    expect(await activeScans(ctx.db, created.id)).toHaveLength(1)
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(dispatchBatch).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('reports a scan in progress to a rescan the sweep beat to the insert [spec: media-library/one-active-scan]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    const created = (await (await ctx.createLibrary(movies.id)).json()) as { id: string }
+    await waitForScans(ctx.db, ctx.orgId)
+    await ctx.add('Movies', 'Dune (2021).mkv')
+    const get = ctx.deps.mediaLibraries.get
+    vi.spyOn(ctx.deps.mediaLibraries, 'get').mockImplementationOnce(async (...args) => {
+      const state = await get(...args)
+      await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+      return state
+    })
+    vi.spyOn(ctx.deps.jobQueue, 'dispatchBatch').mockResolvedValue()
+
+    const response = await ctx.app.request(`/api/media-libraries/${created.id}/scans`, {
+      method: 'POST',
+      headers: ctx.headers,
+    })
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ error: { details: [{ reason: 'MEDIA_LIBRARY_SCAN_IN_PROGRESS' }] } })
+    expect(await activeScans(ctx.db, created.id)).toHaveLength(1)
+  })
+
+  it('fails a rescan whose queue send failed so the next rescan is queued at once [spec: media-library/unsent-scan-releases-lease]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    const created = (await (await ctx.createLibrary(movies.id)).json()) as { id: string }
+    await waitForScans(ctx.db, ctx.orgId)
+    vi.spyOn(ctx.deps.jobQueue, 'dispatch').mockRejectedValueOnce(new Error('queue unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rescan = () =>
+      ctx.app.request(`/api/media-libraries/${created.id}/scans`, { method: 'POST', headers: ctx.headers })
+
+    expect((await rescan()).status).toBe(500)
+    expect(await activeScans(ctx.db, created.id)).toEqual([])
+    expect(
+      (await scanJobs(ctx.db, ctx.orgId)).filter((job) => job.errorMessage === 'The scan could not be queued'),
+    ).toHaveLength(1)
+
+    const accepted = await rescan()
+    expect(accepted.status).toBe(201)
+    const job = (await accepted.json()) as { id: string }
+    await expect(waitForJob(ctx.db, ctx.orgId, job.id)).resolves.toMatchObject({ status: 'completed' })
+  })
+
+  it('fails a sweep chunk whose queue send failed so the next sweep queues it at once [spec: media-library/unsent-scan-releases-lease]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    await ctx.add('Movies', 'Dune (2021).mkv')
+    const library = await seedLibrary(ctx, movies.id, new Date())
+    vi.spyOn(ctx.deps.jobQueue, 'dispatchBatch').mockRejectedValueOnce(new Error('queue unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    expect(await activeScans(ctx.db, library.id)).toEqual([])
+    await expect(createMediaLibraryRepo(ctx.db).get(ctx.orgId, library.id)).resolves.toMatchObject({
+      scanning: false,
+    })
+
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    const jobs = await waitForScans(ctx.db, ctx.orgId)
+    expect(jobs.map((job) => [job.status, job.errorMessage])).toEqual([
+      ['completed', null],
+      ['failed', 'The scan could not be queued'],
+    ])
+    expect((await readIndex(ctx, 'Movies')).feed.items.map((item) => item.title)).toEqual(['Dune'])
+  })
+
+  it('fails the scans a sweep chunk created when expiring a lapsed lease fails [spec: media-library/unsent-scan-releases-lease]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    const shows = await ctx.add('', 'Shows', 'folder')
+    const free = await seedLibrary(ctx, movies.id, new Date())
+    const busy = await seedLibrary(ctx, shows.id, new Date(Date.now() - 1000))
+    const stale = await createBackgroundJobRepo(ctx.db).create({
+      orgId: ctx.orgId,
+      userId: ctx.userId,
+      type: 'media_library_scan',
+      metadata: { type: 'media_library_scan', libraryId: busy.id },
+    })
+    await ctx.db.run(
+      sql`UPDATE background_jobs SET updated_at = ${Date.now() - 2 * 60 * 60 * 1000} WHERE id = ${stale.id}`,
+    )
+    vi.spyOn(ctx.deps.mediaLibraries, 'expireScanLeases').mockRejectedValueOnce(new Error('D1 unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+
+    expect(await activeScans(ctx.db, free.id)).toEqual([])
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    expect(await activeScans(ctx.db, free.id)).toHaveLength(1)
+    expect(await activeScans(ctx.db, busy.id)).toHaveLength(1)
+    expect(await activeScans(ctx.db, busy.id)).not.toEqual([{ id: stale.id }])
   })
 
   it('rejects overlapping libraries and non-folders [spec: media-library/no-nesting]', async () => {
