@@ -769,7 +769,7 @@ func TestDirectoryUploadFailureDeletesItsFilesAndKeepsFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := NewUploader(drive, nil).Upload(context.Background(), discardLogger(), planTask(), Result{
+	_, err := NewUploader(drive, nil, nil).Upload(context.Background(), discardLogger(), planTask(), Result{
 		Path:  resultPath,
 		Name:  "Sintel",
 		Size:  9,

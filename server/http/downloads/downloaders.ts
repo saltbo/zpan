@@ -18,7 +18,7 @@ import {
   createDownloaderWithBootstrapCredential,
   deleteDownloader,
   listDownloaders,
-  openDownloaderWakeSocket,
+  openDownloaderSocket,
   recordDownloaderHeartbeat,
   updateDownloader,
   updateDownloaderCreditBilling,
@@ -136,17 +136,28 @@ const wakeSocketRoute = authRoute(
   { scopes: [AuthorizationScope.DOWNLOADERS_UPDATE] },
   {
     operationId: 'getDownloaderWakeSocket',
-    summary: 'Open the downloader wake socket',
-    description:
-      'Upgrades to a WebSocket on which the server sends `wake` when work for this downloader arrives; the downloader then sends a heartbeat at once. Send `ping` every 30 seconds to keep it open; the server answers `pong`. Report the open socket as `wakeConnected` in heartbeats to keep the idle poll pace.',
+    summary: 'Open the downloader socket',
+    description: [
+      'Upgrades to a WebSocket between the downloader and the download hub. Send `ping` every 30 seconds to keep it open; the server answers `pong`. Report the open socket as `wakeConnected` in heartbeats: the server then rings the downloader for all new work and controls, and answers every heartbeat with the idle poll pace.',
+      '',
+      'Server to downloader:',
+      '',
+      '- `{"type":"hello","features":["progress","stream"]}` once the socket opens; a server that sends none takes progress only over HTTP',
+      '- `wake`: send a heartbeat now',
+      '- `{"type":"stream","taskId":"…"}`: a player waits for a piece of the torrent this task fills; read its torrent stream state now',
+      '',
+      'Downloader to server, once the hello offered `progress`:',
+      '',
+      '- `{"type":"progress","reports":[{"taskId","kind":"download"|"upload","progress","runtime"}]}`: the latest progress of running tasks, as in `updateDownloadTask`. Send it every few seconds; status changes still go through `updateDownloadTask`. A report whose task has left the stage of its `kind` is ignored.',
+    ].join('\n'),
     tags: ['Downloaders'],
     method: 'get',
     path: '/me/wake-socket',
     responses: {
-      101: { description: 'Switched to the wake WebSocket' },
+      101: { description: 'Switched to the downloader WebSocket' },
       401: errorResponse('Unauthorized'),
       426: errorResponse('Not a WebSocket upgrade'),
-      501: errorResponse('This deployment has no wake sockets'),
+      501: errorResponse('This deployment has no live sockets'),
     },
   },
 )
@@ -216,7 +227,7 @@ export const downloaderSelfRoute = createRouter()
   .openapi(wakeSocketRoute, async (c) => {
     const principal = c.get('principal')
     if (principal?.kind !== 'downloader') throw unauthorized()
-    return openDownloaderWakeSocket(c.get('deps'), c.req.raw, principal.downloaderId)
+    return openDownloaderSocket(c.get('deps'), c.req.raw, principal.downloaderId)
   })
 
 export default downloadersRoute

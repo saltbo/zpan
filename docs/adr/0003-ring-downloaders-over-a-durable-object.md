@@ -1,6 +1,6 @@
 # 3. Ring downloaders over a Durable Object wake socket
 
-Status: accepted (2026-11-28). Delivered in #779.
+Status: superseded by [ADR 25](0025-carry-download-progress-over-the-download-hub.md) (2026-11-29). Delivered in #779.
 
 ## Decision
 

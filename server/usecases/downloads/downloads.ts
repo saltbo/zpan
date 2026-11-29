@@ -35,7 +35,7 @@ import type {
   DownloaderBootstrapCredentialRepo,
   DownloaderRecord,
   DownloaderRepo,
-  DownloaderWakeGateway,
+  DownloadHubGateway,
   DownloadTaskRecord,
   DownloadTaskRepo,
   DownloadTokenGateway,
@@ -75,7 +75,7 @@ export type DownloadsDeps = {
   auditActorDirectory: AuditActorDirectory
   agentInfo: AgentInfoGateway
   downloaders: DownloaderRepo
-  downloaderWake: DownloaderWakeGateway
+  downloadHub: DownloadHubGateway
   downloaderBootstrapCredentials: DownloaderBootstrapCredentialRepo
   downloadTasks: DownloadTaskRepo
   downloadTokens: DownloadTokenGateway
@@ -316,31 +316,66 @@ export async function recordDownloaderHeartbeat(
     ...updated,
     assignments: assignments.items,
     controls: [...controls.items, ...cleanupControls],
-    nextPollAfterSeconds:
-      assignments.items.length > 0 ||
-      hasActiveControls ||
-      cleanupControls.length > 0 ||
-      heartbeat.currentTasks > 0 ||
-      (heartbeat.capabilities.includes(TORRENT_STREAM_CAPABILITY) && !heartbeat.wakeConnected)
-        ? DOWNLOADER_ACTIVE_NEXT_POLL_SECONDS
-        : DOWNLOADER_IDLE_NEXT_POLL_SECONDS,
+    nextPollAfterSeconds: downloaderNextPollSeconds(heartbeat, {
+      assignments: assignments.items.length,
+      activeControls: hasActiveControls,
+      cleanupControls: cleanupControls.length,
+    }),
   }
 }
 
-// The downloader's wake socket: the server rings it there when work arrives
-// (ADR 0003).
-export async function openDownloaderWakeSocket(
-  deps: Pick<DownloadsDeps, 'downloaderWake'>,
-  upgrade: Request,
-  downloaderId: string,
-): Promise<Response> {
+// A downloader with an open socket is rung for everything a heartbeat would
+// bring it: new work, pause, cancel, delete and suspension. Its heartbeat then
+// only reconciles state, so it keeps the idle pace even while it works. One
+// without a socket polls fast while it has work, and while it streams torrents,
+// since nothing can ring it when a player waits (ADR 0025).
+export function downloaderNextPollSeconds(
+  heartbeat: Pick<DownloaderHeartbeatInput, 'capabilities' | 'currentTasks' | 'wakeConnected'>,
+  pending: { assignments: number; activeControls: boolean; cleanupControls: number },
+): number {
+  if (heartbeat.wakeConnected) return DOWNLOADER_IDLE_NEXT_POLL_SECONDS
+  const busy =
+    pending.assignments > 0 ||
+    pending.activeControls ||
+    pending.cleanupControls > 0 ||
+    heartbeat.currentTasks > 0 ||
+    heartbeat.capabilities.includes(TORRENT_STREAM_CAPABILITY)
+  return busy ? DOWNLOADER_ACTIVE_NEXT_POLL_SECONDS : DOWNLOADER_IDLE_NEXT_POLL_SECONDS
+}
+
+function requireWebSocketUpgrade(upgrade: Request): void {
   if (upgrade.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     throw new AppError(426, 'Expected a WebSocket upgrade', { canonicalStatus: 'FAILED_PRECONDITION' })
   }
-  const socket = await deps.downloaderWake.connect(upgrade, downloaderId)
-  if (!socket) {
-    throw new AppError(501, 'Wake sockets are not available on this deployment', { canonicalStatus: 'UNIMPLEMENTED' })
-  }
+}
+
+function hubUnavailable(): AppError {
+  return new AppError(501, 'Live sockets are not available on this deployment', { canonicalStatus: 'UNIMPLEMENTED' })
+}
+
+// The downloader's socket to the hub: the server rings it there when work
+// arrives, and the downloader reports progress on it (ADR 0025).
+export async function openDownloaderSocket(
+  deps: Pick<DownloadsDeps, 'downloadHub'>,
+  upgrade: Request,
+  downloaderId: string,
+): Promise<Response> {
+  requireWebSocketUpgrade(upgrade)
+  const socket = await deps.downloadHub.connectDownloader(upgrade, downloaderId)
+  if (!socket) throw hubUnavailable()
+  return socket
+}
+
+// A viewer's socket to the hub, on which it receives the live progress of the
+// organization's download tasks (ADR 0025).
+export async function openDownloadViewerSocket(
+  deps: Pick<DownloadsDeps, 'downloadHub'>,
+  upgrade: Request,
+  orgId: string,
+): Promise<Response> {
+  requireWebSocketUpgrade(upgrade)
+  const socket = await deps.downloadHub.connectViewer(upgrade, orgId)
+  if (!socket) throw hubUnavailable()
   return socket
 }
 
@@ -409,7 +444,7 @@ export async function createDownloadTask(
     await serveTaskFromTorrents(deps, task, now)
   }
   const created = await deps.downloadTasks.get(orgId, id)
-  if (created.status.state === 'queued') await deps.downloaderWake.wake()
+  if (created.status.state === 'queued') await deps.downloadHub.wake()
   return decorateDownloadTaskActors(deps, created)
 }
 
@@ -573,9 +608,12 @@ export async function updateDownloadTask(
   if (status === 'downloading' || nextDownloadedBytes > currentDownloadedBytes) {
     const downloader = await deps.downloaders.getRecord(actor.downloaderId)
     const unitBytes = downloader.remoteDownloadCreditUnitBytes
-    const totalUnits = totalBytes > 0 ? Math.ceil(totalBytes / unitBytes) : Number.POSITIVE_INFINITY
-    const targetUnits = Math.min(Math.ceil(nextDownloadedBytes / unitBytes) + 1, totalUnits)
-    const currentUnits = Math.ceil(task.billingChargedBytes / unitBytes)
+    const { targetUnits, currentUnits } = billingUnits({
+      unitBytes,
+      totalBytes,
+      downloadedBytes: nextDownloadedBytes,
+      chargedBytes: task.billingChargedBytes,
+    })
     const cloudBaseUrl = platform.getEnv('ZPAN_CLOUD_URL') ?? ZPAN_CLOUD_URL_DEFAULT
     try {
       for (let unit = currentUnits + 1; unit <= targetUnits; unit += 1) {
@@ -638,6 +676,9 @@ export async function updateDownloadTask(
   if (status === 'failed' && task.status !== 'failed' && isTorrentSource(task.sourceType)) {
     await failWaitingEntries(deps, task, fields.errorMessage ?? null, now)
   }
+  // The downloader learns of a suspension from its heartbeat's controls; ring
+  // it so it stops pulling bytes now rather than at its next idle heartbeat.
+  if (status === 'suspended' && task.status !== 'suspended') await deps.downloadHub.wake([actor.downloaderId])
 
   return deps.downloadTasks.get(task.orgId, id)
 }
@@ -705,7 +746,7 @@ export async function performDownloadTaskAction(
       runtime: clearTaskRuntimeMessageJson(task.runtime),
       updatedAt: now,
     })
-    await deps.downloaderWake.wake()
+    await deps.downloadHub.wake()
     return deps.downloadTasks.get(orgId, id)
   }
 
@@ -755,7 +796,7 @@ export async function performDownloadTaskAction(
       updatedAt: now,
     })
     await reopenTaskEntry(deps, id, now)
-    await deps.downloaderWake.wake()
+    await deps.downloadHub.wake()
     return deps.downloadTasks.get(orgId, id)
   }
 
@@ -785,7 +826,7 @@ export async function performDownloadTaskAction(
       updatedAt: now,
     })
     await reopenTaskEntry(deps, id, now)
-    await deps.downloaderWake.wake()
+    await deps.downloadHub.wake()
     return deps.downloadTasks.get(orgId, id)
   }
 
@@ -795,10 +836,10 @@ export async function performDownloadTaskAction(
 // A pause, cancel or cleanup reaches the downloader through its heartbeat's
 // controls; ringing it delivers the command now.
 async function wakeAssignedDownloader(
-  deps: Pick<DownloadsDeps, 'downloaderWake'>,
+  deps: Pick<DownloadsDeps, 'downloadHub'>,
   task: Pick<DownloadTaskRecord, 'assignedDownloaderId'>,
 ): Promise<void> {
-  if (task.assignedDownloaderId) await deps.downloaderWake.wake([task.assignedDownloaderId])
+  if (task.assignedDownloaderId) await deps.downloadHub.wake([task.assignedDownloaderId])
 }
 
 async function ensureTaskTargetFolder(deps: DownloadsDeps, task: DownloadTaskRecord): Promise<string> {
@@ -914,13 +955,30 @@ function createTaskUploadToken(
   })
 }
 
+// Remote-download credits are authorized one unit ahead of the bytes pulled and
+// capped at the task's total size: a report owes units while targetUnits is
+// above currentUnits.
+export function billingUnits(input: {
+  unitBytes: number
+  totalBytes: number
+  downloadedBytes: number
+  chargedBytes: number
+}): { targetUnits: number; currentUnits: number } {
+  const { unitBytes } = input
+  const totalUnits = input.totalBytes > 0 ? Math.ceil(input.totalBytes / unitBytes) : Number.POSITIVE_INFINITY
+  return {
+    targetUnits: Math.min(Math.ceil(input.downloadedBytes / unitBytes) + 1, totalUnits),
+    currentUnits: Math.ceil(input.chargedBytes / unitBytes),
+  }
+}
+
 // ─── Runtime merge helpers ───────────────────────────────────────────────────
 
 function isRetainedSeedReport(input: UpdateDownloadTaskInput): boolean {
   return input.status === undefined && input.runtime?.phase === 'seeding'
 }
 
-function nextTaskRuntime(
+export function nextTaskRuntime(
   current: DownloadTaskRuntime | null,
   input: UpdateDownloadTaskInput['runtime'],
   progress: UpdateDownloadTaskInput['progress'],
@@ -1272,7 +1330,7 @@ function parseStringArray(value: string): string[] {
   }
 }
 
-function parseTaskRuntime(value: string | null): DownloadTaskRuntime | null {
+export function parseTaskRuntime(value: string | null): DownloadTaskRuntime | null {
   if (!value) return null
   return downloadTaskRuntimeSchema.parse(JSON.parse(value))
 }

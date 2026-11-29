@@ -7,7 +7,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/saltbo/zpan/internal/client"
 	"github.com/saltbo/zpan/pkg/torrentmeta"
@@ -140,7 +143,7 @@ func TestStreamerUploadsWantedPiecesInChunks(t *testing.T) {
 	}}
 	prepared := 0
 	streamer := newTestStreamer(fx, api, &prepared)
-	if err := streamer.tick(context.Background()); err != nil {
+	if _, err := streamer.tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	// Pieces 1, then 3 and 4 (8 bytes, the chunk limit): 2 is stored, and the
@@ -172,7 +175,7 @@ func TestStreamerStopsAtThePieceNotOnDiskYet(t *testing.T) {
 		PieceLength: 4, PieceCount: 6, ReadaheadBytes: 64, MaxChunkBytes: 64, Wants: []int{0},
 	}}
 	prepared := 0
-	if err := newTestStreamer(fx, api, &prepared).tick(context.Background()); err != nil {
+	if _, err := newTestStreamer(fx, api, &prepared).tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	// Pieces 0–2 hold E01.mkv and the padding; piece 3 starts E02.mkv.
@@ -185,7 +188,7 @@ func TestStreamerIdlesWithoutWants(t *testing.T) {
 	fx := newStreamFixture(t, 4)
 	api := &fakeStreamAPI{state: client.TorrentStreamState{PieceLength: 4, PieceCount: 6, ReadaheadBytes: 64, MaxChunkBytes: 64}}
 	prepared := 0
-	if err := newTestStreamer(fx, api, &prepared).tick(context.Background()); err != nil {
+	if _, err := newTestStreamer(fx, api, &prepared).tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if len(api.uploaded) != 0 || prepared != 0 {
@@ -202,7 +205,7 @@ func TestStreamerUploadsASmallFirstChunkAndGrowsTheNextOnes(t *testing.T) {
 		PieceLength: 4, PieceCount: 6, ReadaheadBytes: 64, MaxChunkBytes: 64, Wants: []int{0},
 	}}
 	prepared := 0
-	if err := newTestStreamer(fx, api, &prepared).tick(context.Background()); err != nil {
+	if _, err := newTestStreamer(fx, api, &prepared).tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	// One piece first, then two, then the rest (up to four pieces).
@@ -216,4 +219,77 @@ func TestStreamerUploadsASmallFirstChunkAndGrowsTheNextOnes(t *testing.T) {
 	if len(api.bodies[0]) != 4 || len(api.bodies[1]) != 8 || len(api.bodies[2]) != 9 {
 		t.Fatalf("chunk sizes = %d, %d, %d", len(api.bodies[0]), len(api.bodies[1]), len(api.bodies[2]))
 	}
+}
+
+type countingStreamAPI struct {
+	fakeStreamAPI
+	mu    sync.Mutex
+	reads atomic.Int32
+}
+
+func (c *countingStreamAPI) TorrentStreamState(ctx context.Context, taskID string) (client.TorrentStreamState, error) {
+	c.reads.Add(1)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state, nil
+}
+
+func (c *countingStreamAPI) PutTorrentStreamChunk(ctx context.Context, taskID string, firstPiece int, data []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fakeStreamAPI.PutTorrentStreamChunk(ctx, taskID, firstPiece, data)
+}
+
+func (c *countingStreamAPI) setWants(wants []int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.state.Wants = wants
+}
+
+// [spec: download-tasks/stream-ring]
+func TestStreamerReadsWantsOnlyWhenRungWhileNobodyPlays(t *testing.T) {
+	poll, idle := torrentStreamPollInterval, torrentStreamIdleInterval
+	torrentStreamPollInterval, torrentStreamIdleInterval = 10*time.Millisecond, time.Hour
+	t.Cleanup(func() { torrentStreamPollInterval, torrentStreamIdleInterval = poll, idle })
+
+	fx := newStreamFixture(t, 4)
+	api := &countingStreamAPI{state: client.TorrentStreamState{PieceLength: 4, PieceCount: 6, ReadaheadBytes: 64, MaxChunkBytes: 64}}
+	prepared := 0
+	runner := NewTaskRunnerWithAPI(testRunnerConfig(t), &recordingAPI{})
+	runner.wake = NewWakeListener(nil, quietLogger)
+	runner.wake.connected.Store(true)
+	runner.wake.stream.Store(true)
+	streamer := newTestStreamer(fx, api, &prepared)
+	streamer.rung = make(chan struct{}, 1)
+	streamer.ringable = runner.streamRingable
+	streamer.done = make(chan struct{})
+	runner.streams = map[string]*torrentStreamer{streamer.taskID: streamer}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go streamer.run(ctx)
+	t.Cleanup(func() {
+		cancel()
+		<-streamer.done
+	})
+
+	// The first read finds no wants, so the streamer waits for a ring.
+	waitFor(t, func() bool { return api.reads.Load() == 1 })
+	time.Sleep(50 * time.Millisecond)
+	if got := api.reads.Load(); got != 1 {
+		t.Fatalf("expected no polling while nobody plays, got %d reads", got)
+	}
+	runner.ringStream("other-task")
+	runner.ringStream(streamer.taskID)
+	waitFor(t, func() bool { return api.reads.Load() == 2 })
+
+	// Once a player wants pieces it polls until they stop.
+	api.setWants([]int{0})
+	runner.ringStream(streamer.taskID)
+	waitFor(t, func() bool { return api.reads.Load() >= 5 })
+
+	// Without rings it polls at the fast pace.
+	runner.wake.stream.Store(false)
+	api.setWants(nil)
+	before := api.reads.Load()
+	waitFor(t, func() bool { return api.reads.Load() >= before+3 })
 }

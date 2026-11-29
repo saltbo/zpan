@@ -46,6 +46,7 @@ type TaskRunner struct {
 	uploader   *Uploader
 	seeds      *SeedManager
 	wake       *WakeListener
+	progress   *progressReporter
 	geoIP      *geoip.DB
 	logger     *slog.Logger
 	running    map[string]context.CancelCauseFunc
@@ -101,11 +102,15 @@ func NewTaskRunnerWithAPI(cfg config.Config, api apiClient) *TaskRunner {
 		speeds:   map[string]transferSpeeds{},
 		attempts: map[string]int{},
 	}
-	runner.uploader = NewUploader(api, runner.setTaskTransferSpeed)
-	runner.seeds = NewSeedManager(cfg, api, func() *slog.Logger { return runner.logger }, func() *Manager { return runner.downloader }, runner.runningTaskIDs, runner.localResultTaskIDs)
+	var channel progressChannel
 	if dialer, ok := api.(wakeDialer); ok {
 		runner.wake = NewWakeListener(dialer.DialWake, func() *slog.Logger { return runner.logger })
+		runner.wake.OnStream(runner.ringStream)
+		channel = runner.wake
 	}
+	runner.progress = newProgressReporter(api, channel)
+	runner.uploader = NewUploader(api, runner.setTaskTransferSpeed, runner.progress)
+	runner.seeds = NewSeedManager(cfg, api, func() *slog.Logger { return runner.logger }, func() *Manager { return runner.downloader }, runner.runningTaskIDs, runner.localResultTaskIDs)
 	return runner
 }
 
@@ -169,6 +174,16 @@ func (w *TaskRunner) RunGraceful(drainCtx, forceCtx context.Context) error {
 	defer seedCleanupTicker.Stop()
 	seedReportTicker := time.NewTicker(retainedSeedReportInterval)
 	defer seedReportTicker.Stop()
+	progressCtx, stopProgress := context.WithCancel(runCtx)
+	progressDone := make(chan struct{})
+	go func() {
+		defer close(progressDone)
+		w.progress.Run(progressCtx, func() *slog.Logger { return w.logger })
+	}()
+	defer func() {
+		stopProgress()
+		<-progressDone
+	}()
 	var wakeSignals <-chan struct{}
 	wakeCtx, stopWake := context.WithCancel(runCtx)
 	defer stopWake()
@@ -370,10 +385,7 @@ func (w *TaskRunner) downloadThenUpload(
 		if zpanDetail != nil {
 			currentDetail = zpanDetail
 		}
-		if _, updateErr := w.updateTask(ctx, task.ID, client.TaskPatch{
-			Progress: downloadProgressPatch(downloaded, total, bps),
-			Runtime:  zpanDetail,
-		}); updateErr != nil {
+		if updateErr := w.progress.Report(ctx, task.ID, progressKindDownload, downloadProgressPatch(downloaded, total, bps), zpanDetail); updateErr != nil {
 			log.Warn("failed to report task progress", "downloaded_bytes", downloaded, "total_bytes", optionalInt64(total), "bps", bps, "error", updateErr)
 		}
 		if time.Since(lastProgressLog) >= 10*time.Second {
@@ -648,6 +660,7 @@ func (w *TaskRunner) uploadAndComplete(
 	// Players keep streaming the torrent from its pieces while its files upload.
 	w.streamTorrent(ctx, log, task)
 	defer w.stopTorrentStream(task.ID)
+	w.progress.Forget(task.ID)
 	if _, err := w.updateTask(ctx, task.ID, client.TaskPatch{
 		Status:   "uploading",
 		Progress: downloadProgressPatch(result.Size, &result.Size, zero),
@@ -845,7 +858,13 @@ func (w *TaskRunner) finish(taskID string) {
 	}
 	w.mu.Unlock()
 	if exists {
+		w.progress.Forget(taskID)
 		w.wg.Done()
+		// A slot is free: poll now so queued work starts without waiting for
+		// the idle pace.
+		if w.wake != nil {
+			w.wake.signal()
+		}
 	}
 }
 

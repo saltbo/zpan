@@ -30,7 +30,14 @@ type torrentStreamAPI interface {
 	PutTorrentStreamChunk(ctx context.Context, taskID string, firstPiece int, data []byte) error
 }
 
-var torrentStreamPollInterval = 2 * time.Second
+// While players want pieces the streamer reads the wants every
+// torrentStreamPollInterval. When nobody does and the hub rings it as soon as
+// a player waits, it reads them only on a ring, or every
+// torrentStreamIdleInterval in case a ring was lost.
+var (
+	torrentStreamPollInterval = 2 * time.Second
+	torrentStreamIdleInterval = time.Minute
+)
 
 type torrentStreamer struct {
 	api    torrentStreamAPI
@@ -40,6 +47,10 @@ type torrentStreamer struct {
 	log    *slog.Logger
 	cancel context.CancelFunc
 	done   chan struct{}
+	// rung carries the hub's stream rings for this task; ringable says whether
+	// the hub rings at all.
+	rung     chan struct{}
+	ringable func() bool
 }
 
 // diskPieceSource reads the pieces of an engine that does not serve them
@@ -116,13 +127,15 @@ func (w *TaskRunner) streamTorrent(ctx context.Context, log *slog.Logger, task c
 		}
 	}
 	streamer := &torrentStreamer{
-		api:    api,
-		taskID: task.ID,
-		info:   *report.info,
-		source: source,
-		log:    streamLog,
-		cancel: cancel,
-		done:   make(chan struct{}),
+		api:      api,
+		taskID:   task.ID,
+		info:     *report.info,
+		source:   source,
+		log:      streamLog,
+		cancel:   cancel,
+		done:     make(chan struct{}),
+		rung:     make(chan struct{}, 1),
+		ringable: w.streamRingable,
 	}
 	w.streams[task.ID] = streamer
 	go streamer.run(streamCtx)
@@ -141,12 +154,30 @@ func (w *TaskRunner) stopTorrentStream(taskID string) {
 	}
 }
 
+// ringStream hands a stream ring from the hub to the task's streamer.
+func (w *TaskRunner) ringStream(taskID string) {
+	w.mu.Lock()
+	streamer := w.streams[taskID]
+	w.mu.Unlock()
+	if streamer == nil {
+		return
+	}
+	select {
+	case streamer.rung <- struct{}{}:
+	default:
+	}
+}
+
+func (w *TaskRunner) streamRingable() bool {
+	return w.wake != nil && w.wake.StreamReady()
+}
+
 func (s *torrentStreamer) run(ctx context.Context) {
 	defer close(s.done)
-	ticker := time.NewTicker(torrentStreamPollInterval)
-	defer ticker.Stop()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
-		err := s.tick(ctx)
+		wanted, err := s.tick(ctx)
 		switch {
 		case ctx.Err() != nil:
 			return
@@ -158,10 +189,16 @@ func (s *torrentStreamer) run(ctx context.Context) {
 		case err != nil:
 			s.log.Warn("failed to stream torrent pieces", "error", err)
 		}
+		wait := torrentStreamPollInterval
+		if !wanted && err == nil && s.ringable != nil && s.ringable() {
+			wait = torrentStreamIdleInterval
+		}
+		timer.Reset(wait)
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
+		case <-s.rung:
 		}
 	}
 }
@@ -169,24 +206,24 @@ func (s *torrentStreamer) run(ctx context.Context) {
 // tick tells the source which pieces are wanted, then uploads, for each wanted
 // piece, the verified pieces from there on that the server does not hold, up
 // to the readahead, stopping at the first piece not downloaded yet.
-func (s *torrentStreamer) tick(ctx context.Context) error {
+func (s *torrentStreamer) tick(ctx context.Context) (bool, error) {
 	state, err := s.api.TorrentStreamState(ctx, s.taskID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	s.source.Want(state.Wants, state.ReadaheadBytes)
 	if len(state.Wants) == 0 {
-		return nil
+		return false, nil
 	}
 	stored := storedPieces(state.Chunks)
 	readahead := max(1, int((state.ReadaheadBytes+state.PieceLength-1)/state.PieceLength))
 	for _, want := range state.Wants {
 		end := min(state.PieceCount, want+readahead)
 		if err := s.uploadRuns(ctx, state, stored, want, end); err != nil {
-			return err
+			return true, err
 		}
 	}
-	return nil
+	return true, nil
 }
 
 func storedPieces(chunks []client.TorrentStreamChunk) map[int]bool {

@@ -111,6 +111,7 @@ function fakeDeps(
       })),
     },
     downloaders: { findRecord: vi.fn(async () => null) },
+    downloadHub: { stream: vi.fn(async () => {}) },
   }
   return { deps: deps as unknown as TorrentStreamDeps, raw: deps, objects }
 }
@@ -208,6 +209,32 @@ describe('streamFileSegments', () => {
     await expect(
       collect(streamFileSegments(waiting.deps, target(), { start: 0, end: 9 }, { pollMs: 1, waitLimitMs: 5 })),
     ).rejects.toThrow('Piece 0 did not arrive')
+  })
+
+  it('rings the filling downloader once when a player starts waiting for a piece [spec: download-tasks/stream-ring]', async () => {
+    const waiting = fakeDeps()
+    await expect(
+      collect(streamFileSegments(waiting.deps, target(), { start: 0, end: 9 }, { pollMs: 1, waitLimitMs: 5 })),
+    ).rejects.toThrow('Piece 0 did not arrive')
+    expect(waiting.raw.downloadTasks.findRecord).toHaveBeenCalledWith(torrent.sourceTaskId)
+    expect(waiting.raw.downloadHub.stream).toHaveBeenCalledExactlyOnceWith('dl-1', 'task-1')
+
+    // A torrent without a filling task, or a task no downloader holds, rings no one.
+    const orphan = fakeDeps()
+    orphan.raw.torrents.get.mockResolvedValue({ ...torrent, status: 'downloading', sourceTaskId: null })
+    await expect(
+      collect(streamFileSegments(orphan.deps, target(), { start: 0, end: 9 }, { pollMs: 1, waitLimitMs: 5 })),
+    ).rejects.toThrow('did not arrive')
+    expect(orphan.raw.downloadHub.stream).not.toHaveBeenCalled()
+    const unheld = fakeDeps()
+    unheld.raw.downloadTasks.findRecord.mockResolvedValue({
+      ...(await unheld.raw.downloadTasks.findRecord()),
+      assignedDownloaderId: null,
+    } as never)
+    await expect(
+      collect(streamFileSegments(unheld.deps, target(), { start: 0, end: 9 }, { pollMs: 1, waitLimitMs: 5 })),
+    ).rejects.toThrow('did not arrive')
+    expect(unheld.raw.downloadHub.stream).not.toHaveBeenCalled()
   })
 
   it('reads on from the file when the chunk was purged because the torrent became ready', async () => {

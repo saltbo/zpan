@@ -8,7 +8,7 @@ import { type CloudflareKvNamespaceLike, createCloudflareKvBackend } from './ada
 import { createRuntimeCache, resolveCacheMode } from './adapters/cache/runtime-cache'
 import { createAgentInfoGateway } from './adapters/gateways/agent-info'
 import { createBackgroundJobQueue } from './adapters/gateways/background-job-queue'
-import { createDownloaderWakeGateway } from './adapters/gateways/downloader-wake'
+import { createDownloadHubGateway } from './adapters/gateways/download-hub'
 import { createEmailGateway } from './adapters/gateways/email'
 import { createImageUploadGateway } from './adapters/gateways/image-upload'
 import { createLicensingCloudGateway } from './adapters/gateways/licensing-cloud'
@@ -107,7 +107,7 @@ export function createDeps(platform: Platform, options: CreateDepsOptions = {}):
     cloudTrafficReports: createCloudTrafficReportRepo(db),
     deletedOrganizations: createDeletedOrganizationRepo(db),
     downloaders: createDownloaderRepo(db),
-    downloaderWake: createDownloaderWakeGateway(platform),
+    downloadHub: createDownloadHubGateway(platform),
     downloaderBootstrapCredentials: createDownloaderBootstrapCredentialRepo(db, downloadTokens),
     downloadTasks: createDownloadTaskRepo(db),
     downloadTokens,
