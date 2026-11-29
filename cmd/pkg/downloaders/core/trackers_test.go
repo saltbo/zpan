@@ -78,6 +78,7 @@ func TestBTTrackersFormats(t *testing.T) {
 	}
 }
 
+// [spec: download-tasks/fixed-tracker-list]
 func TestTrackerSourceUsesListWithoutFetch(t *testing.T) {
 	got := TrackerSource{List: " udp://configured.example:1337/announce \n udp://two/announce", URL: "http://127.0.0.1:1/unused"}.Trackers()
 	if !slices.Equal(got, []string{"udp://configured.example:1337/announce", "udp://two/announce"}) {
@@ -116,6 +117,7 @@ func waitForTrackers(t *testing.T, source TrackerSource, want []string) {
 	}
 }
 
+// [spec: download-tasks/shared-tracker-list]
 func TestTrackerSourceFetchesAndRefreshesList(t *testing.T) {
 	now := stubTrackerClock(t)
 	var requests atomic.Int32
@@ -138,6 +140,7 @@ func TestTrackerSourceFetchesAndRefreshesList(t *testing.T) {
 	waitForTrackers(t, source, []string{"udp://tracker-2/announce", "udp://shared/announce"})
 }
 
+// [spec: download-tasks/shared-tracker-list]
 func TestTrackerSourceKeepsListWhenRefreshFails(t *testing.T) {
 	now := stubTrackerClock(t)
 	var fail atomic.Bool
@@ -169,6 +172,7 @@ func TestTrackerSourceKeepsListWhenRefreshFails(t *testing.T) {
 	}
 }
 
+// [spec: download-tasks/shared-tracker-list]
 func TestTrackerSourceFallsBackToBundledListAndRetries(t *testing.T) {
 	now := stubTrackerClock(t)
 	var requests atomic.Int32

@@ -22,6 +22,7 @@ func (regionResolver) LookupPeerRegion(ip string) (string, string) {
 	return "", ""
 }
 
+// [spec: torrents/stream-engine-reports-swarm]
 func TestEngineReportsFilesAndSeeding(t *testing.T) {
 	sw := newSwarm(t)
 	engine := startEngine(t, false)
@@ -56,6 +57,7 @@ func TestEngineReportsFilesAndSeeding(t *testing.T) {
 	}
 }
 
+// [spec: torrents/stream-engine-reports-swarm]
 func TestEngineReportsConnectedPeers(t *testing.T) {
 	sw := newSwarm(t)
 	cfg := downloader.Config{DownloadDir: t.TempDir(), StateDir: t.TempDir(), StreamEnabled: true, GeoIP: regionResolver{}}
@@ -104,6 +106,7 @@ func TestEngineReportsConnectedPeers(t *testing.T) {
 	}
 }
 
+// [spec: torrents/stream-engine-reports-swarm]
 func TestEngineReportsETAFromTheDownloadRate(t *testing.T) {
 	sw := newSwarm(t)
 	engine := startEngine(t, false)
@@ -128,6 +131,7 @@ func TestEngineReportsETAFromTheDownloadRate(t *testing.T) {
 	}
 }
 
+// [spec: download-tasks/fixed-tracker-list]
 func TestEngineAddsTheConfiguredTrackersToEveryTorrent(t *testing.T) {
 	sw := newSwarm(t)
 	cfg := downloader.Config{

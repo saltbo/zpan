@@ -279,6 +279,19 @@ Feature: Remote download tasks
     When its config is written and loaded again
     Then the API key is still set
 
+  @download-tasks/shared-tracker-list @downloader
+  Scenario: Every torrent a downloader adds gets the shared tracker list
+    Given a downloader with no tracker settings
+    When any of its engines adds a torrent
+    Then the torrent also announces to the trackers https://cf.trackerslist.com/best.txt serves
+    And the downloader fetches that list again every 12 hours, keeping the list it has when a fetch fails
+
+  @download-tasks/fixed-tracker-list @downloader
+  Scenario: A downloader configured with its own trackers adds those instead
+    Given a downloader whose bt_trackers lists trackers separated by commas or new lines, in the config file or the environment
+    When it adds a torrent
+    Then the torrent announces to those trackers besides its own, and no list is fetched
+
   @download-tasks/downloader-drain-uploads @downloader
   Scenario: A stopping downloader finishes its uploads before it exits
     Given a downloader uploading one finished download and still downloading another

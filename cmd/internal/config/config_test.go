@@ -522,6 +522,7 @@ func TestLoadShutdownTimeout(t *testing.T) {
 	}
 }
 
+// [spec: download-tasks/shared-tracker-list]
 func TestLoadDefaultsTheTrackerListURL(t *testing.T) {
 	v := viper.New()
 	v.Set("server_url", "http://localhost:5173")
@@ -535,6 +536,7 @@ func TestLoadDefaultsTheTrackerListURL(t *testing.T) {
 	}
 }
 
+// [spec: download-tasks/fixed-tracker-list]
 func TestLoadReadsTrackersFromEnv(t *testing.T) {
 	t.Setenv("ZPAN_DOWNLOADER_BT_TRACKERS", "udp://one/announce\nudp://two/announce")
 	t.Setenv("ZPAN_DOWNLOADER_BT_TRACKER_LIST_URL", " https://trackers.example/best.txt ")

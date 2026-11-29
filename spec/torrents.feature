@@ -160,6 +160,12 @@ Feature: Torrents
     When a StremThru add finishes on the streaming engine
     Then its files stay in the task folder in the torrent's own tree, qBittorrent adds it from its .torrent file at that folder with hash checking skipped and the task's tracking tag, and seeds it as one of its tasks
 
+  @torrents/stream-engine-reports-swarm @downloader
+  Scenario: A StremThru add on the streaming engine shows its swarm in the task detail
+    Given a StremThru add downloading on the streaming engine
+    When a user opens the task
+    Then it shows the time left, its seeders, leechers and known peers, what it has sent to peers, the connected peers with their client, progress, rates and region, its files with their progress, and its trackers
+
   @torrents/remote-download-in-list @api
   Scenario: A remote download lands in the drive and in the Torrents list
     Given a ready torrent
