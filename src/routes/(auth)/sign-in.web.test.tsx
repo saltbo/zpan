@@ -91,13 +91,7 @@ describe('sign-in branding [spec: branding/auth-pages]', () => {
 })
 
 describe('auth layout attribution [spec: branding/auth-pages]', () => {
-  it('does not repeat ZPan under a site named ZPan', () => {
-    render(<AuthLayout>content</AuthLayout>)
-    expect(screen.queryByText('common.poweredBy')).toBeNull()
-  })
-
-  it('credits ZPan under a site with its own name', () => {
-    state.branding = { logo_url: null, wordmark_text: 'Acme Drive', hide_powered_by: false }
+  it('credits ZPan, which is the product, not the site name', () => {
     render(<AuthLayout>content</AuthLayout>)
     expect(screen.getByText('common.poweredBy')).toBeTruthy()
   })

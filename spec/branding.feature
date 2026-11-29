@@ -128,4 +128,4 @@ Feature: Branding
     When a visitor opens sign-in
     Then the card shows the site's logo, or the ZPan mark when none is set
     And the site's name, or its wordmark when set, appears once, in the title
-    And "Powered by ZPan" shows only under a site with its own name, unless branding hides it
+    And "Powered by ZPan" credits the product under the card unless branding hides it
