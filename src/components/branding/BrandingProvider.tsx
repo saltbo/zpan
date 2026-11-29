@@ -10,6 +10,7 @@ import {
 } from '@shared/types'
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { siteConfigQueryKey, useSiteConfig } from '@/hooks/use-site-config'
+import { DARK_PRIMARY_FOREGROUND, darkThemeColor } from './dark-theme'
 
 export const brandingQueryKey = siteConfigQueryKey
 
@@ -74,9 +75,9 @@ function applyTheme(values: BrandingThemeValues | null, dark: boolean) {
   for (const variable of THEME_VARIABLES) root.style.removeProperty(variable)
   if (!values) return
 
-  root.style.setProperty('--zpan-theme-primary', values.primary_color)
-  root.style.setProperty('--zpan-theme-primary-foreground', values.primary_foreground)
-  root.style.setProperty('--zpan-theme-ring', values.ring_color)
+  root.style.setProperty('--zpan-theme-primary', dark ? darkThemeColor(values.primary_color) : values.primary_color)
+  root.style.setProperty('--zpan-theme-primary-foreground', dark ? DARK_PRIMARY_FOREGROUND : values.primary_foreground)
+  root.style.setProperty('--zpan-theme-ring', dark ? darkThemeColor(values.ring_color) : values.ring_color)
   root.style.setProperty(
     '--zpan-theme-sidebar-accent',
     dark ? themedDarkAccent(values.sidebar_accent_color) : values.sidebar_accent_color,
