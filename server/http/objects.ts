@@ -24,7 +24,7 @@ import { buildErrorBody } from '../lib/http-errors'
 import { transferAuditActor } from '../middleware/audit-transfers'
 import { requestLanguage } from '../middleware/error-handler'
 import { boundWorkspaceOrgId, type Env } from '../middleware/platform'
-import { setTaskMediaMetadata } from '../usecases/media'
+import { clearMediaMetadata, getMediaMetadata, setEditorMediaMetadata, setTaskMediaMetadata } from '../usecases/media'
 import {
   abortUpload,
   authorizeTaskUploadAbort,
@@ -516,10 +516,29 @@ const transferObjectRoute = authRoute(
   },
 )
 
+const mediaMetadataPath = '/{id}/metadata/media'
+
+const getMediaMetadataRoute = authRoute(
+  { scopes: [AuthorizationScope.OBJECTS_READ], minTeamRole: 'viewer' },
+  {
+    operationId: 'getObjectMediaMetadata',
+    summary: 'Get media metadata',
+    description: "The object's `media` file metadata: its movie, show or episode match.",
+    tags: ['Objects'],
+    method: 'get',
+    path: mediaMetadataPath,
+    request: { params: idParam },
+    responses: {
+      200: jsonContent(mediaMetadataSchema, 'The media metadata on the object'),
+      403: errorResponse('Forbidden'),
+      404: errorResponse('Not found, or the object has no media metadata'),
+    },
+  },
+)
+
 const putMediaMetadataRoute = authRoute(
   {
     scopes: [AuthorizationScope.OBJECTS_CREATE],
-    credential: 'download-task-upload',
     minTeamRole: 'editor',
     taskUpload: true,
   },
@@ -527,16 +546,36 @@ const putMediaMetadataRoute = authRoute(
     operationId: 'replaceObjectMediaMetadata',
     summary: 'Set media metadata',
     description:
-      "Sets the object's `media` file metadata. Only a download task's upload token may call it, on the objects its task uploaded and on a folder in its target folder that has no media metadata yet. Image fields are matter ids of the sidecar images.",
+      "Sets the object's `media` file metadata. An editor of the workspace replaces whatever the object carries; image fields must name live images in the workspace, and a show folder moved to another series takes its episodes of the old series along. A download task's upload token may set it only on the objects its task uploaded and on a folder in its target folder that has no media metadata yet. Image fields are matter ids of the images.",
     tags: ['Objects'],
     method: 'put',
-    path: '/{id}/metadata/media',
+    path: mediaMetadataPath,
     request: { params: idParam, ...jsonBody(mediaMetadataSchema) },
     responses: {
       200: jsonContent(mediaMetadataSchema, 'The media metadata now on the object'),
       403: errorResponse('Forbidden'),
       404: errorResponse('Not found'),
       409: errorResponse('The folder already has media metadata'),
+      422: errorResponse('An image field does not name an image in the workspace'),
+    },
+  },
+)
+
+const deleteMediaMetadataRoute = authRoute(
+  { scopes: [AuthorizationScope.OBJECTS_UPDATE], minTeamRole: 'editor' },
+  {
+    operationId: 'deleteObjectMediaMetadata',
+    summary: 'Clear media metadata',
+    description:
+      "Clears the object's `media` file metadata, so it leaves Movies or TV Shows. A show folder's episodes of its series lose theirs too. No file is touched.",
+    tags: ['Objects'],
+    method: 'delete',
+    path: mediaMetadataPath,
+    request: { params: idParam },
+    responses: {
+      204: { description: 'Media metadata cleared' },
+      403: errorResponse('Forbidden'),
+      404: errorResponse('Not found, or the object has no media metadata'),
     },
   },
 )
@@ -863,19 +902,29 @@ const objects = app
       201,
     )
   })
+  .openapi(getMediaMetadataRoute, async (c) => {
+    const orgId = c.get('orgId')
+    if (!orgId) throw badRequest('No active organization')
+    return c.json(await getMediaMetadata(c.get('deps'), { orgId, objectId: c.req.valid('param').id }), 200)
+  })
   .openapi(putMediaMetadataRoute, async (c) => {
     const orgId = c.get('orgId')
+    if (!orgId) throw badRequest('No active organization')
     const principal = c.get('principal')
-    if (!orgId || principal?.kind !== 'download-task-upload') throw forbidden()
+    const objectId = c.req.valid('param').id
     const media = c.req.valid('json')
+    if (principal?.kind !== 'download-task-upload') {
+      await setEditorMediaMetadata(c.get('deps'), { orgId, objectId, media })
+      return c.json(media, 200)
+    }
     const fill = await listFillOf(c)
     if (fill) {
-      await setFillMedia(c.get('deps'), fill, { objectId: c.req.valid('param').id, media })
+      await setFillMedia(c.get('deps'), fill, { objectId, media })
       return c.json(media, 200)
     }
     await setTaskMediaMetadata(c.get('deps'), {
       orgId,
-      objectId: c.req.valid('param').id,
+      objectId,
       writer: {
         taskId: principal.taskId,
         downloaderId: principal.downloaderId,
@@ -884,6 +933,12 @@ const objects = app
       media,
     })
     return c.json(media, 200)
+  })
+  .openapi(deleteMediaMetadataRoute, async (c) => {
+    const orgId = c.get('orgId')
+    if (!orgId) throw badRequest('No active organization')
+    await clearMediaMetadata(c.get('deps'), { orgId, objectId: c.req.valid('param').id })
+    return c.body(null, 204)
   })
 
 export default objects

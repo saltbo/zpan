@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { Clapperboard, Play, XIcon } from 'lucide-react'
+import { Clapperboard, Pencil, Play, XIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/components/errors/load-error-alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useWorkspaceRoleAtLeast } from '@/hooks/use-workspace-role'
 import { ApiError, getMovie, getObject, type Movie } from '@/lib/api'
+import { MediaMatchDialog, type MediaMatchTarget } from './media-match-dialog'
 import { useVideoPreview } from './use-video-preview'
 
 interface MovieSheetProps {
@@ -25,7 +27,12 @@ export function MovieSheet({ id, movie, listLoading, onOpenChange }: MovieSheetP
   return (
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
       <SheetContent showCloseButton={false} className="w-full gap-0 overflow-y-auto p-0 sm:max-w-lg">
-        {id !== null && (movie ? <MovieDetails movie={movie} /> : <FetchedMovie id={id} enabled={!listLoading} />)}
+        {id !== null &&
+          (movie ? (
+            <MovieDetails movie={movie} onCleared={() => onOpenChange(false)} />
+          ) : (
+            <FetchedMovie id={id} enabled={!listLoading} onCleared={() => onOpenChange(false)} />
+          ))}
         {/* The close button sits over the fanart, so it carries its own surface
             to stay legible on any image. */}
         <SheetClose className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden">
@@ -37,10 +44,10 @@ export function MovieSheet({ id, movie, listLoading, onOpenChange }: MovieSheetP
   )
 }
 
-function FetchedMovie({ id, enabled }: { id: string; enabled: boolean }) {
+function FetchedMovie({ id, enabled, onCleared }: { id: string; enabled: boolean; onCleared: () => void }) {
   const { t } = useTranslation()
   const query = useQuery({ queryKey: ['media', 'movies', 'detail', id], queryFn: () => getMovie(id), enabled })
-  if (query.data) return <MovieDetails movie={query.data} />
+  if (query.data) return <MovieDetails movie={query.data} onCleared={onCleared} />
   if (query.isPending) {
     return (
       <SheetHeader className="px-6 pt-5">
@@ -70,10 +77,12 @@ function FetchedMovie({ id, enabled }: { id: string; enabled: boolean }) {
   )
 }
 
-function MovieDetails({ movie }: { movie: Movie }) {
+function MovieDetails({ movie, onCleared }: { movie: Movie; onCleared: () => void }) {
   const { t } = useTranslation()
   const { media } = movie
   const video = useVideoPreview()
+  const canEdit = useWorkspaceRoleAtLeast('editor')
+  const [matching, setMatching] = useState<MediaMatchTarget | null>(null)
   // Fanart is fetched when the sheet opens, through the ordinary object
   // download path, so a list page does not meter every backdrop.
   const fanart = useQuery({
@@ -117,16 +126,33 @@ function MovieDetails({ movie }: { movie: Movie }) {
             ))}
           </ul>
         )}
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button onClick={() => video.play(movie.id)} disabled={video.opening !== null}>
             <Play />
             {video.opening ? t('common.loading') : t('movies.play')}
           </Button>
+          {canEdit && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                setMatching({
+                  id: movie.id,
+                  name: movie.path.slice(movie.path.lastIndexOf('/') + 1),
+                  kind: 'movie',
+                  imageFolder: movie.path.includes('/') ? movie.path.slice(0, movie.path.lastIndexOf('/')) : '',
+                })
+              }
+            >
+              <Pencil />
+              {t('mediaMatch.edit')}
+            </Button>
+          )}
         </div>
         {media.overview && <p className="text-sm leading-relaxed">{media.overview}</p>}
         <p className="break-all text-xs text-muted-foreground">{movie.path}</p>
       </div>
       {video.dialog}
+      <MediaMatchDialog target={matching} onOpenChange={(open) => !open && setMatching(null)} onCleared={onCleared} />
     </>
   )
 }

@@ -1,6 +1,6 @@
 # 1. Scrape media in the downloader, store the match as file metadata
 
-Status: accepted (2026-11-27). Delivered in #677, #685 and #686.
+Status: accepted (2026-11-27). Delivered in #677, #685 and #686. Its consequences are amended by [ADR 26](0026-editors-match-media-by-hand.md), which lets editors match media by hand.
 
 ## Decision
 
@@ -18,5 +18,5 @@ The scraper hands off to the uploader only through Kodi `.nfo` files and images 
 ## Consequences
 
 - A video's metadata follows its matter id through rename and move, and copy copies it. An overwrite clears it.
-- Only a download task's upload token writes `media` (`PUT /api/objects/{id}/metadata/media`). The task token is refused by every route not marked `taskUpload`.
+- A download task's upload token writes `media` (`PUT /api/objects/{id}/metadata/media`) on what its task uploaded, and an editor of the workspace writes it on anything there ([ADR 26](0026-editors-match-media-by-hand.md)). The task token is refused by every route not marked `taskUpload`.
 - Another scraper, such as one that runs FileBot or tinyMediaManager, can replace the built-in one by producing the same sidecar layout.

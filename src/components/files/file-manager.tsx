@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { LoadErrorAlert } from '@/components/errors/load-error-alert'
 import { PageHeader, type PageHeaderItem } from '@/components/layout/page-header'
+import { MediaMatchDialog, type MediaMatchTarget, mediaMatchTargetFor } from '@/components/media/media-match-dialog'
 import { isMusicPreviewFile } from '@/components/music/music-player-model'
 import { useMusicPlayer } from '@/components/music/music-player-provider'
 import type { PreviewFile } from '@/components/preview/file-preview-content'
@@ -26,6 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { UploadDropzone, type UploadDropzoneHandle } from '@/components/upload/upload-dropzone'
 import type { UploadRunnerContext } from '@/components/upload/upload-queue'
 import { useSiteConfig } from '@/hooks/use-site-config'
+import { useWorkspaceRoleAtLeast } from '@/hooks/use-workspace-role'
 import { useEntitlement } from '@/hooks/useEntitlement'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
@@ -166,6 +168,7 @@ interface FileManagerProps {
     delete?: boolean
     archive?: boolean
     mediaLibrary?: boolean
+    mediaMatch?: boolean
   }
   emptyStateLabel?: string
   getThumbnailUrl?: (item: StorageObject) => string | null
@@ -198,6 +201,7 @@ export function FileManager({
   const queryClient = useQueryClient()
   const { data: siteConfig } = useSiteConfig()
   const backgroundJobsEnabled = siteConfig?.services.archive?.enabled !== false
+  const canEditWorkspace = useWorkspaceRoleAtLeast('editor')
   const entitlement = useEntitlement()
   const dropzoneRef = useRef<UploadDropzoneHandle>(null)
 
@@ -223,8 +227,9 @@ export function FileManager({
       delete: capabilities?.delete ?? false,
       archive: backgroundJobsEnabled && (capabilities?.archive ?? !dataSource),
       mediaLibrary: backgroundJobsEnabled && (capabilities?.mediaLibrary ?? !dataSource),
+      mediaMatch: canEditWorkspace && (capabilities?.mediaMatch ?? !dataSource),
     }),
-    [capabilities, dataSource, backgroundJobsEnabled],
+    [capabilities, dataSource, backgroundJobsEnabled, canEditWorkspace],
   )
   const mediaLibraryEntitled = entitlement.hasFeature('media_library')
   const mediaLibrariesQuery = useQuery({
@@ -261,6 +266,7 @@ export function FileManager({
   const [showNewFolder, setShowNewFolder] = useState(false)
   const [shareTarget, setShareTarget] = useState<StorageObject | null>(null)
   const [transferTarget, setTransferTarget] = useState<StorageObject | null>(null)
+  const [mediaMatchTarget, setMediaMatchTarget] = useState<MediaMatchTarget | null>(null)
   const [detailsTarget, setDetailsTarget] = useState<StorageObject | null>(null)
   const [mediaLibraryRemoveTarget, setMediaLibraryRemoveTarget] = useState<MediaLibrary | null>(null)
   const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null)
@@ -451,6 +457,9 @@ export function FileManager({
         ? (item) => archiveMutation.mutate({ type: 'archive_extract', matterId: item.id })
         : undefined,
       mediaLibrary: mediaLibraryActions,
+      onMediaMatch: resolvedCapabilities.mediaMatch
+        ? (item) => setMediaMatchTarget(mediaMatchTargetFor(item))
+        : undefined,
     }),
     [
       handleOpen,
@@ -848,6 +857,7 @@ export function FileManager({
         />
       ) : null}
 
+      <MediaMatchDialog target={mediaMatchTarget} onOpenChange={(open) => !open && setMediaMatchTarget(null)} />
       <TransferSpaceDialog
         item={transferTarget}
         onOpenChange={(open) => {

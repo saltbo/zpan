@@ -1,6 +1,7 @@
-// Scraped media: the `media` file metadata a downloader writes on the matters a
-// task uploaded, and the Movies and TV Shows views that read it back. The server never
-// calls TMDB; it validates what the downloader sends and serves it.
+// Media matches: the `media` file metadata a downloader writes on the matters a
+// task uploaded, or an editor sets by hand, and the Movies and TV Shows views that
+// read it back. The server never calls TMDB; it validates what it is sent and
+// serves it (ADR 0001, ADR 0026).
 
 import { DirType } from '@shared/constants'
 import type { EpisodeMediaMetadata, MediaMetadata, MovieMediaMetadata, TvShowMediaMetadata } from '@shared/schemas'
@@ -9,6 +10,7 @@ import type { Deps } from './deps'
 import { assertTaskUploadAllowed } from './downloads/task-upload-guard'
 import { isWithinDownloadTarget } from './object'
 import {
+  AppError,
   badRequest,
   conflict,
   type EpisodePageBoundary,
@@ -49,10 +51,7 @@ export async function setTaskMediaMetadata(
   if (!isWithinDownloadTarget(matter.parent, writer.targetFolder)) {
     throw forbidden('Object is outside task authorization')
   }
-  // A show is a folder; a movie or an episode is a video.
-  if ((media.kind === 'tvshow') !== (matter.dirtype !== DirType.FILE)) {
-    throw badRequest(media.kind === 'tvshow' ? 'Show media belongs on a folder' : 'Video media belongs on a file')
-  }
+  assertKindFits(matter, media)
   if (createdByTask(matter, writer, task.assignedAt)) {
     if (!(await deps.matter.setMediaMetadata(orgId, objectId, media, { onlyIfAbsent: false }))) throw notFound()
   } else {
@@ -64,6 +63,88 @@ export async function setTaskMediaMetadata(
   // A task filling a torrent records the media on the torrent's entry too, so
   // every later holder gets it (ADR 0019).
   await recordFillMedia(deps, task, matter, media)
+}
+
+// The `media` an object carries. A live object without a match is not found.
+export async function getMediaMetadata(
+  deps: Pick<Deps, 'matter'>,
+  params: { orgId: string; objectId: string },
+): Promise<MediaMetadata> {
+  const matter = await liveMatter(deps, params.orgId, params.objectId)
+  if (!matter.metadata?.media) throw notFound('Media match not found')
+  return matter.metadata.media
+}
+
+// An editor's match replaces whatever the object carries, whoever wrote it.
+// Its images must be live images in the same workspace. A show folder that
+// moves to another series takes its episodes of the old series along (ADR 0026).
+export async function setEditorMediaMetadata(
+  deps: Pick<Deps, 'matter'>,
+  params: { orgId: string; objectId: string; media: MediaMetadata },
+): Promise<void> {
+  const { orgId, objectId, media } = params
+  const matter = await liveMatter(deps, orgId, objectId)
+  assertKindFits(matter, media)
+  const imageIds = imageIdsOf(media)
+  const images = await deps.matter.getMany(orgId, imageIds)
+  const usable = new Set(images.filter(isLiveImage).map((image) => image.id))
+  if (imageIds.some((id) => !usable.has(id))) {
+    throw new AppError(422, 'Artwork must be an image in this workspace', { reason: 'MEDIA_IMAGE_INVALID' })
+  }
+  const previous = matter.metadata?.media
+  const episodes =
+    previous?.kind === 'tvshow' && (media.kind !== 'tvshow' || media.tmdb.id !== previous.tmdb.id)
+      ? {
+          folderPath: joinMatterPath(matter.parent, matter.name),
+          fromSeriesId: previous.tmdb.id,
+          toSeriesId: media.kind === 'tvshow' ? media.tmdb.id : null,
+        }
+      : undefined
+  if (!(await deps.matter.correctMediaMetadata(orgId, objectId, media, episodes))) throw notFound()
+}
+
+// Clears an object's match. A show folder's episodes of its series lose theirs
+// too; the files, sidecars and artwork stay.
+export async function clearMediaMetadata(
+  deps: Pick<Deps, 'matter'>,
+  params: { orgId: string; objectId: string },
+): Promise<void> {
+  const { orgId, objectId } = params
+  const matter = await liveMatter(deps, orgId, objectId)
+  const previous = matter.metadata?.media
+  if (!previous) throw notFound('Media match not found')
+  const episodes =
+    previous.kind === 'tvshow'
+      ? { folderPath: joinMatterPath(matter.parent, matter.name), fromSeriesId: previous.tmdb.id, toSeriesId: null }
+      : undefined
+  if (!(await deps.matter.correctMediaMetadata(orgId, objectId, null, episodes))) throw notFound()
+}
+
+async function liveMatter(deps: Pick<Deps, 'matter'>, orgId: string, objectId: string): Promise<Matter> {
+  const matter = await deps.matter.get(objectId, orgId)
+  if (!matter || matter.trashedAt !== null || matter.status !== 'active') throw notFound()
+  return matter
+}
+
+// A show is a folder; a movie or an episode is a video.
+function assertKindFits(matter: Matter, media: MediaMetadata) {
+  if ((media.kind === 'tvshow') !== (matter.dirtype !== DirType.FILE)) {
+    throw badRequest(media.kind === 'tvshow' ? 'Show media belongs on a folder' : 'Video media belongs on a file')
+  }
+}
+
+function imageIdsOf(media: MediaMetadata): string[] {
+  const ids = media.kind === 'episode' ? [media.still] : [media.poster, media.fanart]
+  return ids.filter((id): id is string => id !== undefined)
+}
+
+function isLiveImage(matter: Matter): boolean {
+  return (
+    matter.trashedAt === null &&
+    matter.status === 'active' &&
+    matter.dirtype === DirType.FILE &&
+    matter.type.startsWith('image/')
+  )
 }
 
 function createdByTask(matter: Matter, writer: TaskUploadWriter, assignedAt: Date | null): boolean {

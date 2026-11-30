@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   FileArchive,
+  Film,
   FolderInput,
   FolderOpen,
   Info,
@@ -154,6 +155,7 @@ function FileActionsMenuItems({ kind, item, handlers }: FileActionsMenuProps & {
   const { t } = useTranslation()
   const isFile = item.dirtype === DirType.FILE
   const isZipFile = isFile && item.name.toLowerCase().endsWith('.zip')
+  const showMediaMatch = !!handlers.onMediaMatch && (!isFile || item.type.startsWith('video/'))
   const showMediaLibrary =
     !isFile && !!handlers.mediaLibrary && (!handlers.mediaLibrary.locked || !!handlers.mediaLibrary.libraryFor(item))
   const hasManagementActions = !!(
@@ -164,7 +166,8 @@ function FileActionsMenuItems({ kind, item, handlers }: FileActionsMenuProps & {
     handlers.onShare ||
     handlers.onCompress ||
     (isZipFile && handlers.onExtract) ||
-    showMediaLibrary
+    showMediaLibrary ||
+    showMediaMatch
   )
   const hasDestructiveActions = !!(handlers.onTrash || handlers.onDelete)
 
@@ -229,6 +232,12 @@ function FileActionsMenuItems({ kind, item, handlers }: FileActionsMenuProps & {
         <MenuItem kind={kind} onClick={() => handlers.onExtract?.(item)}>
           <FileArchive />
           {t('files.extract')}
+        </MenuItem>
+      )}
+      {showMediaMatch && (
+        <MenuItem kind={kind} onClick={() => handlers.onMediaMatch?.(item)}>
+          <Film />
+          {t('mediaMatch.menuItem')}
         </MenuItem>
       )}
       {showMediaLibrary && handlers.mediaLibrary && (

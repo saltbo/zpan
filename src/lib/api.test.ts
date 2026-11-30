@@ -7,6 +7,7 @@ import {
   buildShareObjectUrl,
   cancelBackgroundJob,
   cancelCloudOrder,
+  clearMediaMatch,
   clearSessionCache,
   completeObjectUpload,
   confirmIhostImage,
@@ -67,6 +68,7 @@ import {
   getInstanceInfo,
   getLicenseEntitlements,
   getLicensingStatus,
+  getMediaMatch,
   getMovie,
   getOAuthConsentContext,
   getObject,
@@ -162,6 +164,7 @@ import {
   scanMediaLibrary,
   sendDownloaderHeartbeat,
   serverEventsUrl,
+  setMediaMatch,
   setSharePrivacy,
   submitOAuthConsent,
   testEmail,
@@ -256,6 +259,37 @@ describe('api', () => {
     it('throws ApiError when the lookup fails', async () => {
       vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ error: 'forbidden' }, false, 403))
       await expect(findFolderByPath('ghost')).rejects.toBeInstanceOf(ApiError)
+    })
+  })
+
+  describe('media match [spec: media-catalog/edit-match]', () => {
+    const media = { kind: 'movie' as const, tmdb: { id: 1, type: 'movie' as const }, title: 'A' }
+
+    it('reads the match, and null when the object has none', async () => {
+      const fetchMock = vi.mocked(fetch)
+      fetchMock.mockResolvedValueOnce(makeResponse(media))
+      await expect(getMediaMatch('obj-1')).resolves.toEqual(media)
+      expect(String(fetchMock.mock.calls[0][0])).toContain('/api/objects/obj-1/metadata/media')
+
+      fetchMock.mockResolvedValueOnce(makeResponse({ error: { message: 'Media match not found' } }, false, 404))
+      await expect(getMediaMatch('obj-1')).resolves.toBeNull()
+
+      fetchMock.mockResolvedValueOnce(makeResponse({ error: { message: 'Forbidden' } }, false, 403))
+      await expect(getMediaMatch('obj-1')).rejects.toMatchObject({ status: 403 })
+    })
+
+    it('replaces and clears the match', async () => {
+      const fetchMock = vi.mocked(fetch)
+      fetchMock.mockResolvedValueOnce(makeResponse(media))
+      await expect(setMediaMatch('obj-1', media)).resolves.toEqual(media)
+      const [, put] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(put.method).toBe('PUT')
+      expect(JSON.parse(String(put.body))).toEqual(media)
+
+      fetchMock.mockResolvedValueOnce(makeResponse(null, true, 204))
+      await clearMediaMatch('obj-1')
+      const [, del] = fetchMock.mock.calls[1] as [string, RequestInit]
+      expect(del.method).toBe('DELETE')
     })
   })
 

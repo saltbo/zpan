@@ -1,7 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getMovie, getObject, listMovies, type Movie } from '@/lib/api'
+import {
+  ApiError,
+  clearMediaMatch,
+  getMediaMatch,
+  getMovie,
+  getObject,
+  listMovies,
+  listObjectsByPath,
+  type Movie,
+} from '@/lib/api'
 import { MoviesPage } from './index'
 
 type Search = { q?: string; movie?: string }
@@ -28,6 +37,8 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/hooks/useServerEvents', () => ({ useServerEventSubscription: vi.fn() }))
+const role = vi.hoisted(() => ({ editor: false }))
+vi.mock('@/hooks/use-workspace-role', () => ({ useWorkspaceRoleAtLeast: () => role.editor }))
 vi.mock('@/components/layout/page-header', () => ({ PageHeader: () => null }))
 vi.mock('@/components/preview/file-preview-dialog', () => ({
   FilePreviewDialog: ({ file, open }: { file: { name: string; downloadUrl: string } | null; open: boolean }) =>
@@ -39,6 +50,9 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   listMovies: vi.fn(),
   getMovie: vi.fn(),
   getObject: vi.fn(),
+  getMediaMatch: vi.fn(),
+  listObjectsByPath: vi.fn(),
+  clearMediaMatch: vi.fn(),
 }))
 
 const bunny: Movie = {
@@ -256,5 +270,35 @@ describe('Movies page [spec: media-catalog/search]', () => {
     expect(await screen.findByRole('button', { name: /Sintel/ })).toBeTruthy()
     expect((screen.getByRole('textbox', { name: 'movies.search' }) as HTMLInputElement).value).toBe('sin')
     expect(listMovies).toHaveBeenCalledWith({ pageToken: undefined, pageSize: 24, search: 'sin' })
+  })
+})
+
+describe('Movie sheet match [spec: media-catalog/edit-match]', () => {
+  it('offers an editor to edit the match from the sheet, and a viewer nothing', async () => {
+    search.movie = 'video-1'
+    vi.mocked(listMovies).mockResolvedValue({ items: [bunny], nextPageToken: null })
+    vi.mocked(getObject).mockResolvedValue({ downloadUrl: 'https://images.example.com/fanart.jpg' } as never)
+    vi.mocked(getMediaMatch).mockResolvedValue(bunny.media)
+    vi.mocked(listObjectsByPath).mockResolvedValue({ items: [], nextPageToken: null })
+
+    role.editor = false
+    renderPage()
+    await screen.findByRole('dialog')
+    expect(screen.queryByRole('button', { name: 'mediaMatch.edit' })).toBeNull()
+    cleanup()
+
+    role.editor = true
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'mediaMatch.edit' }))
+    expect(await screen.findByLabelText('mediaMatch.titleLabel')).toHaveProperty('value', 'Big Buck Bunny')
+    expect(listObjectsByPath).toHaveBeenCalledWith('Movies/Big Buck Bunny (2008)', undefined, 100)
+
+    // Clearing the match closes the sheet, since the movie is gone.
+    vi.mocked(clearMediaMatch).mockResolvedValue(undefined)
+    fireEvent.click(screen.getByRole('button', { name: 'mediaMatch.clear' }))
+    fireEvent.click(screen.getByRole('button', { name: 'mediaMatch.clear' }))
+    await vi.waitFor(() => expect(clearMediaMatch).toHaveBeenCalledWith('video-1'))
+    await vi.waitFor(() => expect(search.movie).toBeUndefined())
+    role.editor = false
   })
 })
