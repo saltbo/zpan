@@ -14,6 +14,7 @@ interface FilesTableProps {
   table: TanstackTable<StorageObject>
   handlers: FileActionHandlers
   selectedIds: string[]
+  currentPath: string
   dragAndDropEnabled?: boolean
   selectionEnabled?: boolean
 }
@@ -35,16 +36,18 @@ function DraggableDroppableRow({
   row,
   handlers,
   selectedIds,
+  currentPath,
   allItems,
 }: {
   row: Row<StorageObject>
   handlers: FileActionHandlers
   selectedIds: string[]
+  currentPath: string
   allItems: StorageObject[]
 }) {
   const item = row.original
   const isFolder = item.dirtype !== DirType.FILE
-  const folderPath = isFolder ? buildPath(item.parent, item.name) : ''
+  const folderPath = isFolder ? buildPath(currentPath, item.name) : ''
 
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `folder-${item.id}`,
@@ -109,7 +112,7 @@ function PlainRow({ row, handlers }: { row: Row<StorageObject>; handlers: FileAc
   )
 }
 
-export function FilesTable({ table, handlers, selectedIds, dragAndDropEnabled = true }: FilesTableProps) {
+export function FilesTable({ table, handlers, selectedIds, currentPath, dragAndDropEnabled = true }: FilesTableProps) {
   const { t } = useTranslation()
   const rows = table.getRowModel().rows
   const allItems = rows.map((r) => r.original)
@@ -151,6 +154,7 @@ export function FilesTable({ table, handlers, selectedIds, dragAndDropEnabled = 
               row={row}
               handlers={handlers}
               selectedIds={selectedIds}
+              currentPath={currentPath}
               allItems={allItems}
             />
           ) : (
