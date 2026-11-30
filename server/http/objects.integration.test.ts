@@ -369,6 +369,26 @@ describe('Objects API', () => {
     expect(body.items.map((item) => item.id)).toEqual(['ReportsFolder'])
   })
 
+  it('GET /api/objects with a search covers every folder of the active space [spec: header-search/files-active-space]', async () => {
+    const { app, db } = await createTestApp()
+    const headers = await authedHeaders(app)
+    await insertStorage(db)
+    const orgId = await getOrgId(db)
+
+    await insertFolder(db, orgId, { id: 'WorkFolder', name: 'work' })
+    await insertFolder(db, orgId, { id: 'NestedFolder', name: 'Quarterly Reports', parent: 'work' })
+    await insertFile(db, orgId, { id: 'DeepFile', name: 'q3-REPORT.pdf', parent: 'work/Quarterly Reports' })
+    await insertFile(db, orgId, { id: 'RootFile', name: 'notes.txt' })
+    await insertFile(db, orgId, { id: 'TrashedFile', name: 'old report.pdf', trashedAt: Date.now() })
+    await insertFile(db, 'another-space', { id: 'ForeignFile', name: 'their report.pdf' })
+
+    const res = await app.request('/api/objects?path=elsewhere&search=report', { headers })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { items: Array<{ id: string; parent: string }> }
+    expect(body.items.map((item) => item.id).sort()).toEqual(['DeepFile', 'NestedFolder'])
+    expect(body.items.find((item) => item.id === 'DeepFile')?.parent).toBe('work/Quarterly Reports')
+  })
+
   it('POST /api/objects creates a folder [spec: objects/create-folder]', async () => {
     const { app, db } = await createTestApp()
     const headers = await authedHeaders(app)

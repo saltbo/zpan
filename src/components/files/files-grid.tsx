@@ -84,6 +84,7 @@ function DraggableGridCard({
             setDragRef(node)
             if (isFolder) setDropRef(node)
           }}
+          data-object-id={item.id}
           className={`group relative flex cursor-pointer flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-muted/50 ${selected ? 'border-primary bg-muted' : ''} ${isOver ? 'ring-2 ring-primary bg-primary/5' : ''} ${isDragging ? 'opacity-40' : ''}`}
           onDoubleClick={() => handlers.onOpen(item)}
           {...attributes}
@@ -133,6 +134,7 @@ function PlainGridCard({
       <ContextMenuTrigger asChild>
         <button
           type="button"
+          data-object-id={item.id}
           className="group relative flex w-full cursor-pointer flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-muted/50"
           onDoubleClick={() => handlers.onOpen(item)}
         >

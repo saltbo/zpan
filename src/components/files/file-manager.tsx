@@ -141,6 +141,10 @@ function pathToBreadcrumb(path: string, rootName: string): BreadcrumbItem[] {
 interface FileManagerProps {
   initialPath?: string
   filterType?: string
+  // An item of the current folder to reveal once it is listed: it is selected and
+  // scrolled into view, and a file also opens. onRevealed runs once it is handled.
+  revealId?: string
+  onRevealed?: () => void
   rootName?: string
   onNavigatePath?: (path: string) => void
   dataSource?: {
@@ -184,6 +188,8 @@ interface FileManagerProps {
 export function FileManager({
   initialPath,
   filterType,
+  revealId,
+  onRevealed,
   rootName,
   onNavigatePath,
   dataSource,
@@ -413,6 +419,45 @@ export function FileManager({
     },
     [currentPath, dataSource, items, musicPlayer, navigateToPath, t],
   )
+
+  // The item may sit past the first page, so pages load until it is listed or the
+  // folder ends without it, for example after it was moved away.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, isPending: listPending } = query
+  const revealedRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (revealedRef.current !== revealId) revealedRef.current = undefined
+    if (!revealId || listPending || revealedRef.current === revealId) return
+    const item = items.find((candidate) => candidate.id === revealId)
+    if (!item) {
+      if (hasNextPage) {
+        if (!isFetchingNextPage) void fetchNextPage()
+        return
+      }
+      revealedRef.current = revealId
+      onRevealed?.()
+      return
+    }
+    revealedRef.current = revealId
+    if (resolvedCapabilities.selection) setRowSelection({ [item.id]: true })
+    requestAnimationFrame(() => {
+      const rows = document.querySelectorAll<HTMLElement>('[data-object-id]')
+      Array.from(rows)
+        .find((row) => row.dataset.objectId === item.id)
+        ?.scrollIntoView({ block: 'nearest' })
+    })
+    if (item.dirtype === DirType.FILE) void handleOpen(item)
+    onRevealed?.()
+  }, [
+    revealId,
+    listPending,
+    items,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    onRevealed,
+    resolvedCapabilities.selection,
+    handleOpen,
+  ])
 
   const handleDownload = useCallback(
     async (item: StorageObject) => {
