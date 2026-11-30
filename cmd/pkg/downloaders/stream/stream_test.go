@@ -47,6 +47,13 @@ func newSwarm(t *testing.T) swarm {
 
 func newSwarmOf(t *testing.T, label string) swarm {
 	t.Helper()
+	return newSwarmAnnouncing(t, label, nil)
+}
+
+// newSwarmAnnouncing is a swarm whose .torrent file lists announceList as its
+// own trackers.
+func newSwarmAnnouncing(t *testing.T, label string, announceList metainfo.AnnounceList) swarm {
+	t.Helper()
 	seedDir := t.TempDir()
 	root := filepath.Join(seedDir, "Show")
 	files := map[string][]byte{
@@ -69,7 +76,7 @@ func newSwarmOf(t *testing.T, label string) swarm {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mi := metainfo.MetaInfo{InfoBytes: infoBytes}
+	mi := metainfo.MetaInfo{InfoBytes: infoBytes, AnnounceList: announceList}
 	var buf bytes.Buffer
 	if err := mi.Write(&buf); err != nil {
 		t.Fatal(err)

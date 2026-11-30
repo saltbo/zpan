@@ -63,9 +63,12 @@ type Engine struct {
 // torrentEntry is one torrent the engine holds for a task.
 type torrentEntry struct {
 	torrent *torrent.Torrent
-	storage storage.ClientImplCloser
-	dir     string
-	source  *pieceSource
+	// announceList is the torrent's own trackers, from its magnet link or
+	// .torrent file, without the downloader's configured ones.
+	announceList metainfo.AnnounceList
+	storage      storage.ClientImplCloser
+	dir          string
+	source       *pieceSource
 }
 
 func New(cfg downloader.Config) (downloader.Downloader, error) {
@@ -216,6 +219,7 @@ func (e *Engine) add(ctx context.Context, task downloader.DownloadTask) (*torren
 		UsePartFiles:    g.Some(false),
 	})
 	spec.Storage = files
+	announceList := metainfo.AnnounceList(spec.Trackers).Clone()
 	if e.trackers != nil {
 		for _, tracker := range e.trackers.Trackers() {
 			spec.Trackers = append(spec.Trackers, []string{tracker})
@@ -229,10 +233,11 @@ func (e *Engine) add(ctx context.Context, task downloader.DownloadTask) (*torren
 	// The piece source exists from the start, so the uploader never misses it
 	// for the disk reader while the metadata is still arriving.
 	held = &torrentEntry{
-		torrent: t,
-		storage: files,
-		dir:     dir,
-		source:  &pieceSource{torrent: t, dir: dir, prioritized: map[int]bool{}},
+		torrent:      t,
+		announceList: announceList,
+		storage:      files,
+		dir:          dir,
+		source:       &pieceSource{torrent: t, dir: dir, prioritized: map[int]bool{}},
 	}
 	e.mu.Lock()
 	e.tasks[task.ID] = held
@@ -277,7 +282,7 @@ func (e *Engine) Download(ctx context.Context, task downloader.DownloadTask, pro
 	if err := e.waitForInfo(ctx, t, progress); err != nil {
 		return downloader.Result{}, err
 	}
-	metadata, err := torrentFile(t)
+	metadata, err := held.torrentFile()
 	if err != nil {
 		return downloader.Result{}, err
 	}
@@ -349,11 +354,14 @@ func (e *Engine) waitForInfo(ctx context.Context, t *torrent.Torrent, progress d
 	}
 }
 
-// torrentFile is the task's .torrent file, the info dictionary as the swarm
-// sent it.
-func torrentFile(t *torrent.Torrent) ([]byte, error) {
+// torrentFile is the task's .torrent file: the info dictionary as the swarm
+// sent it, with the torrent's own trackers only. The configured trackers are
+// added each time the engine adds the torrent, so a resumed task takes the
+// list configured then.
+func (held *torrentEntry) torrentFile() ([]byte, error) {
 	var buf bytes.Buffer
-	mi := t.Metainfo()
+	mi := held.torrent.Metainfo()
+	mi.AnnounceList = held.announceList
 	if err := mi.Write(&buf); err != nil {
 		return nil, err
 	}
@@ -396,7 +404,7 @@ func (e *Engine) TorrentMetadata(_ context.Context, task downloader.DownloadTask
 		if held.torrent.Info() == nil {
 			return nil, downloader.ErrTorrentMetadataPending
 		}
-		return torrentFile(held.torrent)
+		return held.torrentFile()
 	}
 	return core.ReadMetadata(e.taskDir(task), "")
 }
