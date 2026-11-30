@@ -445,7 +445,8 @@ export function transferObject(
 
 // ── Trash (the /objects grouping for trashed items) ──────────────────────────
 
-// Lists trashed objects, roots only (a trashed folder is one entry).
+// Lists trashed objects, roots only (a trashed folder is one entry; an item
+// trashed before its folder is listed on its own as well).
 export function listTrash(opts: { pageToken?: string; pageSize?: number; search?: string } = {}) {
   const search = opts.search?.trim()
   return unwrap<CursorPage<StorageObject>>(

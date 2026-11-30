@@ -775,6 +775,36 @@ describe('Objects API', () => {
     expect(body.items.map((item) => item.id)).toEqual(['album'])
   })
 
+  it('lists a file trashed before its folder on its own and restores it to the root [spec: objects/list-trashed-earlier-child]', async () => {
+    const { app, db } = await createTestApp()
+    const headers = await authedHeaders(app)
+    await insertStorage(db)
+    const orgId = await getOrgId(db)
+    await insertFolder(db, orgId, { id: 'alpha', name: 'alpha' })
+    await insertFile(db, orgId, { id: 'report', name: 'report.txt', parent: 'alpha' })
+    await insertFile(db, orgId, { id: 'kept', name: 'report (1).txt', parent: 'alpha' })
+
+    expect((await app.request('/api/objects/report', { method: 'DELETE', headers })).status).toBe(204)
+    expect((await app.request('/api/objects/alpha', { method: 'DELETE', headers })).status).toBe(204)
+
+    const listed = (await (await app.request('/api/trash/objects', { headers })).json()) as {
+      items: Array<{ id: string }>
+    }
+    expect(listed.items.map((item) => item.id)).toEqual(['alpha', 'report'])
+
+    const res = await app.request('/api/trash/objects/report/restorations', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ id: 'report', parent: '', name: 'report.txt' })
+    const after = (await (await app.request('/api/trash/objects', { headers })).json()) as {
+      items: Array<{ id: string }>
+    }
+    expect(after.items.map((item) => item.id)).toEqual(['alpha'])
+  })
+
   it('DELETE /api/trash/objects/:id permanently purges a trashed folder [spec: objects/purge-folder]', async () => {
     const { app, db } = await createTestApp()
     const headers = await authedHeaders(app)

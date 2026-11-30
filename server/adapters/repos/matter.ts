@@ -214,6 +214,14 @@ export function createMatterRepo(db: Database): MatterRepo {
     return rows[0] ? toMatter(rows[0]) : null
   }
 
+  async function isLiveFolder(orgId: string, path: string): Promise<boolean> {
+    if (!path) return true
+    const slash = path.lastIndexOf('/')
+    const name = path.slice(slash + 1)
+    const folder = await findActiveConflict(orgId, slash === -1 ? '' : path.slice(0, slash), name)
+    return folder != null && folder.dirtype !== DirType.FILE && folder.name === name
+  }
+
   async function findAvailableName(
     orgId: string,
     parent: string,
@@ -660,18 +668,25 @@ export function createMatterRepo(db: Database): MatterRepo {
       if (existing.status !== ObjectStatus.ACTIVE) return null
 
       const now = new Date()
-      const nowTs = now.getTime()
+      let nowTs = now.getTime()
       const allIds = [existing.id]
 
       if (existing.dirtype !== DirType.FILE) {
         const path = buildPath(existing.parent, existing.name)
         const children = await getDirectChildren(orgId, path)
         const descendants = await getDescendants(orgId, path)
-        allIds.push(...children.map((m) => m.id), ...descendants.map((m) => m.id))
+        const subtree = [...children, ...descendants]
+        allIds.push(...subtree.map((m) => m.id))
+        // trashedAt is what ties a row to the deletion that trashed it, so it must
+        // differ from every earlier deletion inside this folder.
+        for (const row of subtree) {
+          if (row.trashedAt != null && row.trashedAt >= nowTs) nowTs = row.trashedAt + 1
+        }
       }
 
       // Soft delete: mark trashedAt, keep status='active'. Only mark live rows so a
-      // child already trashed earlier keeps its own trashedAt (and restore later).
+      // child already trashed earlier keeps its own trashedAt and stays its own
+      // trash entry (#864).
       await executeWriteTransaction(db, [
         ...matterTrashedProjectionQueries(db, orgId, allIds),
         ...idChunks(allIds).map((batch) =>
@@ -700,11 +715,15 @@ export function createMatterRepo(db: Database): MatterRepo {
       if (!existing) return null
       if (existing.trashedAt == null) return existing // not in trash → no-op
 
-      // A same-named active item may have been created in the original parent
+      // An item trashed before its folder can be restored while the folder is
+      // still in trash. Its old location is not live, so it returns to the root.
+      const parent = (await isLiveFolder(orgId, existing.parent)) ? existing.parent : ''
+
+      // A same-named active item may have been created in the target parent
       // while this one sat in trash. Resolve before touching descendants so a
       // rejection doesn't leave folders half-restored.
       const isFolder = existing.dirtype !== DirType.FILE
-      const finalName = await applyConflictResolution(orgId, existing.parent, existing.name, onConflict, {
+      const finalName = await applyConflictResolution(orgId, parent, existing.name, onConflict, {
         excludeId: existing.id,
         isFolder,
       })
@@ -716,26 +735,28 @@ export function createMatterRepo(db: Database): MatterRepo {
         const path = buildPath(existing.parent, existing.name)
         const children = await getDirectChildren(orgId, path)
         const descendants = await getDescendants(orgId, path)
-        allIds.push(...children.map((m) => m.id), ...descendants.map((m) => m.id))
+        // Only what was trashed together with this folder comes back; an item
+        // trashed earlier carries its own trashedAt and stays in trash (#864).
+        allIds.push(...[...children, ...descendants].filter((m) => m.trashedAt === existing.trashedAt).map((m) => m.id))
       }
 
-      // Rename + cascade parent paths BEFORE clearing trashedAt. While everything
-      // is still in trash, these writes cannot violate the live-name unique index
-      // (which excludes trashedAt IS NOT NULL), and no reader sees descendants with
-      // stale paths in a live state.
-      if (finalName !== existing.name) {
+      // Rename/move + cascade parent paths BEFORE clearing trashedAt. While
+      // everything is still in trash, these writes cannot violate the live-name
+      // unique index (which excludes trashedAt IS NOT NULL), and no reader sees
+      // descendants with stale paths in a live state.
+      if (finalName !== existing.name || parent !== existing.parent) {
         await db
           .update(matters)
-          .set({ name: finalName, updatedAt: now })
+          .set({ name: finalName, parent, updatedAt: now })
           .where(and(eq(matters.id, existing.id), eq(matters.orgId, orgId), isNull(matters.purgedAt)))
         if (isFolder) {
           const oldPath = buildPath(existing.parent, existing.name)
-          const newPath = buildPath(existing.parent, finalName)
+          const newPath = buildPath(parent, finalName)
           await executeWriteTransaction(db, cascadeParentPathQueries(orgId, oldPath, newPath, now))
         }
       }
 
-      // Clear the trash mark on the whole subtree (status is already 'active').
+      // Clear the trash mark on what this deletion trashed (status is already 'active').
       await executeWriteTransaction(db, [
         ...matterRestoredProjectionQueries(db, orgId, allIds),
         ...idChunks(allIds).map((batch) =>
@@ -754,7 +775,7 @@ export function createMatterRepo(db: Database): MatterRepo {
         ...matterChanges(orgId, allIds, now, 'restored'),
       ])
 
-      const restored = { ...existing, name: finalName, trashedAt: null, updatedAt: now }
+      const restored = { ...existing, name: finalName, parent, trashedAt: null, updatedAt: now }
 
       return restored
     },
@@ -939,9 +960,12 @@ export function createMatterRepo(db: Database): MatterRepo {
           ),
         )
 
-      const trashedPaths = new Set(all.map((m) => buildPath(m.parent, m.name)))
+      // A row is a root unless its parent was trashed by the same deletion; an
+      // item trashed before its folder keeps its own entry (#864).
+      // Keyed by path and trashedAt: two folders trashed at the same path are two deletions.
+      const trashedKeys = new Set(all.map((m) => `${m.trashedAt}:${buildPath(m.parent, m.name)}`))
       return all
-        .filter((m) => !trashedPaths.has(m.parent))
+        .filter((m) => !trashedKeys.has(`${m.trashedAt}:${m.parent}`))
         .sort((a, b) => {
           const aTrashedAt = a.trashedAt ?? 0
           const bTrashedAt = b.trashedAt ?? 0
@@ -980,6 +1004,7 @@ export function createMatterRepo(db: Database): MatterRepo {
                 AND trashed_parent.status = ${ObjectStatus.ACTIVE}
                 AND trashed_parent.trashed_at IS NOT NULL
                 AND trashed_parent.purged_at IS NULL
+                AND trashed_parent.trashed_at = ${matters.trashedAt}
                 AND (
                   CASE
                     WHEN trashed_parent.parent = '' THEN trashed_parent.name

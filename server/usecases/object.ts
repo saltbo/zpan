@@ -808,7 +808,8 @@ export async function getObject(
 // ─── Trash listing / detail ─────────────────────────────────────────────────
 
 // Lists trashed objects, ROOTS ONLY (a trashed folder shows one entry, not its
-// cascade-marked subtree). Paginated over the root set.
+// cascade-marked subtree; an item trashed before its folder is its own entry).
+// Paginated over the root set.
 export async function listTrashedObjects(
   deps: Pick<Deps, 'matter'>,
   params: {
