@@ -815,7 +815,6 @@ export async function listTrashedObjects(
   params: {
     orgId: string
     pageSize: number
-    search?: string
     after?: { trashedAt: number; createdAt: Date; id: string }
   },
 ): Promise<{
@@ -827,7 +826,6 @@ export async function listTrashedObjects(
 }> {
   const result = await deps.matter.listTrashedRootPage(params.orgId, {
     pageSize: params.pageSize,
-    search: params.search,
     after: params.after,
   })
   return {

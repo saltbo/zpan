@@ -158,7 +158,7 @@ export interface MatterRepo {
   listTrashedRoots(orgId: string): Promise<Matter[]>
   listTrashedRootPage(
     orgId: string,
-    opts: { pageSize: number; search?: string; after?: { trashedAt: number; createdAt: Date; id: string } },
+    opts: { pageSize: number; after?: { trashedAt: number; createdAt: Date; id: string } },
   ): Promise<{
     items: Matter[]
     nextBoundary: { trashedAt: number; createdAt: Date; id: string } | null

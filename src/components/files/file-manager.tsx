@@ -10,7 +10,7 @@ import {
   type SortingState,
   useReactTable,
 } from '@tanstack/react-table'
-import { ChevronDown, Clock3, FolderOpen, FolderPlus, FolderUp, FolderX, SearchX, Upload } from 'lucide-react'
+import { ChevronDown, Clock3, FolderOpen, FolderPlus, FolderUp, FolderX, Upload } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -27,7 +27,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { UploadDropzone, type UploadDropzoneHandle } from '@/components/upload/upload-dropzone'
 import type { UploadRunnerContext } from '@/components/upload/upload-queue'
 import { useSiteConfig } from '@/hooks/use-site-config'
-import { useUrlText } from '@/hooks/use-url-text'
 import { useWorkspaceRoleAtLeast } from '@/hooks/use-workspace-role'
 import { useEntitlement } from '@/hooks/useEntitlement'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
@@ -142,10 +141,6 @@ function pathToBreadcrumb(path: string, rootName: string): BreadcrumbItem[] {
 interface FileManagerProps {
   initialPath?: string
   filterType?: string
-  // The search from the link. With onSearchChange the list shows a search field;
-  // a search lists matches from every folder of the space, not only this one.
-  search?: string
-  onSearchChange?: (value: string) => void
   rootName?: string
   onNavigatePath?: (path: string) => void
   dataSource?: {
@@ -189,8 +184,6 @@ interface FileManagerProps {
 export function FileManager({
   initialPath,
   filterType,
-  search,
-  onSearchChange,
   rootName,
   onNavigatePath,
   dataSource,
@@ -214,9 +207,6 @@ export function FileManager({
   const dropzoneRef = useRef<UploadDropzoneHandle>(null)
 
   const currentPath = initialPath ?? ''
-  const searchQuery = onSearchChange ? (search?.trim() ?? '') : ''
-  const searching = searchQuery !== ''
-  const [searchText, setSearchText] = useUrlText(search ?? '', (value) => onSearchChange?.(value))
   const resourceTypes = dataSource?.resourceTypes ?? ['matter']
   useServerEventSubscription('file-manager', resourceTypes, () => {
     void queryClient.invalidateQueries({ queryKey: dataSource?.queryKeyPrefix ?? ['objects'] })
@@ -286,21 +276,15 @@ export function FileManager({
   const uploadMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const musicPlayer = useMusicPlayer()
 
-  const listKey = [...(dataSource?.queryKeyPrefix ?? ['objects', 'active', 'path']), currentPath, filterType ?? '']
   const query = useInfiniteQuery({
-    queryKey: [...listKey, searchQuery],
+    queryKey: [...(dataSource?.queryKeyPrefix ?? ['objects', 'active', 'path']), currentPath, filterType ?? ''],
     queryFn: ({ pageParam }) =>
-      dataSource?.list(currentPath, { filterType, search: searchQuery || undefined, pageToken: pageParam }) ??
+      dataSource?.list(currentPath, { filterType, pageToken: pageParam }) ??
       listObjectsByPath(currentPath, pageParam, FILES_PAGE_SIZE, {
         type: filterType,
-        search: searchQuery || undefined,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
-    // While the search changes, the rows on screen stay, dimmed, until the new ones
-    // arrive. Opening another folder shows the loading state instead.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery && listKey.every((part, index) => previousQuery.queryKey[index] === part) ? previous : undefined,
   })
   // The listing of a path with no folder is empty, which would read as an empty
   // folder (issue #784). Children left under a missing folder by older writes
@@ -308,7 +292,7 @@ export function FileManager({
   const folderQuery = useQuery({
     queryKey: ['objects', 'folder', currentPath],
     queryFn: () => findFolderByPath(currentPath),
-    enabled: !dataSource && currentPath !== '' && !searching,
+    enabled: !dataSource && currentPath !== '',
   })
   const mutations = useFileMutations(currentPath)
   const conflict = useConflictResolver()
@@ -371,10 +355,10 @@ export function FileManager({
     mediaLibraryMutation.mutate,
   ])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: clear selection when the path or search changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear selection when path changes
   useEffect(() => {
     setRowSelection({})
-  }, [currentPath, searchQuery])
+  }, [currentPath])
 
   useEffect(() => {
     return () => {
@@ -395,26 +379,23 @@ export function FileManager({
 
   const handleOpen = useCallback(
     async (item: StorageObject) => {
-      // A search result can sit in any folder, so it opens from its own parent.
-      const folderPath = searching ? item.parent : currentPath
       if (item.dirtype !== DirType.FILE) {
-        navigateToPath(folderPath ? `${folderPath}/${item.name}` : item.name)
+        const newPath = currentPath ? `${currentPath}/${item.name}` : item.name
+        navigateToPath(newPath)
         return
       }
-      const listFolder = async (path: string) =>
-        (dataSource ? await dataSource.list(path, {}) : await listObjectsByPath(path, undefined, FILES_PAGE_SIZE)).items
       try {
         const [file, subtitles] = await Promise.all([
           resolvePreviewFile(item, dataSource?.getPreviewFile),
-          (searching ? listFolder(folderPath) : Promise.resolve(items)).then((siblings) =>
-            resolveSidecarSubtitles({
-              video: item,
-              folderPath,
-              siblings,
-              listFolder,
-              fromDataSource: dataSource?.getPreviewFile,
-            }),
-          ),
+          resolveSidecarSubtitles({
+            video: item,
+            folderPath: currentPath,
+            siblings: items,
+            listFolder: async (path) =>
+              (dataSource ? await dataSource.list(path, {}) : await listObjectsByPath(path, undefined, FILES_PAGE_SIZE))
+                .items,
+            fromDataSource: dataSource?.getPreviewFile,
+          }),
         ])
         if (!file) {
           toast.error(t('common.error'))
@@ -430,7 +411,7 @@ export function FileManager({
         toast.error(t('common.error'))
       }
     },
-    [currentPath, dataSource, items, musicPlayer, navigateToPath, searching, t],
+    [currentPath, dataSource, items, musicPlayer, navigateToPath, t],
   )
 
   const handleDownload = useCallback(
@@ -476,14 +457,9 @@ export function FileManager({
     [handleOpen, handleDownload, resolvedCapabilities, onDeleteItems, onCopyUrl, archiveMutation, mediaLibraryActions],
   )
 
-  const rootLabel = rootName ?? t('files.title')
   const columns = useMemo(
-    () =>
-      getColumns(handlers, t, {
-        selectionEnabled: resolvedCapabilities.selection,
-        locationOf: searching ? (item) => item.parent || rootLabel : undefined,
-      }),
-    [handlers, resolvedCapabilities.selection, t, searching, rootLabel],
+    () => getColumns(handlers, t, { selectionEnabled: resolvedCapabilities.selection }),
+    [handlers, resolvedCapabilities.selection, t],
   )
 
   const table = useReactTable({
@@ -655,7 +631,7 @@ export function FileManager({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [resolvedCapabilities.selection, selectedIds, table])
 
-  if (query.isLoading || (folderQuery.isLoading && !searching)) {
+  if (query.isLoading || folderQuery.isLoading) {
     return (
       <div className="flex items-center justify-center py-20 text-muted-foreground">
         <p>{t('common.loading')}</p>
@@ -697,7 +673,7 @@ export function FileManager({
     dropzoneRef.current?.openDirectoryDialog()
   }
 
-  const folderMissing = !searching && folderQuery.data === null && items.length === 0
+  const folderMissing = folderQuery.data === null && items.length === 0
   const canCreateFolder = resolvedCapabilities.createFolder && !folderMissing
   const canUpload = resolvedCapabilities.upload && !folderMissing
 
@@ -760,7 +736,6 @@ export function FileManager({
         <FilesToolbar
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          search={onSearchChange ? { value: searchText, onChange: setSearchText, active: searching } : undefined}
           selectedCount={selectedIds.length}
           totalItems={listFailed ? undefined : items.length}
           onBatchTrash={resolvedCapabilities.trash ? () => setDeleteTargetIds(selectedIds) : undefined}
@@ -784,42 +759,30 @@ export function FileManager({
               {t('files.folderNotFound.back', { name: rootName ?? t('files.title') })}
             </Button>
           </div>
-        ) : items.length === 0 && searching ? (
-          <div className="flex flex-col items-center justify-center gap-2 px-4 py-20 text-center text-muted-foreground">
-            <SearchX className="h-16 w-16" />
-            <p className="text-sm font-medium break-all text-foreground">
-              {t('files.noMatchTitle', { query: searchQuery })}
-            </p>
-            <p className="max-w-sm text-sm">{t('files.noMatchHint')}</p>
-            <Button variant="outline" size="sm" className="mt-2" onClick={() => setSearchText('')}>
-              {t('files.clearSearch')}
-            </Button>
-          </div>
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 py-20 text-muted-foreground">
             <FolderOpen className="h-16 w-16" />
             <p className="text-sm">{emptyStateLabel ?? t('files.emptyState')}</p>
           </div>
         ) : viewMode === 'list' ? (
-          <div aria-busy={query.isPlaceholderData} className={cn(query.isPlaceholderData && 'opacity-50')}>
-            <FilesTable
-              table={table}
-              handlers={handlers}
-              selectedIds={selectedIds}
-              dragAndDropEnabled={resolvedCapabilities.dragAndDrop}
-              selectionEnabled={resolvedCapabilities.selection}
-            />
-          </div>
+          <FilesTable
+            table={table}
+            handlers={handlers}
+            selectedIds={selectedIds}
+            currentPath={currentPath}
+            dragAndDropEnabled={resolvedCapabilities.dragAndDrop}
+            selectionEnabled={resolvedCapabilities.selection}
+          />
         ) : (
-          <div aria-busy={query.isPlaceholderData} className={cn('p-4', query.isPlaceholderData && 'opacity-50')}>
+          <div className="p-4">
             <FilesGrid
               table={table}
               handlers={handlers}
               selectedIds={selectedIds}
+              currentPath={currentPath}
               dragAndDropEnabled={resolvedCapabilities.dragAndDrop}
               selectionEnabled={resolvedCapabilities.selection}
               getThumbnailUrl={getThumbnailUrl}
-              locationOf={searching ? (item) => item.parent || rootLabel : undefined}
             />
           </div>
         )}
