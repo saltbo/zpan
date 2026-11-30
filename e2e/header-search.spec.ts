@@ -13,6 +13,8 @@ async function uploadFile(page: Page, name: string) {
 }
 
 async function openSearch(page: Page, how: 'bar' | 'keyboard') {
+  // The shortcut is listened for once the signed-in header has rendered.
+  await expect(page.getByTestId('global-search')).toBeVisible()
   if (how === 'bar') await page.getByTestId('global-search').click()
   else await page.keyboard.press('ControlOrMeta+K')
   const dialog = page.getByRole('dialog', { name: 'Search' })
@@ -29,6 +31,7 @@ test.describe('Header search @all', () => {
     await page.goto('/files?path=projects%2Flaunch')
     await uploadFile(page, 'quarterly-report.txt')
     await page.goto('/files')
+    await expect(page.getByRole('row', { name: /projects/ })).toBeVisible()
 
     // A file: its folder opens with the file selected, and the preview opens.
     let dialog = await openSearch(page, 'keyboard')
