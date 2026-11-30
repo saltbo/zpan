@@ -6,7 +6,7 @@ profile="$(mktemp "${TMPDIR:-/tmp}/zpan-cmd-coverage.XXXXXX")"
 filtered="$(mktemp "${TMPDIR:-/tmp}/zpan-cmd-coverage-filtered.XXXXXX")"
 trap 'rm -f "$profile" "$filtered"' EXIT
 
-go test ./... -coverprofile="$profile"
+go test ./... -coverprofile="$profile" "$@"
 grep -v 'internal/openapi/client\.gen\.go' "$profile" >"$filtered"
 
 coverage="$(go tool cover -func="$filtered" | awk '/^total:/ { sub(/%$/, "", $3); print $3 }')"

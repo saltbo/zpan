@@ -39,11 +39,11 @@ jobs:
           fi
       - name: Check go fix
         run: go fix -diff ./...
-      - name: Test with coverage threshold
-        run: bash scripts/test-coverage.sh
-      - name: Install live downloader engines
+      - name: Install downloader engines
         run: sudo apt-get update && sudo apt-get install -y aria2 qbittorrent-nox
         working-directory: .
+      - name: Test with coverage threshold
+        run: bash scripts/test-coverage.sh -v
       - name: Verify live downloads
         run: LIVE_DOWNLOAD_VERIFY=1 go test ./pkg/downloaders -run 'TestLive(DownloadThreeSourceTypes|QBittorrentDownloadTorrentURL)' -count=1 -v
 
