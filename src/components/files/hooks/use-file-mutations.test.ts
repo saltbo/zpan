@@ -1,6 +1,6 @@
 import { DirType } from '@shared/constants'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { copyObject, createObject, updateObject } from '@/lib/api'
+import { createObject, updateObject } from '@/lib/api'
 
 // useFileMutations is a React hook (useMutation wrappers) that cannot be invoked
 // outside a React render. We test the API functions it delegates to, verifying
@@ -10,7 +10,6 @@ import { copyObject, createObject, updateObject } from '@/lib/api'
 vi.mock('@/lib/api', () => ({
   updateObject: vi.fn(),
   createObject: vi.fn(),
-  copyObject: vi.fn(),
 }))
 
 function _makeResponse(body: unknown, ok = true): Response {
@@ -67,16 +66,6 @@ describe('useFileMutations — mutationFn API contracts', () => {
 
       const [payload] = vi.mocked(createObject).mock.calls[0] as [{ dirtype: number }]
       expect(payload.dirtype).toBe(1)
-    })
-  })
-
-  describe('copyMutation mutationFn → copyObject', () => {
-    it('calls copyObject with id and parent', async () => {
-      vi.mocked(copyObject).mockResolvedValueOnce({ id: 'copy-id' } as never)
-
-      await copyObject('original-id', 'dest-folder')
-
-      expect(copyObject).toHaveBeenCalledWith('original-id', 'dest-folder')
     })
   })
 })

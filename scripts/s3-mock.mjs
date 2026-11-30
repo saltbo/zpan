@@ -65,6 +65,20 @@ async function handleRequest(req, res) {
   }
 
   const objectKey = storageKey(bucket, key)
+  const copySource = req.headers['x-amz-copy-source']
+  if (req.method === 'PUT' && copySource) {
+    const source = objects.get(decodeURIComponent(String(copySource)).replace(/^\//, ''))
+    if (!source) {
+      res.writeHead(404, { 'Content-Type': 'application/xml' })
+      res.end('<Error><Code>NoSuchKey</Code></Error>')
+      return
+    }
+    objects.set(objectKey, { ...source })
+    res.writeHead(200, { 'Content-Type': 'application/xml' })
+    res.end(`<CopyObjectResult><ETag>${etag(source.body)}</ETag></CopyObjectResult>`)
+    return
+  }
+
   if (req.method === 'PUT') {
     const body = await readBody(req)
     objects.set(objectKey, {

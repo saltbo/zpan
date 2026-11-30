@@ -3,7 +3,7 @@ import type { ConflictStrategy } from '@shared/schemas'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { copyObject, createObject, updateObject } from '@/lib/api'
+import { createObject, updateObject } from '@/lib/api'
 
 export function useFileMutations(currentPath: string) {
   const { t } = useTranslation()
@@ -37,15 +37,5 @@ export function useFileMutations(currentPath: string) {
     },
   })
 
-  const copyMutation = useMutation({
-    mutationFn: ({ id, parent, onConflict }: { id: string; parent: string; onConflict?: ConflictStrategy }) =>
-      copyObject(id, parent, onConflict),
-    onSuccess: () => {
-      invalidate()
-      toast.success(t('files.copySuccess'))
-    },
-    onError: (err) => toast.error(err.message),
-  })
-
-  return { renameMutation, createFolderMutation, copyMutation, invalidate }
+  return { renameMutation, createFolderMutation, invalidate }
 }
