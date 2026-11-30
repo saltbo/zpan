@@ -711,6 +711,38 @@ describe('torrent fill edge cases', () => {
     expect(job.status).toBe('completed')
   })
 
+  it('fails a verify job whose queue send failed, and the retried completion queues one beside it [spec: background-jobs/unsent-job-fails]', async () => {
+    const { ctx, a } = await setup()
+    const dl = await downloader(ctx, a.userId)
+    const torrent = sampleTorrent()
+    await submit(ctx.app, a.headers, torrent.magnet)
+    const task = (await dl.poll())[0]
+    const root = await uploadTorrentTree(ctx.app, dl, task, torrent)
+    vi.spyOn(ctx.deps.jobQueue, 'dispatch').mockRejectedValueOnce(new Error('queue unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const complete = () =>
+      ctx.app.request(`/api/downloads/tasks/${task.id}`, {
+        method: 'PATCH',
+        headers: dl.headers,
+        body: JSON.stringify({ status: 'completed', resultObjectId: root }),
+      })
+
+    expect((await complete()).status).toBe(500)
+    expect(await torrentStatus(ctx.db, torrent.infoHash)).toMatchObject({ status: 'downloading' })
+    expect((await ctx.deps.backgroundJobs.activeSummary(a.orgId)).count).toBe(0)
+
+    expect((await complete()).status).toBe(200)
+    await waitForTorrent(ctx.db, torrent.infoHash, 'ready')
+    const jobs = await ctx.db.all<{ status: string; errorMessage: string | null }>(sql`
+      SELECT status, error_message AS errorMessage FROM background_jobs
+      WHERE type = 'torrent_verify' ORDER BY created_at, id
+    `)
+    expect(jobs.map((job) => [job.status, job.errorMessage]).sort()).toEqual([
+      ['completed', null],
+      ['failed', 'The job could not be queued'],
+    ])
+  })
+
   it('learns a torrent_url task’s infoHash from its report, then completes, joins, or uploads into the drive', async () => {
     const { ctx, a, b } = await setup()
     const dl = await downloader(ctx, a.userId)

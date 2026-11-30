@@ -56,3 +56,9 @@ Feature: Background jobs
     Given a job whose processing throws a non-domain error
     When it is run
     Then the error surfaces at the route boundary
+
+  @background-jobs/unsent-job-fails @api
+  Scenario: A job whose queue send fails is failed, not left queued
+    Given an archive job, a retry, or a torrent verification whose job is stored but whose queue send fails
+    When the request answers an error
+    Then the stored job is failed with the reason that it could not be queued, and it no longer counts as active

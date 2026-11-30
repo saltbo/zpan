@@ -456,6 +456,55 @@ describe('background jobs API', () => {
     })
   })
 
+  it('fails an archive job whose queue send failed so it stops counting as active [spec: background-jobs/unsent-job-fails]', async () => {
+    const { app, db, deps } = await createTestApp()
+    const headers = await authedHeaders(app, 'jobs-unsent@example.com')
+    const { orgId } = await getUserOrg(db, 'jobs-unsent@example.com')
+    vi.spyOn(deps.jobQueue, 'dispatch').mockRejectedValueOnce(new Error('queue unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await app.request('/api/background-jobs', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'archive_extract', matterId: 'unsent-zip' }),
+    })
+
+    expect(res.status).toBe(500)
+    const { items } = await createBackgroundJobRepo(db).list(orgId, { pageSize: 10 })
+    expect(items.map((job) => [job.type, job.status, job.errorMessage])).toEqual([
+      ['archive_extract', 'failed', 'The job could not be queued'],
+    ])
+    expect((await createBackgroundJobRepo(db).activeSummary(orgId)).count).toBe(0)
+  })
+
+  it('fails a retry whose queue send failed so it stops counting as active [spec: background-jobs/unsent-job-fails]', async () => {
+    const { app, db, deps } = await createTestApp()
+    const headers = await authedHeaders(app, 'jobs-unsent-retry@example.com')
+    const { orgId, userId } = await getUserOrg(db, 'jobs-unsent-retry@example.com')
+    const original = await createBackgroundJobRepo(db).create({
+      orgId,
+      userId,
+      type: 'archive_extract',
+      metadata: { type: 'archive_extract', matterId: 'unsent-zip' },
+      retryable: true,
+    })
+    await createBackgroundJobRepo(db).update(orgId, original.id, { status: 'failed', errorMessage: 'zip_crc_error' })
+    vi.spyOn(deps.jobQueue, 'dispatch').mockRejectedValueOnce(new Error('queue unavailable'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await app.request(`/api/background-jobs/${original.id}/retries`, { method: 'POST', headers })
+
+    expect(res.status).toBe(500)
+    const { items } = await createBackgroundJobRepo(db).list(orgId, { pageSize: 10 })
+    expect(
+      items.map((job) => [job.retriedFromJobId === original.id ? 'retry' : 'original', job.status, job.errorMessage]),
+    ).toEqual([
+      ['retry', 'failed', 'The job could not be queued'],
+      ['original', 'failed', 'zip_crc_error'],
+    ])
+    expect((await createBackgroundJobRepo(db).activeSummary(orgId)).count).toBe(0)
+  })
+
   it('lets non-domain service errors surface at the route boundary [spec: background-jobs/error-surfacing]', async () => {
     const { app, db } = await createTestApp()
     const headers = await authedHeaders(app, 'jobs-invalid-json@example.com')
