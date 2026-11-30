@@ -124,6 +124,7 @@ func TestQBittorrentConstructorAndMetadata(t *testing.T) {
 }
 
 func TestQBittorrentStartAndCheckErrors(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 	if err := (&QBittorrent{Managed: true}).Start(context.Background()); err == nil {
 		t.Fatal("expected missing binary error")
 	}
