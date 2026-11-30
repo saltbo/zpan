@@ -5,7 +5,9 @@ import {
   folderPathsOverlap,
   type MediaLibraryFile,
   mediaLibraryFeedItems,
+  mediaLibraryVideoStems,
   olderOverlappingLibrary,
+  parseSubtitleName,
   serializeMediaLibraryFeed,
   videoMimeType,
 } from './media-library'
@@ -201,5 +203,104 @@ describe('serializeMediaLibraryFeed', () => {
       file('Season 1', 'S01E01.mkv'),
     ])
     expect(item).toMatchObject({ title: 'S01E01.mkv', _media: { type: 'episode', title: '' } })
+  })
+})
+
+describe('parseSubtitleName', () => {
+  it.each([
+    ['Movie.srt', 'application/x-subrip', [{ stem: 'Movie' }]],
+    ['Movie.en.srt', 'application/x-subrip', [{ stem: 'Movie.en' }, { stem: 'Movie', language: 'en' }]],
+    ['Movie.zh-CN.ass', 'text/x-ass', [{ stem: 'Movie.zh-CN' }, { stem: 'Movie', language: 'zh-CN' }]],
+    ['Movie.chs.SSA', 'text/x-ssa', [{ stem: 'Movie.chs' }, { stem: 'Movie', language: 'chs' }]],
+    ['Movie.pt-BR.vtt', 'text/vtt', [{ stem: 'Movie.pt-BR' }, { stem: 'Movie', language: 'pt-BR' }]],
+    ['Movie.sub', 'text/x-microdvd', [{ stem: 'Movie' }]],
+    ['Show.S01E01.srt', 'application/x-subrip', [{ stem: 'Show.S01E01' }]],
+    ['Movie.2010.srt', 'application/x-subrip', [{ stem: 'Movie.2010' }]],
+    ['Movie.english.srt', 'application/x-subrip', [{ stem: 'Movie.english' }]],
+  ])('%s → %s', (name, mimeType, candidates) => {
+    expect(parseSubtitleName(name)).toEqual({ mimeType, candidates })
+  })
+
+  it.each(['Movie.mkv', 'notes.txt', 'srt', '.srt', 'Movie.idx'])('%s is not a subtitle', (name) => {
+    expect(parseSubtitleName(name)).toBeNull()
+  })
+})
+
+describe('mediaLibraryFeedItems with subtitles', () => {
+  const library = { folderPath: 'Movies', folderName: 'Movies' }
+  const video = (parent: string, name: string) => file(parent, name, { size: 5000 })
+  const subtitle = (parent: string, name: string, size = 30) => ({ parent, name, size })
+
+  it('lists the video stems of a page, skipping non-videos', () => {
+    expect(
+      mediaLibraryVideoStems([
+        video('Movies', 'Dune (2021).mkv'),
+        file('Movies', 'notes.txt'),
+        video('Movies/A', 'x.y.webm'),
+      ]),
+    ).toEqual([
+      { parent: 'Movies', stem: 'Dune (2021)' },
+      { parent: 'Movies/A', stem: 'x.y' },
+    ])
+  })
+
+  it('attaches each subtitle after its video, with a language when the name carries one [spec: media-library/subtitle-attachments]', () => {
+    const items = mediaLibraryFeedItems(
+      library,
+      [video('Movies', 'Dune (2021).mkv'), video('Movies/Shows', 'Show.S01E01.mp4')],
+      [
+        subtitle('Movies', 'Dune (2021).en.srt', 31),
+        subtitle('Movies', 'Dune (2021).srt', 32),
+        subtitle('Movies', 'Dune (2021).zh-CN.ass', 33),
+        subtitle('Movies/Shows', 'Show.S01E01.vtt', 34),
+      ],
+    )
+    expect(items.map((item) => item.attachments)).toEqual([
+      [
+        { url: 'Dune%20(2021).mkv', mime_type: 'video/x-matroska', size_in_bytes: 5000 },
+        { url: 'Dune%20(2021).en.srt', mime_type: 'application/x-subrip', size_in_bytes: 31, _language: 'en' },
+        { url: 'Dune%20(2021).srt', mime_type: 'application/x-subrip', size_in_bytes: 32 },
+        { url: 'Dune%20(2021).zh-CN.ass', mime_type: 'text/x-ass', size_in_bytes: 33, _language: 'zh-CN' },
+      ],
+      [
+        { url: 'Shows/Show.S01E01.mp4', mime_type: 'video/mp4', size_in_bytes: 5000 },
+        { url: 'Shows/Show.S01E01.vtt', mime_type: 'text/vtt', size_in_bytes: 34 },
+      ],
+    ])
+    expect(items.every((item) => mediaLibraryFeedSchema.shape.items.element.safeParse(item).success)).toBe(true)
+  })
+
+  it('gives a subtitle to the video whose stem it names most exactly, and to no other', () => {
+    const items = mediaLibraryFeedItems(
+      library,
+      [video('Movies', 'Movie.mkv'), video('Movies', 'Movie.en.mkv'), video('Movies/Other', 'Movie.mkv')],
+      [
+        subtitle('Movies', 'Movie.en.srt'),
+        subtitle('Movies', 'Movie.fr.srt'),
+        subtitle('Movies', 'Movie.Extras.srt'),
+        subtitle('Movies', 'Unrelated.srt'),
+        subtitle('Movies', 'Movie.en.txt'),
+      ],
+    )
+    expect(items.map((item) => item.attachments.map((a) => [a.url, a._language]))).toEqual([
+      [
+        ['Movie.mkv', undefined],
+        ['Movie.fr.srt', 'fr'],
+      ],
+      [
+        ['Movie.en.mkv', undefined],
+        ['Movie.en.srt', undefined],
+      ],
+      [['Other/Movie.mkv', undefined]],
+    ])
+  })
+
+  it('gives one subtitle to every video of the same stem in its folder', () => {
+    const items = mediaLibraryFeedItems(
+      library,
+      [video('Movies', 'Movie.avi'), video('Movies', 'Movie.mkv')],
+      [subtitle('Movies', 'Movie.srt')],
+    )
+    expect(items.map((item) => item.attachments.at(-1)?.url)).toEqual(['Movie.srt', 'Movie.srt'])
   })
 })

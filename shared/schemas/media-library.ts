@@ -57,6 +57,7 @@ export const mediaLibraryFeedItemSchema = z.object({
   // JSON Feed requires content_text or content_html; this is the library-relative path.
   content_text: z.string(),
   date_modified: z.string(),
+  // The video first, then the subtitles beside it.
   attachments: z
     .array(
       z.object({
@@ -64,9 +65,11 @@ export const mediaLibraryFeedItemSchema = z.object({
         url: z.string(),
         mime_type: z.string(),
         size_in_bytes: z.number().int(),
+        // A subtitle's language tag as its file name gives it, such as zh-CN in Movie.zh-CN.srt.
+        _language: z.string().optional(),
       }),
     )
-    .length(1),
+    .min(1),
   _media: mediaLibraryFeedMediaSchema,
 })
 

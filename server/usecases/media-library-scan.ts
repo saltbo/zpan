@@ -14,7 +14,9 @@ import {
   type MediaLibraryFeedSource,
   type MediaLibraryRoot,
   mediaLibraryFeedItems,
+  mediaLibraryVideoStems,
   olderOverlappingLibrary,
+  SUBTITLE_EXTENSIONS,
   serializeMediaLibraryFeed,
   VIDEO_EXTENSIONS,
 } from '../domain/media-library'
@@ -288,7 +290,8 @@ function indexVersion(index: Matter): string {
   return `${index.object}:${index.size ?? 0}:${index.updatedAt.getTime()}`
 }
 
-// Pages the library's videos into feed items as the caller pulls them, and
+// Pages the library's videos into feed items, each with the subtitles beside
+// it, as the caller pulls them, and
 // renews the scan lease on the way: listing or writing a large library can
 // outlast it.
 async function* feedItemPages(
@@ -305,7 +308,12 @@ async function* feedItemPages(
       after,
       limit: SCAN_PAGE_SIZE,
     })
-    const items = mediaLibraryFeedItems(source, files)
+    const subtitles = await deps.mediaLibraries.listSubtitleFiles(
+      orgId,
+      mediaLibraryVideoStems(files),
+      SUBTITLE_EXTENSIONS,
+    )
+    const items = mediaLibraryFeedItems(source, files, subtitles)
     fileCount += items.length
     if (page % LEASE_RENEWAL_PAGES === 0) {
       await deps.backgroundJobs.update(orgId, jobId, { progress: { fileCount, currentFilename: null } })

@@ -117,6 +117,8 @@ describe('media library scan memory', () => {
         listByOrg: vi.fn(async () => [library]),
         fingerprint: vi.fn(async () => '1:1:1:1'),
         recordScan: vi.fn(async () => {}),
+        // Not a vi.fn: recorded calls would keep every page's video stems alive.
+        listSubtitleFiles: async () => [],
         async listVideoFilesPage(
           _orgId: string,
           _path: string,

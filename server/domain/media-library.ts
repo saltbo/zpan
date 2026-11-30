@@ -54,6 +54,47 @@ export function videoMimeType(name: string, storedType: string): string | null {
   return dot > 0 ? (VIDEO_MIME_BY_EXTENSION[name.slice(dot + 1).toLowerCase()] ?? null) : null
 }
 
+// Subtitles beside a video: `<video stem>.<ext>` or `<video stem>.<language>.<ext>`.
+const SUBTITLE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  srt: 'application/x-subrip',
+  ass: 'text/x-ass',
+  ssa: 'text/x-ssa',
+  vtt: 'text/vtt',
+  sub: 'text/x-microdvd',
+}
+
+export const SUBTITLE_EXTENSIONS: readonly string[] = Object.keys(SUBTITLE_MIME_BY_EXTENSION)
+
+// A BCP 47-shaped tag such as en, chs, pt-BR or zh-Hans-CN.
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i
+
+// The name without its extension, which subtitles beside the video repeat.
+export function videoStem(name: string): string {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(0, dot) : name
+}
+
+export interface SubtitleName {
+  // The stems of the videos the subtitle may belong to, the more specific first.
+  candidates: ReadonlyArray<{ stem: string; language?: string }>
+  mimeType: string
+}
+
+// null when the name is not a subtitle. `Movie.en.srt` names the video stem
+// `Movie.en` without a language, or else `Movie` in `en`.
+export function parseSubtitleName(name: string): SubtitleName | null {
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0) return null
+  const mimeType = SUBTITLE_MIME_BY_EXTENSION[name.slice(dot + 1).toLowerCase()]
+  if (!mimeType) return null
+  const stem = name.slice(0, dot)
+  const candidates: Array<{ stem: string; language?: string }> = [{ stem }]
+  const tagDot = stem.lastIndexOf('.')
+  const language = stem.slice(tagDot + 1)
+  if (tagDot > 0 && LANGUAGE_TAG.test(language)) candidates.push({ stem: stem.slice(0, tagDot), language })
+  return { candidates, mimeType }
+}
+
 export function joinMatterPath(parent: string, name: string): string {
   return parent ? `${parent}/${name}` : name
 }
@@ -116,33 +157,75 @@ function libraryRelativePath(library: LibraryRoot, file: { parent: string; name:
   return joinMatterPath(file.parent, file.name).slice(library.folderPath.length + 1)
 }
 
-// The feed items for a page of files, in the same order; non-videos are dropped.
+export interface MediaLibrarySubtitleFile {
+  parent: string
+  name: string
+  size: number | null
+}
+
+type FeedAttachment = MediaLibraryFeedItem['attachments'][number]
+
+// Where to look for the subtitles of a page of files: each video's folder and stem.
+export function mediaLibraryVideoStems(files: readonly MediaLibraryFile[]): Array<{ parent: string; stem: string }> {
+  return files.flatMap((file) =>
+    videoMimeType(file.name, file.type) ? [{ parent: file.parent, stem: videoStem(file.name) }] : [],
+  )
+}
+
+// The feed items for a page of files, in the same order; non-videos are
+// dropped. Each subtitle in `subtitles` follows its video's own attachment, in
+// the order given, and belongs to the video whose stem it names most exactly.
 export function mediaLibraryFeedItems(
   library: LibraryRoot,
   files: readonly MediaLibraryFile[],
+  subtitles: readonly MediaLibrarySubtitleFile[] = [],
 ): MediaLibraryFeedItem[] {
-  return files.flatMap((file) => {
+  const items: MediaLibraryFeedItem[] = []
+  const byStem = new Map<string, MediaLibraryFeedItem[]>()
+  for (const file of files) {
     const mimeType = videoMimeType(file.name, file.type)
-    if (!mimeType) return []
-    const path = libraryRelativePath(library, file)
+    if (!mimeType) continue
     const media = libraryMediaInfo(library, file)
-    return [
-      {
-        id: file.id,
-        title: media.title || file.name,
-        content_text: path,
-        date_modified: file.updatedAt.toISOString(),
-        attachments: [
-          {
-            url: path.split('/').map(encodeURIComponent).join('/'),
-            mime_type: mimeType,
-            size_in_bytes: file.size ?? 0,
-          },
-        ],
-        _media: file.tmdb ? { ...media, tmdb: file.tmdb } : media,
-      },
-    ]
-  })
+    const item: MediaLibraryFeedItem = {
+      id: file.id,
+      title: media.title || file.name,
+      content_text: libraryRelativePath(library, file),
+      date_modified: file.updatedAt.toISOString(),
+      attachments: [attachment(library, file, mimeType)],
+      _media: file.tmdb ? { ...media, tmdb: file.tmdb } : media,
+    }
+    items.push(item)
+    const key = stemKey(file.parent, videoStem(file.name))
+    byStem.set(key, [...(byStem.get(key) ?? []), item])
+  }
+  for (const subtitle of subtitles) {
+    const parsed = parseSubtitleName(subtitle.name)
+    if (!parsed) continue
+    for (const { stem, language } of parsed.candidates) {
+      const videos = byStem.get(stemKey(subtitle.parent, stem))
+      if (!videos) continue
+      const extra = attachment(library, subtitle, parsed.mimeType)
+      for (const video of videos) video.attachments.push(language ? { ...extra, _language: language } : extra)
+      break
+    }
+  }
+  return items
+}
+
+function stemKey(parent: string, stem: string): string {
+  return `${parent}\0${stem}`
+}
+
+function attachment(
+  library: LibraryRoot,
+  file: { parent: string; name: string; size: number | null },
+  mimeType: string,
+): FeedAttachment {
+  return {
+    url: libraryRelativePath(library, file).split('/').map(encodeURIComponent).join('/'),
+    mime_type: mimeType,
+    size_in_bytes: file.size ?? 0,
+  }
 }
 
 // The feed as text chunks: the header, one chunk per non-empty page of items,
