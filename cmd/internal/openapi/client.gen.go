@@ -8718,6 +8718,9 @@ type ListWorkspaceTorrentsParams struct {
 type ListTrashObjectsParams struct {
 	PageSize  *int    `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 	PageToken *string `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+
+	// Search Only trashed items whose name contains this text, ignoring case.
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
 }
 
 // RestoreObjectJSONBody defines parameters for RestoreObject.
@@ -23789,6 +23792,18 @@ func NewListTrashObjectsRequest(server string, params *ListTrashObjectsParams) (
 		if params.PageToken != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "pageToken", *params.PageToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Search != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "search", *params.Search, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

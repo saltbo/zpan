@@ -17,12 +17,14 @@ function foldersFirstSort(rowA: Row<StorageObject>, rowB: Row<StorageObject>): n
 
 interface ColumnOptions {
   selectionEnabled?: boolean
+  // Set while searching: the folder each result is in, shown under its name.
+  locationOf?: (item: StorageObject) => string
 }
 
 export function getColumns(
   handlers: FileActionHandlers,
   t: (key: string) => string,
-  { selectionEnabled = true }: ColumnOptions = {},
+  { selectionEnabled = true, locationOf }: ColumnOptions = {},
 ): ColumnDef<StorageObject>[] {
   const columns: ColumnDef<StorageObject>[] = [
     ...(selectionEnabled
@@ -58,7 +60,16 @@ export function getColumns(
           onClick={() => handlers.onOpen(row.original)}
         >
           <FileIcon item={row.original} />
-          <span className="truncate font-medium">{row.original.name}</span>
+          {locationOf ? (
+            <span className="flex min-w-0 flex-col items-start text-left">
+              <span className="max-w-full truncate font-medium">{row.original.name}</span>
+              <span className="max-w-full truncate text-xs text-muted-foreground" title={locationOf(row.original)}>
+                {locationOf(row.original)}
+              </span>
+            </span>
+          ) : (
+            <span className="truncate font-medium">{row.original.name}</span>
+          )}
         </button>
       ),
       sortingFn: (rowA, rowB, columnId) => {

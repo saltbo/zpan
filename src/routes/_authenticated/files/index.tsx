@@ -1,20 +1,28 @@
-import { createFileRoute, useSearch } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
+import { z } from 'zod'
 import { FileManager } from '@/components/files/file-manager'
+import { textParam } from '@/lib/list-search'
 
-interface FilesSearch {
-  path?: string
-  type?: string
-}
+export const filesSearchSchema = z.object({
+  path: textParam,
+  type: textParam,
+  q: textParam,
+})
 
 export const Route = createFileRoute('/_authenticated/files/')({
-  validateSearch: (search: Record<string, unknown>): FilesSearch => ({
-    path: (search.path as string) || undefined,
-    type: (search.type as string) || undefined,
-  }),
+  validateSearch: filesSearchSchema,
   component: FilesPage,
 })
 
-function FilesPage() {
-  const { path, type } = useSearch({ from: '/_authenticated/files/' })
-  return <FileManager initialPath={path} filterType={type} />
+export function FilesPage() {
+  const { path, type, q } = useSearch({ from: '/_authenticated/files/' })
+  const navigate = useNavigate({ from: '/files/' })
+  return (
+    <FileManager
+      initialPath={path}
+      filterType={type}
+      search={q}
+      onSearchChange={(value) => navigate({ search: (prev) => ({ ...prev, q: value || undefined }), replace: true })}
+    />
+  )
 }
