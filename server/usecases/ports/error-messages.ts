@@ -109,6 +109,8 @@ export const ZH_ERROR_MESSAGES = {
   'Object is outside task authorization': '对象超出任务的授权范围',
   'Folder already has media metadata': '该文件夹已有媒体信息',
   'Show media belongs on a folder': '剧集媒体信息只能写在文件夹上',
+  'Media match not found': '未找到媒体匹配',
+  'Artwork must be an image in this workspace': '海报和背景图必须是此空间中的图片',
   'Video media belongs on a file': '视频媒体信息只能写在文件上',
   'Movie not found': '未找到该电影',
   'Show not found': '未找到该剧集',

@@ -399,6 +399,35 @@ describe('media libraries API', () => {
     expect(text).not.toContain('poster00000000000000000')
   })
 
+  it('publishes the tmdb id an editor sets, and drops it once they clear it, at the next sweep [spec: file-metadata/editor-match] [spec: file-metadata/editor-clear]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    const upload = await ctx.add('Movies', 'my-upload.mp4')
+    expect((await ctx.createLibrary(movies.id)).status).toBe(201)
+    await waitForScans(ctx.db, ctx.orgId)
+    const tmdbIds = async () => (await readIndex(ctx, 'Movies')).feed.items.map((item) => item._media?.tmdb)
+    // A write in the same second as the last fingerprint leaves it as it was
+    // (ADR 0015), so the rows are aged after each write, each time further.
+    let age = 0
+    const sweep = async () => {
+      age += 60
+      await ctx.db.run(sql`UPDATE matters SET updated_at = updated_at - ${age} WHERE org_id = ${ctx.orgId}`)
+      await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+      await waitForScans(ctx.db, ctx.orgId)
+    }
+    const url = `/api/objects/${upload.id}/metadata/media`
+
+    const match = { kind: 'movie', tmdb: { id: 45745, type: 'movie' }, title: 'Sintel', year: 2010 }
+    const put = await ctx.app.request(url, { method: 'PUT', headers: ctx.headers, body: JSON.stringify(match) })
+    expect(put.status).toBe(200)
+    await sweep()
+    expect(await tmdbIds()).toEqual([{ id: 45745, type: 'movie' }])
+
+    expect((await ctx.app.request(url, { method: 'DELETE', headers: ctx.headers })).status).toBe(204)
+    await sweep()
+    expect(await tmdbIds()).toEqual([undefined])
+  })
+
   it('offers no server-side scraping endpoints or settings [spec: media-library/no-server-scraping]', async () => {
     const site = await createTestApp()
     const admin = await adminHeaders(site.app)

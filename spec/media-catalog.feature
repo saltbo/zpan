@@ -36,3 +36,11 @@ Feature: Media catalog
     When the user types part of a title, or of an original title, into the search on Movies or TV Shows
     Then the list shows only the matching movies or shows from the whole workspace, newest first, paged
     And the search is kept in the URL, and no match shows that nothing matches the search
+
+  @media-catalog/edit-match @web
+  Scenario: A wrong or missing match is fixed where it shows
+    Given an editor of the workspace
+    When they open a movie, a show, or a video or folder in Files
+    Then they can match it to a TMDB title by its TMDB link, with its title, year, overview, poster and fanart, starting from the current match
+    And they can clear its match after confirming
+    And a viewer is offered neither

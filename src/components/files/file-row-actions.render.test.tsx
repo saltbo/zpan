@@ -25,6 +25,7 @@ vi.mock('lucide-react', () => ({
   EllipsisVertical: () => null,
   Eye: () => null,
   FileArchive: () => null,
+  Film: () => null,
   FolderInput: () => null,
   FolderOpen: () => null,
   Link: () => null,
@@ -292,6 +293,27 @@ describe('FileRowActions — component rendering', () => {
     expect(compressItem).toBeDefined()
     fireEvent.click(compressItem!)
     expect(onCompress).toHaveBeenCalledWith(item)
+  })
+
+  it('offers the media match on videos and folders only [spec: media-catalog/edit-match]', () => {
+    const onMediaMatch = vi.fn()
+    const labels = (item: StorageObject, handlers: Partial<FileActionHandlers> = { onMediaMatch }) => {
+      const view = render(<FileRowActions item={item} handlers={{ onOpen: vi.fn(), ...handlers }} />)
+      const items = view.getAllByRole('menuitem')
+      return { items, text: items.map((el) => el.textContent) }
+    }
+    const video = { ...makeObject(), name: 'bbb.mkv', type: 'video/x-matroska' }
+
+    const videoView = labels(video)
+    fireEvent.click(videoView.items.find((el) => el.textContent === 'mediaMatch.menuItem')!)
+    expect(onMediaMatch).toHaveBeenCalledWith(video)
+    cleanup()
+    expect(labels(makeObject(DirType.USER_FOLDER)).text).toContain('mediaMatch.menuItem')
+    cleanup()
+    expect(labels(makeObject()).text).not.toContain('mediaMatch.menuItem')
+    cleanup()
+    // A viewer's file manager passes no handler.
+    expect(labels(video, {}).text).not.toContain('mediaMatch.menuItem')
   })
 
   it('offers media library actions on folders only, following the folder state, with no metadata scraping [spec: media-library/no-server-scraping]', () => {

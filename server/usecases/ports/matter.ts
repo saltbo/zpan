@@ -201,6 +201,20 @@ export interface MatterRepo {
     media: MediaMetadata,
     options: { onlyIfAbsent: boolean },
   ): Promise<boolean>
+  /**
+   * An editor's correction of a live matter's `media`: sets it, or removes it
+   * when `media` is null, and bumps updatedAt. With `episodes`, the live
+   * episodes under `folderPath` whose series is `fromSeriesId` change in the
+   * same transaction: they move to `toSeriesId` keeping only their season and
+   * episode numbers, or lose their `media` when `toSeriesId` is null. Returns
+   * whether the matter was written.
+   */
+  correctMediaMetadata(
+    orgId: string,
+    id: string,
+    media: MediaMetadata | null,
+    episodes?: { folderPath: string; fromSeriesId: number; toSeriesId: number | null },
+  ): Promise<boolean>
   // Live matters whose media.kind is `kind`, newest first (createdAt, then id).
   // A search keeps those whose media title or original title contains it,
   // ignoring case.

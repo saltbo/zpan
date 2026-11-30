@@ -133,8 +133,9 @@ To rotate the shared preview password intentionally, run the same command with t
 
 The reviewer account holds a scraped movie (*Big Buck Bunny*) and a TV show with episodes (*ZPan Preview Series*),
 each with poster and fanart, under `Preview Media`. Check a Movies or TV change against them on the preview: the
-Movies and TV Shows pages, the movie sheet, and the show page with its seasons. Only a downloader can write media
-metadata, so if they are missing, recreate them through a preview:
+Movies and TV Shows pages, the movie sheet, and the show page with its seasons. They carry a downloader's scraped
+metadata and its sidecar images, which an editor's manual match cannot make, so if they are missing, recreate them
+through a preview:
 
 ```sh
 pnpm seed:preview-media --url https://<branch>-zpan.saltbo.workers.dev

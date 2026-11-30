@@ -12451,6 +12451,12 @@ type ClientInterface interface {
 	// GetObjectCreator request
 	GetObjectCreator(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteObjectMediaMetadata request
+	DeleteObjectMediaMetadata(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetObjectMediaMetadata request
+	GetObjectMediaMetadata(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReplaceObjectMediaMetadataWithBody request with any body
 	ReplaceObjectMediaMetadataWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -13931,6 +13937,30 @@ func (c *Client) CopyObject(ctx context.Context, id string, body CopyObjectJSONR
 
 func (c *Client) GetObjectCreator(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetObjectCreatorRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteObjectMediaMetadata(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteObjectMediaMetadataRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetObjectMediaMetadata(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetObjectMediaMetadataRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -18824,6 +18854,74 @@ func NewGetObjectCreatorRequest(server string, id string) (*http.Request, error)
 	}
 
 	operationPath := fmt.Sprintf("/api/objects/%s/creator", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteObjectMediaMetadataRequest generates requests for DeleteObjectMediaMetadata
+func NewDeleteObjectMediaMetadataRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/objects/%s/metadata/media", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetObjectMediaMetadataRequest generates requests for GetObjectMediaMetadata
+func NewGetObjectMediaMetadataRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/objects/%s/metadata/media", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24488,6 +24586,12 @@ type ClientWithResponsesInterface interface {
 	// GetObjectCreatorWithResponse request
 	GetObjectCreatorWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetObjectCreatorResponse, error)
 
+	// DeleteObjectMediaMetadataWithResponse request
+	DeleteObjectMediaMetadataWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteObjectMediaMetadataResponse, error)
+
+	// GetObjectMediaMetadataWithResponse request
+	GetObjectMediaMetadataWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetObjectMediaMetadataResponse, error)
+
 	// ReplaceObjectMediaMetadataWithBodyWithResponse request with any body
 	ReplaceObjectMediaMetadataWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceObjectMediaMetadataResponse, error)
 
@@ -27230,6 +27334,69 @@ func (r GetObjectCreatorResponse) ContentType() string {
 	return ""
 }
 
+type DeleteObjectMediaMetadataResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON403      *Error
+	JSON404      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteObjectMediaMetadataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteObjectMediaMetadataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteObjectMediaMetadataResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetObjectMediaMetadataResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *MediaMetadata
+	JSON403      *Error
+	JSON404      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetObjectMediaMetadataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetObjectMediaMetadataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetObjectMediaMetadataResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReplaceObjectMediaMetadataResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -27237,6 +27404,7 @@ type ReplaceObjectMediaMetadataResponse struct {
 	JSON403      *Error
 	JSON404      *Error
 	JSON409      *Error
+	JSON422      *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -31885,6 +32053,24 @@ func (c *ClientWithResponses) GetObjectCreatorWithResponse(ctx context.Context, 
 	return ParseGetObjectCreatorResponse(rsp)
 }
 
+// DeleteObjectMediaMetadataWithResponse request returning *DeleteObjectMediaMetadataResponse
+func (c *ClientWithResponses) DeleteObjectMediaMetadataWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteObjectMediaMetadataResponse, error) {
+	rsp, err := c.DeleteObjectMediaMetadata(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteObjectMediaMetadataResponse(rsp)
+}
+
+// GetObjectMediaMetadataWithResponse request returning *GetObjectMediaMetadataResponse
+func (c *ClientWithResponses) GetObjectMediaMetadataWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetObjectMediaMetadataResponse, error) {
+	rsp, err := c.GetObjectMediaMetadata(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetObjectMediaMetadataResponse(rsp)
+}
+
 // ReplaceObjectMediaMetadataWithBodyWithResponse request with arbitrary body returning *ReplaceObjectMediaMetadataResponse
 func (c *ClientWithResponses) ReplaceObjectMediaMetadataWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceObjectMediaMetadataResponse, error) {
 	rsp, err := c.ReplaceObjectMediaMetadataWithBody(ctx, id, contentType, body, reqEditors...)
@@ -36171,6 +36357,79 @@ func ParseGetObjectCreatorResponse(rsp *http.Response) (*GetObjectCreatorRespons
 	return response, nil
 }
 
+// ParseDeleteObjectMediaMetadataResponse parses an HTTP response from a DeleteObjectMediaMetadataWithResponse call
+func ParseDeleteObjectMediaMetadataResponse(rsp *http.Response) (*DeleteObjectMediaMetadataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteObjectMediaMetadataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetObjectMediaMetadataResponse parses an HTTP response from a GetObjectMediaMetadataWithResponse call
+func ParseGetObjectMediaMetadataResponse(rsp *http.Response) (*GetObjectMediaMetadataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetObjectMediaMetadataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MediaMetadata
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseReplaceObjectMediaMetadataResponse parses an HTTP response from a ReplaceObjectMediaMetadataWithResponse call
 func ParseReplaceObjectMediaMetadataResponse(rsp *http.Response) (*ReplaceObjectMediaMetadataResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -36212,6 +36471,13 @@ func ParseReplaceObjectMediaMetadataResponse(rsp *http.Response) (*ReplaceObject
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
 
 	}
 

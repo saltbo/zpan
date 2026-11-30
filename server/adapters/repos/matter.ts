@@ -1067,6 +1067,57 @@ export function createMatterRepo(db: Database): MatterRepo {
       return (results[0] as { id: string }[]).length > 0
     },
 
+    async correctMediaMetadata(orgId, id, media, episodes): Promise<boolean> {
+      const now = new Date()
+      const metadata =
+        media === null
+          ? sql`json_remove(${matters.metadata}, '$.media')`
+          : sql`json_set(COALESCE(${matters.metadata}, '{}'), '$.media', json(${JSON.stringify(media)}))`
+      const updateQuery = db
+        .update(matters)
+        .set({ metadata, updatedAt: now })
+        .where(and(eq(matters.id, id), eq(matters.orgId, orgId), ...liveConditions()))
+        .returning({ id: matters.id })
+      const writes: AtomicQuery[] = [updateQuery, ...matterChanges(orgId, [id], now, 'updated')]
+      if (episodes) {
+        const episodeMetadata =
+          episodes.toSeriesId === null
+            ? sql`json_remove(${matters.metadata}, '$.media')`
+            : sql`json_set(${matters.metadata}, '$.media', json_object(
+                'kind', 'episode',
+                'tmdb', json_object('id', ${episodes.toSeriesId}, 'type', 'tv'),
+                'season', ${matters.metadata} ->> '$.media.season',
+                'episode', ${matters.metadata} ->> '$.media.episode'
+              ))`
+        writes.push(
+          db
+            .update(matters)
+            .set({ metadata: episodeMetadata, updatedAt: now })
+            .where(
+              and(
+                eq(matters.orgId, orgId),
+                eq(matters.dirtype, DirType.FILE),
+                subtreeRange(episodes.folderPath),
+                sql`${matters.metadata} ->> '$.media.kind' = 'episode'`,
+                sql`${matters.metadata} ->> '$.media.tmdb.id' = ${episodes.fromSeriesId}`,
+                ...liveConditions(),
+              ),
+            ),
+          resourceChangeQuery(db, {
+            scopeType: 'organization',
+            scopeId: orgId,
+            resourceType: 'matter',
+            resourceId: '*',
+            changeType: 'upsert',
+            action: 'updated',
+            occurredAt: now,
+          }),
+        )
+      }
+      const results = await executeWriteTransactionWithResults(db, writes, [0])
+      return (results[0] as { id: string }[]).length > 0
+    },
+
     async listMediaPage(orgId, params) {
       const conditions = [
         eq(matters.orgId, orgId),

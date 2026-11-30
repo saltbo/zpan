@@ -1,13 +1,17 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, useParams } from '@tanstack/react-router'
-import { Tv } from 'lucide-react'
+import { createFileRoute, useNavigate, useParams } from '@tanstack/react-router'
+import { Pencil, Tv } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoadErrorAlert } from '@/components/errors/load-error-alert'
 import { PageHeader } from '@/components/layout/page-header'
 import { EpisodeList } from '@/components/media/episode-list'
+import { MediaMatchDialog, type MediaMatchTarget } from '@/components/media/media-match-dialog'
 import { Poster } from '@/components/media/poster-grid'
 import { useVideoPreview } from '@/components/media/use-video-preview'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { useWorkspaceRoleAtLeast } from '@/hooks/use-workspace-role'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
 import { getObject, getShow, listShowEpisodes, type Show } from '@/lib/api'
@@ -23,6 +27,9 @@ export function ShowPage() {
   const { showId } = useParams({ from: '/_authenticated/shows/$showId' })
   const queryClient = useQueryClient()
   const video = useVideoPreview()
+  const navigate = useNavigate()
+  const canEdit = useWorkspaceRoleAtLeast('editor')
+  const [matching, setMatching] = useState<MediaMatchTarget | null>(null)
 
   useServerEventSubscription(`show-page-${showId}`, ['matter'], () => {
     queryClient.invalidateQueries({ queryKey: ['media', 'shows', showId] })
@@ -60,7 +67,20 @@ export function ShowPage() {
         <LoadErrorAlert error={showQuery.error} onRetry={() => showQuery.refetch()} retrying={showQuery.isFetching} />
       ) : (
         <>
-          <ShowHero show={show} />
+          <ShowHero
+            show={show}
+            onEditMatch={
+              canEdit
+                ? () =>
+                    setMatching({
+                      id: show.id,
+                      name: show.path.slice(show.path.lastIndexOf('/') + 1),
+                      kind: 'tvshow',
+                      imageFolder: show.path,
+                    })
+                : undefined
+            }
+          />
           {episodesQuery.isLoading ? (
             <p className="py-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : episodesQuery.isError && !episodesQuery.data ? (
@@ -95,11 +115,16 @@ export function ShowPage() {
         </>
       )}
       {video.dialog}
+      <MediaMatchDialog
+        target={matching}
+        onOpenChange={(open) => !open && setMatching(null)}
+        onCleared={() => navigate({ to: '/shows' })}
+      />
     </div>
   )
 }
 
-function ShowHero({ show }: { show: Show }) {
+function ShowHero({ show, onEditMatch }: { show: Show; onEditMatch?: () => void }) {
   const { t } = useTranslation()
   const { media } = show
   // Fanart is fetched through the ordinary object download path when the
@@ -142,6 +167,14 @@ function ShowHero({ show }: { show: Show }) {
             </ul>
           )}
           {media.overview && <p className="max-w-3xl text-sm leading-relaxed">{media.overview}</p>}
+          {onEditMatch && (
+            <div>
+              <Button variant="outline" size="sm" onClick={onEditMatch}>
+                <Pencil />
+                {t('mediaMatch.edit')}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </section>

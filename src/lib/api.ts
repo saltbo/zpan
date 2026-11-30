@@ -24,6 +24,7 @@ import type {
   InviteCode,
   InviteCodeListItem,
   MediaLibrary,
+  MediaMetadata,
   MovieMediaMetadata,
   OAuthConsentContext,
   OAuthConsentResult,
@@ -663,6 +664,24 @@ export function listShowEpisodes(id: string, opts: { pageToken?: string; pageSiz
       },
     }),
   )
+}
+
+// The movie, show or episode match an object carries; null when it has none.
+export async function getMediaMatch(id: string): Promise<MediaMetadata | null> {
+  try {
+    return await unwrap<MediaMetadata>(objects[':id'].metadata.media.$get({ param: { id } }))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+export function setMediaMatch(id: string, media: MediaMetadata) {
+  return unwrap<MediaMetadata>(objects[':id'].metadata.media.$put({ param: { id }, json: media }))
+}
+
+export function clearMediaMatch(id: string) {
+  return discard(objects[':id'].metadata.media.$delete({ param: { id } }))
 }
 
 export async function listMediaLibraries(): Promise<MediaLibrary[]> {

@@ -1,7 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, type Episode, getObject, getShow, listShowEpisodes, type Show } from '@/lib/api'
+import {
+  ApiError,
+  type Episode,
+  getMediaMatch,
+  getObject,
+  getShow,
+  listObjectsByPath,
+  listShowEpisodes,
+  type Show,
+} from '@/lib/api'
 import { ShowPage } from './$showId'
 
 vi.mock('react-i18next', () => ({
@@ -13,10 +22,13 @@ vi.mock('react-i18next', () => ({
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: unknown) => options,
   useParams: () => ({ showId: 'show-1' }),
+  useNavigate: () => vi.fn(),
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/hooks/useServerEvents', () => ({ useServerEventSubscription: vi.fn() }))
+const role = vi.hoisted(() => ({ editor: false }))
+vi.mock('@/hooks/use-workspace-role', () => ({ useWorkspaceRoleAtLeast: () => role.editor }))
 vi.mock('@/components/layout/page-header', () => ({ PageHeader: () => null }))
 vi.mock('@/components/preview/file-preview-dialog', () => ({
   FilePreviewDialog: ({ file, open }: { file: { name: string; downloadUrl: string } | null; open: boolean }) =>
@@ -28,6 +40,8 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   getShow: vi.fn(),
   listShowEpisodes: vi.fn(),
   getObject: vi.fn(),
+  getMediaMatch: vi.fn(),
+  listObjectsByPath: vi.fn(),
 }))
 
 const show: Show = {
@@ -158,5 +172,30 @@ describe('Show page [spec: media-catalog/shows]', () => {
     expect(await screen.findByText('Show not found')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
     expect(await screen.findByRole('heading', { name: '绝命毒师' })).toBeTruthy()
+  })
+})
+
+describe('Show page match [spec: media-catalog/edit-match]', () => {
+  it('offers an editor to edit the match, and a viewer nothing', async () => {
+    vi.mocked(getShow).mockResolvedValue({ ...show, media: { ...show.media, fanart: undefined } })
+    vi.mocked(listShowEpisodes).mockResolvedValue({ items: [], nextPageToken: null })
+    vi.mocked(getMediaMatch).mockResolvedValue(show.media)
+    vi.mocked(listObjectsByPath).mockResolvedValue({ items: [], nextPageToken: null })
+
+    role.editor = false
+    renderPage()
+    await screen.findByRole('heading', { name: '绝命毒师' })
+    expect(screen.queryByRole('button', { name: 'mediaMatch.edit' })).toBeNull()
+    cleanup()
+
+    role.editor = true
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'mediaMatch.edit' }))
+    expect(await screen.findByLabelText('mediaMatch.tmdbLink')).toHaveProperty(
+      'value',
+      'https://www.themoviedb.org/tv/1396',
+    )
+    expect(listObjectsByPath).toHaveBeenCalledWith('TV/Breaking Bad (2008)', undefined, 100)
+    role.editor = false
   })
 })

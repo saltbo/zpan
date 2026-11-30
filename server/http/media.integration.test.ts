@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { S3Service } from '../adapters/gateways/s3.js'
 import { createMatterRepo } from '../adapters/repos/matter.js'
-import { adminHeaders, createTestApp } from '../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp } from '../test/setup.js'
 import { mintSiblingTaskUploadToken, mintTaskUploadContext } from '../test/task-upload.js'
 
 type TestApp = Awaited<ReturnType<typeof createTestApp>>['app']
@@ -148,7 +148,7 @@ describe('task media metadata [spec: file-metadata/task-write]', () => {
     expect(await metadataOf(db, videoId)).toMatchObject({ media: { title: 'Big Buck Bunny 2' } })
   })
 
-  it('refuses objects the task did not upload, objects outside its folder, and other callers', async () => {
+  it('refuses objects the task did not upload and objects outside its folder', async () => {
     const { app, db, uploadToken, orgId } = await setup()
     await insertMatter(db, orgId, { id: 'mine-not', name: 'user.mkv', parent: 'Movies' })
     await insertMatter(db, orgId, { id: 'elsewhere', name: 'x.mkv', parent: 'Elsewhere' })
@@ -157,14 +157,6 @@ describe('task media metadata [spec: file-metadata/task-write]', () => {
     expect((await putMedia(app, uploadToken, 'elsewhere', movie())).status).toBe(403)
     expect((await putMedia(app, uploadToken, 'missing-object', movie())).status).toBe(404)
     expect(await metadataOf(db, 'mine-not')).toBeNull()
-
-    const session = await adminHeaders(app)
-    const userRes = await app.request('/api/objects/mine-not/metadata/media', {
-      method: 'PUT',
-      headers: { ...session, 'Content-Type': 'application/json' },
-      body: JSON.stringify(movie()),
-    })
-    expect(userRes.status).toBe(403)
   })
 
   it('refuses a file another task of the same downloader uploaded into the shared folder', async () => {
@@ -206,6 +198,207 @@ describe('task media metadata [spec: file-metadata/task-write]', () => {
     // 8,000 CJK characters are 24 KB of UTF-8.
     const huge = movie({ overview: '中'.repeat(8000) })
     expect((await putMedia(app, uploadToken, videoId, huge)).status).toBe(400)
+  })
+})
+
+async function editorSetup() {
+  const ctx = await setup()
+  const headers = { ...(await adminHeaders(ctx.app)), 'Content-Type': 'application/json' }
+  const send = (method: 'GET' | 'PUT' | 'DELETE', id: string, body?: unknown) =>
+    ctx.app.request(`/api/objects/${id}/metadata/media`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  return { ...ctx, headers, send }
+}
+
+function show(overrides: Record<string, unknown> = {}) {
+  return { kind: 'tvshow', tmdb: { id: 1399, type: 'tv' }, title: 'Game of Thrones', year: 2011, ...overrides }
+}
+
+function seriesEpisode(seriesId: number, season: number, number: number) {
+  return {
+    kind: 'episode',
+    tmdb: { id: seriesId, type: 'tv' },
+    season,
+    episode: number,
+    title: `Episode ${number}`,
+    overview: 'Wrong show.',
+    aired: '2011-04-17',
+    still: 'still-image',
+  }
+}
+
+describe('editor media match [spec: file-metadata/editor-match]', () => {
+  it('sets a match on an unmatched upload and replaces a downloader match, with workspace images', async () => {
+    const { db, orgId, send } = await editorSetup()
+    await insertMatter(db, orgId, { id: 'folder', name: 'Sintel (2010)', folder: true })
+    await insertMatter(db, orgId, { id: 'uploaded', name: 'sintel.mkv', parent: 'Sintel (2010)' })
+    await insertMatter(db, orgId, { id: 'poster', name: 'poster.jpg', parent: 'Sintel (2010)', type: 'image/jpeg' })
+    await insertMatter(db, orgId, { id: 'scraped', name: 'bbb.mkv', metadata: { media: movie({ poster: 'x' }) } })
+    await db.run(sql`UPDATE matters SET updated_at = 1 WHERE id = 'uploaded'`)
+
+    const sintel = movie({ tmdb: { id: 45745, type: 'movie' }, title: 'Sintel', year: 2010, poster: 'poster' })
+    const res = await send('PUT', 'uploaded', sintel)
+    expect(res.status).toBe(200)
+    expect(await metadataOf(db, 'uploaded')).toEqual({ media: sintel })
+    // The library sweep sees the change through updated_at (ADR 0015).
+    expect(await updatedAtOf(db, 'uploaded')).toBeGreaterThan(1)
+    expect((await send('GET', 'uploaded')).status).toBe(200)
+
+    const replaced = movie({ tmdb: { id: 1, type: 'movie' }, title: 'Right Film' })
+    expect((await send('PUT', 'scraped', replaced)).status).toBe(200)
+    expect(await metadataOf(db, 'scraped')).toEqual({ media: replaced })
+
+    const movies = await (await send('GET', 'uploaded')).json()
+    expect(movies).toEqual(sintel)
+  })
+
+  it('refuses artwork that is not a live image in the workspace, and a kind that does not fit', async () => {
+    const { db, orgId, send } = await editorSetup()
+    await insertMatter(db, orgId, { id: 'video', name: 'v.mkv' })
+    await insertMatter(db, orgId, { id: 'other-video', name: 'w.mkv' })
+    await insertMatter(db, orgId, { id: 'gone', name: 'p.jpg', type: 'image/jpeg', trashedAt: 1 })
+    await insertMatter(db, 'another-org', { id: 'foreign', name: 'p.jpg', type: 'image/jpeg' })
+
+    for (const poster of ['other-video', 'gone', 'foreign', 'missing']) {
+      expect((await send('PUT', 'video', movie({ poster }))).status).toBe(422)
+    }
+    expect((await send('PUT', 'video', movie({ fanart: 'gone' }))).status).toBe(422)
+    expect((await send('PUT', 'video', show())).status).toBe(400)
+    expect(await metadataOf(db, 'video')).toBeNull()
+    expect((await send('PUT', 'missing', movie())).status).toBe(404)
+  })
+
+  it('keeps the match when a download task later joins the show folder', async () => {
+    const { app, db, orgId, send, uploadToken } = await editorSetup()
+    await insertMatter(db, orgId, { id: 'show-folder', name: 'Show (2011)', parent: 'Movies', folder: true })
+    expect((await send('PUT', 'show-folder', show())).status).toBe(200)
+
+    expect((await putMedia(app, uploadToken, 'show-folder', show({ tmdb: { id: 7, type: 'tv' } }))).status).toBe(409)
+    expect(await metadataOf(db, 'show-folder')).toEqual({ media: show() })
+  })
+})
+
+describe('editor clears a match [spec: file-metadata/editor-clear]', () => {
+  it('clears a movie match and leaves the file and its artwork', async () => {
+    const { db, orgId, send } = await editorSetup()
+    await insertMatter(db, orgId, { id: 'poster', name: 'p.jpg', type: 'image/jpeg' })
+    await insertMatter(db, orgId, { id: 'video', name: 'v.mkv', metadata: { media: movie({ poster: 'poster' }) } })
+    await db.run(sql`UPDATE matters SET updated_at = 1 WHERE id = 'video'`)
+
+    expect((await send('DELETE', 'video')).status).toBe(204)
+    expect(await metadataOf(db, 'video')).toEqual({})
+    expect(await updatedAtOf(db, 'video')).toBeGreaterThan(1)
+    expect((await send('GET', 'video')).status).toBe(404)
+    expect((await send('DELETE', 'video')).status).toBe(404)
+    const rows = await db.all(sql`SELECT id FROM matters WHERE id IN ('video', 'poster') AND trashed_at IS NULL`)
+    expect(rows).toHaveLength(2)
+  })
+})
+
+describe('show correction [spec: file-metadata/show-correction]', () => {
+  async function showWithEpisodes() {
+    const ctx = await editorSetup()
+    const { db, orgId } = ctx
+    await insertMatter(db, orgId, { id: 'show', name: 'Show (2011)', folder: true, metadata: { media: show() } })
+    await insertMatter(db, orgId, { id: 'season', name: 'Season 01', parent: 'Show (2011)', folder: true })
+    await insertMatter(db, orgId, {
+      id: 'e1',
+      name: 'e1.mkv',
+      parent: 'Show (2011)/Season 01',
+      metadata: { media: seriesEpisode(1399, 1, 1) },
+    })
+    await insertMatter(db, orgId, {
+      id: 'e2',
+      name: 'e2.mkv',
+      parent: 'Show (2011)',
+      metadata: { media: seriesEpisode(1399, 1, 2) },
+    })
+    // An episode of another series in the folder, and one of this series outside it, are left alone.
+    await insertMatter(db, orgId, {
+      id: 'stray',
+      name: 's.mkv',
+      parent: 'Show (2011)',
+      metadata: { media: seriesEpisode(5, 1, 1) },
+    })
+    await insertMatter(db, orgId, { id: 'outside', name: 'o.mkv', metadata: { media: seriesEpisode(1399, 1, 3) } })
+    return ctx
+  }
+
+  it('moves the episodes of the old series to the new one, keeping their numbers only', async () => {
+    const { db, send } = await showWithEpisodes()
+    const corrected = show({ tmdb: { id: 42, type: 'tv' }, title: 'Right Show' })
+
+    expect((await send('PUT', 'show', corrected)).status).toBe(200)
+    expect(await metadataOf(db, 'e1')).toEqual({
+      media: { kind: 'episode', tmdb: { id: 42, type: 'tv' }, season: 1, episode: 1 },
+    })
+    expect(await metadataOf(db, 'e2')).toEqual({
+      media: { kind: 'episode', tmdb: { id: 42, type: 'tv' }, season: 1, episode: 2 },
+    })
+    expect(await metadataOf(db, 'stray')).toEqual({ media: seriesEpisode(5, 1, 1) })
+    expect(await metadataOf(db, 'outside')).toEqual({ media: seriesEpisode(1399, 1, 3) })
+  })
+
+  it('leaves the episodes when only the title or year changes', async () => {
+    const { db, send } = await showWithEpisodes()
+    expect((await send('PUT', 'show', show({ title: 'Renamed', year: 2012 }))).status).toBe(200)
+    expect(await metadataOf(db, 'e1')).toEqual({ media: seriesEpisode(1399, 1, 1) })
+  })
+
+  it('clears the episodes of the series with the show', async () => {
+    const { db, send } = await showWithEpisodes()
+    expect((await send('DELETE', 'show')).status).toBe(204)
+    expect(await metadataOf(db, 'show')).toEqual({})
+    expect(await metadataOf(db, 'e1')).toEqual({})
+    expect(await metadataOf(db, 'e2')).toEqual({})
+    expect(await metadataOf(db, 'stray')).toEqual({ media: seriesEpisode(5, 1, 1) })
+    expect(await metadataOf(db, 'outside')).toEqual({ media: seriesEpisode(1399, 1, 3) })
+  })
+})
+
+describe('who may change a match [spec: file-metadata/editor-only]', () => {
+  it('refuses a viewer and a task token on an object its task did not upload', async () => {
+    const { app, db, orgId, uploadToken } = await setup()
+    const teamId = 'media-team'
+    await db.run(sql`
+      INSERT INTO organization (id, name, slug, metadata) VALUES (${teamId}, 'Media Team', ${teamId}, '{"type":"team"}')
+    `)
+    await insertMatter(db, teamId, { id: 'team-video', name: 'v.mkv', metadata: { media: movie() } })
+    await insertMatter(db, orgId, { id: 'user-video', name: 'u.mkv', parent: 'Movies', metadata: { media: movie() } })
+    const viewerEmail = 'media-viewer@example.com'
+    const viewerSession = await authedHeaders(app, viewerEmail)
+    await db.run(sql`
+      INSERT INTO member (id, organization_id, user_id, role)
+      SELECT 'media-team-viewer', ${teamId}, id, 'viewer' FROM user WHERE email = ${viewerEmail}
+    `)
+    const active = await app.request('/api/auth/organization/set-active', {
+      method: 'POST',
+      headers: { ...viewerSession, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organizationId: teamId }),
+    })
+    const cookie = active.headers
+      .getSetCookie()
+      .map((value) => value.split(';')[0])
+      .join('; ')
+    const viewer = { ...viewerSession, Cookie: cookie || viewerSession.Cookie, 'Content-Type': 'application/json' }
+    const url = '/api/objects/team-video/metadata/media'
+
+    expect((await app.request(url, { headers: viewer })).status).toBe(200)
+    expect(
+      (await app.request(url, { method: 'PUT', headers: viewer, body: JSON.stringify(movie({ title: 'X' })) })).status,
+    ).toBe(403)
+    expect((await app.request(url, { method: 'DELETE', headers: viewer })).status).toBe(403)
+    expect(await metadataOf(db, 'team-video')).toEqual({ media: movie() })
+
+    const task = { Authorization: `Bearer ${uploadToken}` }
+    expect((await putMedia(app, uploadToken, 'user-video', movie({ title: 'X' }))).status).toBe(403)
+    expect(
+      (await app.request('/api/objects/user-video/metadata/media', { method: 'DELETE', headers: task })).status,
+    ).toBe(403)
+    expect(await metadataOf(db, 'user-video')).toEqual({ media: movie() })
   })
 })
 
