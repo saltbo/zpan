@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { LoadErrorAlert } from '@/components/errors/load-error-alert'
 import { PageHeader, type PageHeaderItem } from '@/components/layout/page-header'
-import { MediaMatchDialog, type MediaMatchTarget } from '@/components/media/media-match-dialog'
+import { MediaMatchDialog, type MediaMatchTarget, mediaMatchTargetFor } from '@/components/media/media-match-dialog'
 import { isMusicPreviewFile } from '@/components/music/music-player-model'
 import { useMusicPlayer } from '@/components/music/music-player-provider'
 import type { PreviewFile } from '@/components/preview/file-preview-content'
@@ -458,16 +458,7 @@ export function FileManager({
         : undefined,
       mediaLibrary: mediaLibraryActions,
       onMediaMatch: resolvedCapabilities.mediaMatch
-        ? (item) => {
-            const isFolder = item.dirtype !== DirType.FILE
-            const path = item.parent ? `${item.parent}/${item.name}` : item.name
-            setMediaMatchTarget({
-              id: item.id,
-              name: item.name,
-              kind: isFolder ? 'tvshow' : 'movie',
-              imageFolder: isFolder ? path : item.parent,
-            })
-          }
+        ? (item) => setMediaMatchTarget(mediaMatchTargetFor(item))
         : undefined,
     }),
     [

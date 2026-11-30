@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearMediaMatch, getMediaMatch, listObjectsByPath, setMediaMatch } from '@/lib/api'
-import { buildMedia, MediaMatchDialog, type MediaMatchTarget } from './media-match-dialog'
+import { buildMedia, MediaMatchDialog, type MediaMatchTarget, mediaMatchTargetFor } from './media-match-dialog'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -96,6 +96,8 @@ describe('media match dialog [spec: media-catalog/edit-match]', () => {
 
     expect(await screen.findByText('mediaMatch.movieLinkInvalid')).toBeTruthy()
     expect(screen.getByText('mediaMatch.titleRequired')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('mediaMatch.year'), { target: { value: '08' } })
+    expect(screen.getByText('mediaMatch.yearInvalid')).toBeTruthy()
     expect(setMediaMatch).not.toHaveBeenCalled()
     // Nothing to clear on an unmatched video.
     expect(screen.queryByRole('button', { name: 'mediaMatch.clear' })).toBeNull()
@@ -140,6 +142,35 @@ describe('media match dialog [spec: media-catalog/edit-match]', () => {
       kind: 'tvshow',
       tmdb: { id: 1, type: 'tv' },
       title: 'Wrong Film',
+    })
+  })
+
+  it('shows why a clear failed and keeps the match', async () => {
+    images()
+    vi.mocked(getMediaMatch).mockResolvedValue(scraped)
+    vi.mocked(clearMediaMatch).mockRejectedValue(new Error('Forbidden'))
+    const { onCleared } = renderDialog(movieTarget)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'mediaMatch.clear' }))
+    fireEvent.click(screen.getByRole('button', { name: 'mediaMatch.clear' }))
+
+    expect(await screen.findByText('Forbidden')).toBeTruthy()
+    expect(onCleared).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
+    expect(await screen.findByLabelText('mediaMatch.tmdbLink')).toBeTruthy()
+  })
+
+  it('matches a Files video to a movie with the images beside it, and a folder to a show with its own', () => {
+    expect(mediaMatchTargetFor({ id: 'v', name: 'a.mkv', parent: 'Movies', dirtype: 0 })).toEqual({
+      id: 'v',
+      name: 'a.mkv',
+      kind: 'movie',
+      imageFolder: 'Movies',
+    })
+    expect(mediaMatchTargetFor({ id: 'f', name: 'Show', parent: 'TV', dirtype: 1 }).imageFolder).toBe('TV/Show')
+    expect(mediaMatchTargetFor({ id: 'f', name: 'Show', parent: '', dirtype: 1 })).toMatchObject({
+      kind: 'tvshow',
+      imageFolder: 'Show',
     })
   })
 })

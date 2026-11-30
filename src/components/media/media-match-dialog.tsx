@@ -1,3 +1,4 @@
+import { DirType } from '@shared/constants'
 import type { MediaMetadata } from '@shared/schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
@@ -35,6 +36,23 @@ interface MediaMatchDialogProps {
 }
 
 const NO_IMAGE = '__none__'
+
+// The match a Files entry takes: a folder a show, with its own images; a video
+// a movie, with the images beside it.
+export function mediaMatchTargetFor(item: {
+  id: string
+  name: string
+  parent: string
+  dirtype: number
+}): MediaMatchTarget {
+  const isFolder = item.dirtype !== DirType.FILE
+  return {
+    id: item.id,
+    name: item.name,
+    kind: isFolder ? 'tvshow' : 'movie',
+    imageFolder: isFolder ? (item.parent ? `${item.parent}/${item.name}` : item.name) : item.parent,
+  }
+}
 
 export function mediaMatchQueryKey(id: string) {
   return ['objects', id, 'media'] as const

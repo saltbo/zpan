@@ -1,7 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, getMediaMatch, getMovie, getObject, listMovies, listObjectsByPath, type Movie } from '@/lib/api'
+import {
+  ApiError,
+  clearMediaMatch,
+  getMediaMatch,
+  getMovie,
+  getObject,
+  listMovies,
+  listObjectsByPath,
+  type Movie,
+} from '@/lib/api'
 import { MoviesPage } from './index'
 
 type Search = { q?: string; movie?: string }
@@ -43,6 +52,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   getObject: vi.fn(),
   getMediaMatch: vi.fn(),
   listObjectsByPath: vi.fn(),
+  clearMediaMatch: vi.fn(),
 }))
 
 const bunny: Movie = {
@@ -282,6 +292,13 @@ describe('Movie sheet match [spec: media-catalog/edit-match]', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'mediaMatch.edit' }))
     expect(await screen.findByLabelText('mediaMatch.titleLabel')).toHaveProperty('value', 'Big Buck Bunny')
     expect(listObjectsByPath).toHaveBeenCalledWith('Movies/Big Buck Bunny (2008)', undefined, 100)
+
+    // Clearing the match closes the sheet, since the movie is gone.
+    vi.mocked(clearMediaMatch).mockResolvedValue(undefined)
+    fireEvent.click(screen.getByRole('button', { name: 'mediaMatch.clear' }))
+    fireEvent.click(screen.getByRole('button', { name: 'mediaMatch.clear' }))
+    await vi.waitFor(() => expect(clearMediaMatch).toHaveBeenCalledWith('video-1'))
+    await vi.waitFor(() => expect(search.movie).toBeUndefined())
     role.editor = false
   })
 })
