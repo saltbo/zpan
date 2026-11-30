@@ -1,12 +1,11 @@
 import { FREE_TEAM_LIMIT } from '@shared/constants'
 import { isPersonalOrgLike } from '@shared/org-slugs'
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Check, ChevronDown, Plus, Settings } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { CreateTeamDialog, TeamLimitDialog } from '@/components/team/create-team-dialog'
+import { useSwitchWorkspace } from '@/components/team/use-switch-workspace'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
   DropdownMenu,
@@ -19,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { useEntitlement } from '@/hooks/useEntitlement'
-import { setActive, useActiveOrganization, useListOrganizations } from '@/lib/auth-client'
+import { useActiveOrganization, useListOrganizations } from '@/lib/auth-client'
 import { getInitials } from '@/lib/format'
 
 type Organization = {
@@ -35,7 +34,7 @@ export function OrgSwitcher() {
   const { data: activeOrg } = useActiveOrganization()
   const { data: orgs, isPending: orgsLoading } = useListOrganizations()
   const { hasFeature } = useEntitlement()
-  const queryClient = useQueryClient()
+  const switchWorkspace = useSwitchWorkspace()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const [createOpen, setCreateOpen] = useState(false)
@@ -51,12 +50,7 @@ export function OrgSwitcher() {
   const displayName = isPersonal ? personalName : activeOrg?.name
 
   async function handleSwitch(org: Organization) {
-    const { error } = await setActive({ organizationId: org.id })
-    if (error) {
-      toast.error(error.message)
-      return
-    }
-    await queryClient.invalidateQueries({ queryKey: ['objects'] })
+    if (!(await switchWorkspace(org.id))) return
     const isWorkspaceSettings = /^\/teams\/[^/]+\/(activity|billing|ihost|members|settings)$/.test(pathname)
     if (isWorkspaceSettings) {
       navigate({ to: '/teams/$teamId/settings', params: { teamId: org.id } })

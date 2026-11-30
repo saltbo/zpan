@@ -76,6 +76,7 @@ function DraggableDroppableRow({
             setDragRef(node)
             if (isFolder) setDropRef(node)
           }}
+          data-object-id={item.id}
           data-state={row.getIsSelected() ? 'selected' : undefined}
           className={cn(isOver && 'bg-primary/5 ring-2 ring-primary', isDragging && 'opacity-40')}
           {...cleanAttributes}
@@ -99,7 +100,7 @@ function PlainRow({ row, handlers }: { row: Row<StorageObject>; handlers: FileAc
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <TableRow data-state={row.getIsSelected() ? 'selected' : undefined}>
+        <TableRow data-object-id={item.id} data-state={row.getIsSelected() ? 'selected' : undefined}>
           {row.getVisibleCells().map((cell) => (
             <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
               {flexRender(cell.column.columnDef.cell, cell.getContext())}
