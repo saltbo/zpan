@@ -32,6 +32,7 @@ import { useEntitlement } from '@/hooks/useEntitlement'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
 import {
+  copyObject,
   createBackgroundJob,
   createMediaLibrary,
   deleteMediaLibrary,
@@ -50,7 +51,7 @@ import { MediaLibraryRemoveDialog } from './dialogs/media-library-remove-dialog'
 import type { OperationProgressState } from './dialogs/operation-progress'
 import { DndWrapper } from './dnd-wrapper'
 import { FileDetailsSheet } from './file-details-sheet'
-import { FileManagerDialogs } from './file-manager-dialogs'
+import { FileManagerDialogs, type FolderPick } from './file-manager-dialogs'
 import { FilesGrid } from './files-grid'
 import { FilesTable } from './files-table'
 import { FilesToolbar } from './files-toolbar'
@@ -262,7 +263,7 @@ export function FileManager({
 
   const [renameTarget, setRenameTarget] = useState<StorageObject | null>(null)
   const [deleteTargetIds, setDeleteTargetIds] = useState<string[]>([])
-  const [moveTargetIds, setMoveTargetIds] = useState<string[]>([])
+  const [folderPick, setFolderPick] = useState<FolderPick | null>(null)
   const [showNewFolder, setShowNewFolder] = useState(false)
   const [shareTarget, setShareTarget] = useState<StorageObject | null>(null)
   const [transferTarget, setTransferTarget] = useState<StorageObject | null>(null)
@@ -436,16 +437,8 @@ export function FileManager({
       onRename: resolvedCapabilities.rename ? (item) => setRenameTarget(item) : undefined,
       onTrash: resolvedCapabilities.trash ? (item) => setDeleteTargetIds([item.id]) : undefined,
       onDelete: resolvedCapabilities.delete && onDeleteItems ? (item) => onDeleteItems([item.id]) : undefined,
-      onCopy: resolvedCapabilities.copy
-        ? (item) => {
-            const kind = item.dirtype === DirType.FILE ? 'file' : 'folder'
-            conflict.reset()
-            withConflictRetry(conflict.prompt, kind, (strategy) =>
-              mutations.copyMutation.mutateAsync({ id: item.id, parent: item.parent, onConflict: strategy }),
-            ).catch((err) => toast.error(err.message))
-          }
-        : undefined,
-      onMove: resolvedCapabilities.move ? (item) => setMoveTargetIds([item.id]) : undefined,
+      onCopy: resolvedCapabilities.copy ? (item) => setFolderPick({ mode: 'copy', ids: [item.id] }) : undefined,
+      onMove: resolvedCapabilities.move ? (item) => setFolderPick({ mode: 'move', ids: [item.id] }) : undefined,
       onTransfer: resolvedCapabilities.transfer ? (item) => setTransferTarget(item) : undefined,
       onDownload: handleDownload,
       onShare: resolvedCapabilities.share ? (item) => setShareTarget(item) : undefined,
@@ -461,18 +454,7 @@ export function FileManager({
         ? (item) => setMediaMatchTarget(mediaMatchTargetFor(item))
         : undefined,
     }),
-    [
-      handleOpen,
-      handleDownload,
-      resolvedCapabilities,
-      onDeleteItems,
-      onCopyUrl,
-      archiveMutation,
-      mediaLibraryActions,
-      mutations.copyMutation,
-      conflict.prompt,
-      conflict.reset,
-    ],
+    [handleOpen, handleDownload, resolvedCapabilities, onDeleteItems, onCopyUrl, archiveMutation, mediaLibraryActions],
   )
 
   const columns = useMemo(
@@ -578,8 +560,47 @@ export function FileManager({
   function dismissOperation() {
     setOperationState(null)
     if (deleteTargetIds.length > 0) setDeleteTargetIds([])
-    if (moveTargetIds.length > 0) setMoveTargetIds([])
+    if (folderPick) setFolderPick(null)
     setRowSelection({})
+  }
+
+  function handleFolderPickConfirm(targetPath: string) {
+    if (!folderPick) return
+    conflict.reset()
+    const { mode, ids } = folderPick
+    const showApplyToAll = ids.length > 1
+    const copyKind = (id: string) =>
+      items.find((item) => item.id === id)?.dirtype === DirType.FILE ? ('file' as const) : ('folder' as const)
+    // A copy's server default auto-renames on a clash; asking first offers keep both or replace, as a move does.
+    const run =
+      mode === 'copy'
+        ? (id: string) =>
+            withConflictRetry(
+              conflict.prompt,
+              copyKind(id),
+              (strategy) => copyObject(id, targetPath, strategy ?? 'fail'),
+              {
+                showApplyToAll,
+              },
+            )
+        : (id: string) =>
+            withConflictRetry(
+              conflict.prompt,
+              'file',
+              (strategy) => updateObject(id, { parent: targetPath, onConflict: strategy }),
+              { showApplyToAll },
+            )
+    runFileOperation(
+      t(mode === 'copy' ? 'files.copyTo' : 'files.moveTo'),
+      ids,
+      run,
+      t(mode === 'copy' ? 'files.copySuccess' : 'files.moveSuccess'),
+    )
+      .then(() => {
+        setFolderPick(null)
+        setRowSelection({})
+      })
+      .catch((err) => toast.error(err.message))
   }
 
   function handleDndDrop(fileIds: string[], targetFolderId: string) {
@@ -718,7 +739,8 @@ export function FileManager({
           selectedCount={selectedIds.length}
           totalItems={listFailed ? undefined : items.length}
           onBatchTrash={resolvedCapabilities.trash ? () => setDeleteTargetIds(selectedIds) : undefined}
-          onBatchMove={resolvedCapabilities.move ? () => setMoveTargetIds(selectedIds) : undefined}
+          onBatchMove={resolvedCapabilities.move ? () => setFolderPick({ mode: 'move', ids: selectedIds }) : undefined}
+          onBatchCopy={resolvedCapabilities.copy ? () => setFolderPick({ mode: 'copy', ids: selectedIds }) : undefined}
           onBatchCompress={resolvedCapabilities.archive ? handleBatchCompress : undefined}
           onClearSelection={resolvedCapabilities.selection ? () => setRowSelection({}) : undefined}
           onShare={resolvedCapabilities.share ? handleToolbarShare : undefined}
@@ -785,6 +807,7 @@ export function FileManager({
       resolvedCapabilities.createFolder ||
       resolvedCapabilities.trash ||
       resolvedCapabilities.move ||
+      resolvedCapabilities.copy ||
       resolvedCapabilities.share ? (
         <FileManagerDialogs
           renameTarget={renameTarget}
@@ -826,31 +849,10 @@ export function FileManager({
               .catch((err) => toast.error(err.message))
           }}
           deletePending={!!operationState}
-          moveTargetIds={moveTargetIds}
-          onMoveClose={() => setMoveTargetIds([])}
-          onMoveConfirm={(targetFolderId) => {
-            conflict.reset()
-            const ids = [...moveTargetIds]
-            runFileOperation(
-              t('files.moveTo'),
-              ids,
-              async (id) => {
-                await withConflictRetry(
-                  conflict.prompt,
-                  'file',
-                  (strategy) => updateObject(id, { parent: targetFolderId, onConflict: strategy }),
-                  { showApplyToAll: ids.length > 1 },
-                )
-              },
-              t('files.moveSuccess'),
-            )
-              .then(() => {
-                setMoveTargetIds([])
-                setRowSelection({})
-              })
-              .catch((err) => toast.error(err.message))
-          }}
-          movePending={!!operationState}
+          folderPick={folderPick}
+          onFolderPickClose={() => setFolderPick(null)}
+          onFolderPickConfirm={handleFolderPickConfirm}
+          folderPickPending={!!operationState}
           shareTarget={shareTarget}
           onShareClose={() => setShareTarget(null)}
           conflictDialogState={conflict.dialogState}

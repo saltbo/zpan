@@ -248,6 +248,14 @@ Feature: Objects
     When it is copied
     Then the folder tree is duplicated
 
+  @objects/copy-to-folder @web
+  Scenario: Copying asks where the copy goes
+    Given a file or folder, or several selected items, in the file browser
+    When the user copies them from an item's menu or from the selection toolbar
+    Then they pick the destination folder the same way as for a move
+    And the copies are created in that folder
+    And a name already taken there offers keeping both, or replacing a file
+
   @objects/create-conflict @api
   Scenario: A duplicate folder name conflicts
     Given an existing folder name
