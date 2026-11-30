@@ -51,6 +51,15 @@ function toMatterDTO(m: Matter): MatterDTO {
 
 const trashPageSchema = cursorPageSchema(matterSchema, 'TrashObjectPage')
 const idParam = z.object({ id: opaqueIdSchema })
+const listTrashQuerySchema = cursorPageQuerySchema.extend({
+  search: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .describe('Only trashed items whose name contains this text, ignoring case.')
+    .optional(),
+})
 
 const listTrashRoute = authRoute(
   { scopes: [AuthorizationScope.OBJECTS_READ], minTeamRole: 'viewer' },
@@ -60,7 +69,7 @@ const listTrashRoute = authRoute(
     tags: ['Trash'],
     method: 'get',
     path: '/objects',
-    request: { query: cursorPageQuerySchema },
+    request: { query: listTrashQuerySchema },
     responses: {
       200: jsonContent(trashPageSchema, 'Trashed objects (roots only)'),
       400: errorResponse('No active organization'),
@@ -127,12 +136,17 @@ const trash = app
     const orgId = c.get('orgId')
     if (!orgId) throw badRequest('No active organization')
     const query = c.req.valid('query')
-    const fingerprint = await pageQueryFingerprint({ orgId, pageSize: query.pageSize })
+    const fingerprint = await pageQueryFingerprint({ orgId, pageSize: query.pageSize, search: query.search ?? null })
     const after = await decodeOptionalPageToken(c.get('platform'), query.pageToken, {
       query: fingerprint,
       codec: trashCursorCodec,
     })
-    const result = await listTrashedObjects(c.get('deps'), { orgId, pageSize: query.pageSize, after })
+    const result = await listTrashedObjects(c.get('deps'), {
+      orgId,
+      pageSize: query.pageSize,
+      search: query.search,
+      after,
+    })
     return c.json(
       {
         items: result.result.items.map(toMatterDTO),

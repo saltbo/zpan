@@ -1,12 +1,15 @@
-import { Archive, Copy, Download, FolderInput, LayoutGrid, List, Share2, Trash2, X } from 'lucide-react'
+import { Archive, Copy, Download, FolderInput, LayoutGrid, List, Search, Share2, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { ViewMode } from './hooks/use-view-mode'
 
 interface FilesToolbarProps {
   viewMode: ViewMode
   onViewModeChange: (mode: ViewMode) => void
+  // The search field, when the list offers one. `active` is set once a search applies.
+  search?: { value: string; onChange: (value: string) => void; active: boolean }
   selectedCount: number
   // Undefined while the list has failed to load, so no count is claimed.
   totalItems?: number
@@ -22,6 +25,7 @@ interface FilesToolbarProps {
 export function FilesToolbar({
   viewMode,
   onViewModeChange,
+  search,
   selectedCount,
   totalItems,
   onBatchTrash,
@@ -87,10 +91,26 @@ export function FilesToolbar({
       data-testid="files-toolbar"
       className="flex items-center justify-between gap-2 border-b bg-background px-4 py-2"
     >
-      <span className="text-sm text-muted-foreground">
-        {totalItems !== undefined && t('files.count', { count: totalItems })}
-      </span>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        {search && (
+          <div className="relative w-full max-w-xs min-w-0">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={search.value}
+              onChange={(event) => search.onChange(event.target.value)}
+              placeholder={t('files.searchPlaceholder')}
+              aria-label={t('files.search')}
+              className="h-8 pl-8"
+            />
+          </div>
+        )}
+        <span className="shrink-0 text-sm text-muted-foreground">
+          {totalItems !== undefined &&
+            (search?.active ? t('files.searchCount', { count: totalItems }) : t('files.count', { count: totalItems }))}
+        </span>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
         <ToggleGroup
           type="single"
           variant="outline"

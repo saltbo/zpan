@@ -335,7 +335,8 @@ export function listObjectsByPath(
   const query: Record<string, string> = { path, pageSize: String(pageSize) }
   if (pageToken) query.pageToken = pageToken
   if (opts?.type) query.type = opts.type
-  if (opts?.search) query.search = opts.search
+  const search = opts?.search?.trim()
+  if (search) query.search = search
   if (opts?.orgId) query.orgId = opts.orgId
   return unwrap<CursorPage<ObjectListItem>>(objects.index.$get({ query }))
 }
@@ -445,12 +446,14 @@ export function transferObject(
 // ── Trash (the /objects grouping for trashed items) ──────────────────────────
 
 // Lists trashed objects, roots only (a trashed folder is one entry).
-export function listTrash(opts: { pageToken?: string; pageSize?: number } = {}) {
+export function listTrash(opts: { pageToken?: string; pageSize?: number; search?: string } = {}) {
+  const search = opts.search?.trim()
   return unwrap<CursorPage<StorageObject>>(
     trash.objects.$get({
       query: {
         pageSize: String(opts.pageSize ?? 20),
         ...(opts.pageToken ? { pageToken: opts.pageToken } : {}),
+        ...(search ? { search } : {}),
       },
     }),
   )

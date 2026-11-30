@@ -369,6 +369,55 @@ describe('Objects API', () => {
     expect(body.items.map((item) => item.id)).toEqual(['ReportsFolder'])
   })
 
+  it('GET /api/objects with a search covers every folder of the space [spec: file-search/whole-space]', async () => {
+    const { app, db } = await createTestApp()
+    const headers = await authedHeaders(app)
+    await insertStorage(db)
+    const orgId = await getOrgId(db)
+
+    await insertFolder(db, orgId, { id: 'Docs', name: 'Docs' })
+    await insertFolder(db, orgId, { id: 'Deep', name: 'Q3', parent: 'Docs' })
+    await insertFile(db, orgId, { id: 'RootReport', name: 'report-root.txt' })
+    await insertFile(db, orgId, { id: 'DeepReport', name: 'Annual REPORT.pdf', parent: 'Docs/Q3' })
+    await insertFolder(db, orgId, { id: 'ReportFolder', name: 'Reports', parent: 'Docs' })
+    await insertFile(db, orgId, { id: 'Other', name: 'notes.txt', parent: 'Docs' })
+    await insertFile(db, orgId, { id: 'Trashed', name: 'old-report.txt', parent: 'Docs', trashedAt: Date.now() })
+
+    // The path is ignored while searching: results come from every folder.
+    const res = await app.request('/api/objects?path=Docs&search=report', { headers })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { items: Array<{ id: string; parent: string }> }
+    expect(body.items.map((item) => item.id).sort()).toEqual(['DeepReport', 'ReportFolder', 'RootReport'])
+    expect(body.items.find((item) => item.id === 'DeepReport')?.parent).toBe('Docs/Q3')
+  })
+
+  it('GET /api/trash/objects with a search matches trashed items by name [spec: file-search/trash]', async () => {
+    const { app, db } = await createTestApp()
+    const headers = await authedHeaders(app)
+    await insertStorage(db)
+    const orgId = await getOrgId(db)
+    const trashedAt = Date.now()
+
+    await insertFile(db, orgId, { id: 'TrashedReport', name: 'Q3 Report.pdf', trashedAt })
+    await insertFolder(db, orgId, { id: 'TrashedFolder', name: 'reports', trashedAt })
+    await insertFile(db, orgId, { id: 'TrashedOther', name: 'photo.jpg', trashedAt })
+    await insertFile(db, orgId, { id: 'TrashedPercent', name: '100% done.txt', trashedAt })
+    await insertFile(db, orgId, { id: 'TrashedPlain', name: '1000 done.txt', trashedAt })
+    await insertFile(db, orgId, { id: 'LiveReport', name: 'live report.txt' })
+
+    const res = await app.request('/api/trash/objects?search=REPORT', { headers })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { items: Array<{ id: string }> }
+    expect(body.items.map((item) => item.id).sort()).toEqual(['TrashedFolder', 'TrashedReport'])
+
+    const literal = await app.request(`/api/trash/objects?search=${encodeURIComponent('0%')}`, { headers })
+    expect(((await literal.json()) as { items: Array<{ id: string }> }).items.map((item) => item.id)).toEqual([
+      'TrashedPercent',
+    ])
+    const underscore = await app.request('/api/trash/objects?search=_', { headers })
+    expect(((await underscore.json()) as { items: unknown[] }).items).toHaveLength(0)
+  })
+
   it('POST /api/objects creates a folder [spec: objects/create-folder]', async () => {
     const { app, db } = await createTestApp()
     const headers = await authedHeaders(app)

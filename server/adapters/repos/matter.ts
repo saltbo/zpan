@@ -68,6 +68,16 @@ function buildPath(parent: string, name: string): string {
   return parent ? `${parent}/${name}` : name
 }
 
+// A LIKE pattern for lowercase text containing `text`, with its wildcards escaped
+// so `%` and `_` match themselves. Pair it with `ESCAPE '\\'`.
+function containsPattern(text: string): string {
+  return `%${text.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`
+}
+
+function nameContains(text: string): SQL {
+  return sql`LOWER(${matters.name}) LIKE ${containsPattern(text)} ESCAPE '\\'`
+}
+
 function descendantParentCondition(folderPath: string): SQL {
   const prefix = `${folderPath}/`
   return sql`SUBSTR(${matters.parent}, 1, LENGTH(${prefix})) = ${prefix}`
@@ -977,6 +987,7 @@ export function createMatterRepo(db: Database): MatterRepo {
                   END
                 ) = ${matters.parent}
             )`,
+            opts.search ? nameContains(opts.search) : undefined,
             cursor,
           ),
         )
@@ -1125,7 +1136,7 @@ export function createMatterRepo(db: Database): MatterRepo {
         ...liveConditions(),
       ]
       if (params.search) {
-        const pattern = `%${params.search.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`
+        const pattern = containsPattern(params.search)
         conditions.push(sql`(
           LOWER(${matters.metadata} ->> '$.media.title') LIKE ${pattern} ESCAPE '\\'
           OR LOWER(COALESCE(${matters.metadata} ->> '$.media.originalTitle', '')) LIKE ${pattern} ESCAPE '\\'
