@@ -590,3 +590,26 @@ func TestWriteConfigOmitsTheDefaultTrackerListURL(t *testing.T) {
 		t.Fatalf("expected no tracker settings, got:\n%s", content)
 	}
 }
+
+// The compose files in deploy/ publish the streaming engine's port from this
+// variable, so it must reach downloader.stream.listen_port.
+func TestLoadReadsTheStreamListenPortFromTheEnvironment(t *testing.T) {
+	v := viper.New()
+	v.Set("server_url", "http://localhost:5173")
+	cfg, err := Load(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.StreamListenPort != 6882 {
+		t.Fatalf("expected default stream listen port 6882, got %d", cfg.StreamListenPort)
+	}
+
+	t.Setenv("ZPAN_DOWNLOADER_STREAM_LISTEN_PORT", "7000")
+	cfg, err = Load(viper.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.StreamListenPort != 7000 {
+		t.Fatalf("expected stream listen port 7000 from the environment, got %d", cfg.StreamListenPort)
+	}
+}
