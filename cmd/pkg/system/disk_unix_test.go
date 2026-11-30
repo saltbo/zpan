@@ -17,7 +17,7 @@ func TestFreeDiskBytesReportsPathFreeDisk(t *testing.T) {
 	// whose result leaves the bracket (space taken and given back mid-call)
 	// is retried; a wrong formula or path misses the bracket on every try.
 	var before, got, after int64
-	for attempt := 0; attempt < 20; attempt++ {
+	for range 20 {
 		before = availBytes(t, downloadDir)
 		var err error
 		got, err = FreeDiskBytes(downloadDir)
