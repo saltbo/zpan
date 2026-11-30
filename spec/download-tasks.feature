@@ -326,6 +326,12 @@ Feature: Remote download tasks
     When it adds a torrent
     Then the torrent announces to those trackers besides its own, and no list is fetched
 
+  @download-tasks/resumed-task-takes-current-trackers @downloader
+  Scenario: A resumed torrent announces to the tracker list configured now
+    Given a torrent task on the streaming engine started while the downloader had one tracker list
+    When the downloader restarts with another tracker list and the task resumes
+    Then the task announces to the torrent's own trackers and the new list only, and the .torrent file it keeps and reports lists only the torrent's own trackers
+
   @download-tasks/downloader-drain-uploads @downloader
   Scenario: A stopping downloader finishes its uploads before it exits
     Given a downloader uploading one finished download and still downloading another

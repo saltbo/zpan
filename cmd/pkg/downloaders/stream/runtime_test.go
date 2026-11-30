@@ -1,16 +1,21 @@
 package stream
 
 import (
+	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/metainfo"
 	"golang.org/x/time/rate"
 
 	"github.com/saltbo/zpan/internal/downloader"
+	"github.com/saltbo/zpan/pkg/downloaders/core"
 )
 
 type regionResolver struct{}
@@ -213,5 +218,88 @@ func TestEngineReportsAMagnetBeforeItsMetadataArrives(t *testing.T) {
 	runtime := engine.runtime(held.torrent, rates{download: 100})
 	if runtime.Phase != "metadata" || runtime.Files != nil || runtime.ETASeconds != nil || runtime.Torrent.InfoHash != sw.infoHash {
 		t.Fatalf("runtime = %+v", runtime)
+	}
+}
+
+// startTrackingEngine is an engine that announces to the trackers listed in
+// btTrackers, keeping its tasks under downloadDir.
+func startTrackingEngine(t *testing.T, downloadDir string, btTrackers string) *Engine {
+	t.Helper()
+	created, err := New(downloader.Config{DownloadDir: downloadDir, StateDir: t.TempDir(), StreamEnabled: true, BTTrackers: btTrackers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := created.(*Engine)
+	engine.configure = func(c *torrent.ClientConfig) {
+		offline(c)
+		c.DisableTrackers = false
+	}
+	if err := engine.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Stop(context.Background()) })
+	return engine
+}
+
+func announceURLs(t *testing.T, data []byte) []string {
+	t.Helper()
+	mi, err := metainfo.Load(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.Concat(mi.UpvertedAnnounceList()...)
+}
+
+// [spec: download-tasks/resumed-task-takes-current-trackers]
+func TestEngineResumesATaskWithTheCurrentTrackerList(t *testing.T) {
+	// Unreachable local trackers keep the test off the network.
+	const own, old, current = "udp://127.0.0.1:9/own", "udp://127.0.0.1:9/old", "udp://127.0.0.1:9/current"
+	sw := newSwarmAnnouncing(t, "episode", metainfo.AnnounceList{{own}})
+	downloadDir := t.TempDir()
+	task := listOnlyTask(sw.url)
+
+	first := startTrackingEngine(t, downloadDir, old)
+	if _, err := download(t, first, sw, task, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The kept and the reported .torrent list only the torrent's own trackers.
+	saved, err := os.ReadFile(filepath.Join(downloadDir, task.ID, core.MetadataFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := announceURLs(t, saved); !slices.Equal(got, []string{own}) {
+		t.Fatalf("saved .torrent trackers = %q, want only %q", got, own)
+	}
+	reported, err := first.TorrentMetadata(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := announceURLs(t, reported); !slices.Equal(got, []string{own}) {
+		t.Fatalf("reported .torrent trackers = %q, want only %q", got, own)
+	}
+	if err := first.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Restarted with another tracker list, the resumed task announces to its
+	// own trackers and that list, not the one it was first added with.
+	resumed := startTrackingEngine(t, downloadDir, current)
+	held, err := resumed.add(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var urls []string
+	for _, tracker := range resumed.runtime(held.torrent, rates{}).Trackers {
+		urls = append(urls, tracker.URL)
+	}
+	if want := []string{own, current}; !slices.Equal(urls, want) {
+		t.Fatalf("resumed trackers = %q, want %q", urls, want)
+	}
+	reported, err = resumed.TorrentMetadata(context.Background(), task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := announceURLs(t, reported); !slices.Equal(got, []string{own}) {
+		t.Fatalf("reported .torrent trackers after resume = %q, want only %q", got, own)
 	}
 }
