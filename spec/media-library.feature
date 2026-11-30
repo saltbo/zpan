@@ -3,8 +3,8 @@ Feature: Media libraries
   <folder>/library.json that WebDAV clients fetch conditionally instead of
   walking the folder tree. The index is also the library's on switch: removing
   the library deletes it, and deleting it turns the library off. A 10-minute
-  sweep rescans a library when its subtree fingerprint changes. Media libraries
-  are a Pro and Business feature.
+  sweep rescans a library when its subtree fingerprint or the library.json
+  format changes. Media libraries are a Pro and Business feature.
 
   @media-library/parse-filenames @domain
   Scenario: Video filenames are parsed into movie, episode, or unknown metadata
@@ -47,6 +47,13 @@ Feature: Media libraries
     Given a scanned media library
     When the sweep runs without changes, then after a video is added and another renamed
     Then only the changed state queues scans and the index is rewritten in place
+
+  @media-library/feed-format-rescan @api
+  Scenario: A new library.json format reaches every library at the next sweep
+    Given media libraries last scanned by a version of ZPan that wrote an older library.json format
+    When the sweep runs, and then runs again with nothing changed
+    Then the first sweep rescans each library once and rewrites only the indexes whose feed came out different
+    And the second sweep scans none of them
 
   @media-library/unchanged-index-kept @api
   Scenario: A scan that finds the same videos leaves the index untouched

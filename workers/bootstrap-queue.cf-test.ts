@@ -8,6 +8,7 @@ import { createBackgroundJobRepo } from '../server/adapters/repos/background-job
 import { createMatterRepo } from '../server/adapters/repos/matter'
 import { createMediaLibraryRepo } from '../server/adapters/repos/media-library'
 import { orgQuotaEntitlements, orgQuotas } from '../server/db/schema'
+import { mediaLibraryScanFingerprint } from '../server/domain/media-library'
 import { createCloudflarePlatform } from '../server/platform/cloudflare'
 import type { BackgroundJobMessage } from '../server/usecases/ports'
 import { generateId } from '../shared/ids'
@@ -158,7 +159,10 @@ describe('[CF] media library scans on the Workers queue', () => {
     expect(job).toMatchObject({ status: 'completed', errorMessage: null, progress: { fileCount: 2 } })
     expect(feed.items.map((item) => item.id)).toEqual([direct.id, nested.id])
     const stored = await createMediaLibraryRepo(db).get(orgId, library.id)
-    expect(stored).toMatchObject({ fingerprint: expect.stringMatching(/^2:/), scanning: false })
+    expect(stored).toMatchObject({
+      fingerprint: expect.stringMatching(new RegExp(`^${mediaLibraryScanFingerprint('2:')}`)),
+      scanning: false,
+    })
   })
 
   it('writes one feed with every video in folder-then-name order for a library larger than a listing page [spec: media-library/large-library-single-index]', async () => {

@@ -7,7 +7,7 @@ export interface MediaLibraryRecord {
   id: string
   orgId: string
   folderId: string
-  // Subtree fingerprint of the last successful scan or deterministic failure.
+  // mediaLibraryScanFingerprint of the last successful scan or deterministic failure.
   fingerprint: string | null
   lastScannedAt: Date | null
   // The feed the last scan wrote and the index version that write left; null

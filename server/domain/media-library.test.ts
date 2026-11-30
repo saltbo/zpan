@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   decideMediaLibrarySweep,
   folderPathsOverlap,
+  MEDIA_LIBRARY_FEED_FORMAT,
   type MediaLibraryFile,
   mediaLibraryFeedItems,
+  mediaLibraryScanFingerprint,
   mediaLibraryVideoStems,
   olderOverlappingLibrary,
   parseSubtitleName,
@@ -33,7 +35,7 @@ describe('decideMediaLibrarySweep', () => {
     folder: live,
     indexed: true,
     scanning: false,
-    fingerprint: '1:10:5:5',
+    fingerprint: mediaLibraryScanFingerprint('1:10:5:5'),
     subtreeFingerprint: '2:20:6:11',
   }
 
@@ -54,6 +56,16 @@ describe('decideMediaLibrarySweep', () => {
     ['the subtree is unchanged', { subtreeFingerprint: '1:10:5:5' }, { action: 'skip', reason: 'unchanged' }],
     ['the subtree changed', {}, { action: 'scan', folder: live }],
     ['the library was never scanned', { fingerprint: null }, { action: 'scan', folder: live }],
+    [
+      'the last scan wrote a previous feed format',
+      { fingerprint: '1:10:5:5', subtreeFingerprint: '1:10:5:5' },
+      { action: 'scan', folder: live },
+    ],
+    [
+      'the last scan wrote an older numbered feed format',
+      { fingerprint: `feed-${MEDIA_LIBRARY_FEED_FORMAT - 1}:1:10:5:5`, subtreeFingerprint: '1:10:5:5' },
+      { action: 'scan', folder: live },
+    ],
   ] as const)('decides when %s', (_label, facts, decision) => {
     expect(decideMediaLibrarySweep({ ...changed, ...facts })).toEqual(decision)
   })
