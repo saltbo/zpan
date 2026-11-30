@@ -1,3 +1,4 @@
+import type { StorageObject } from '@shared/types'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Trash2 } from 'lucide-react'
@@ -24,6 +25,7 @@ import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
 import { listTrash, purgeTrashObject, restoreObject } from '@/lib/api'
 import { runSequentialOperation } from '@/lib/sequential-operation'
+import { outermostTrashEntryIds } from '@/lib/trash-purge'
 
 export const Route = createFileRoute('/_authenticated/trash/')({
   component: TrashPage,
@@ -148,7 +150,9 @@ export function TrashPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (ids: string[]) => {
-      await runTrashPageOperation(t('trash.deletePermanently'), ids, (id) => purgeTrashObject(id))
+      const selected = new Set(ids)
+      const targets = outermostTrashEntryIds(items.filter((item) => selected.has(item.id)))
+      await runTrashPageOperation(t('trash.deletePermanently'), targets, (id) => purgeTrashObject(id))
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY })
@@ -167,14 +171,14 @@ export function TrashPage() {
     // Trash lists roots only, so emptying = looping DELETE over every root (each
     // does the recursive subtree purge backend-side). Paginate to collect them all.
     mutationFn: async () => {
-      const allIds: string[] = []
+      const entries: StorageObject[] = []
       let pageToken: string | undefined
       do {
         const res = await listTrash({ pageToken, pageSize: 100 })
-        allIds.push(...res.items.map((item) => item.id))
+        entries.push(...res.items)
         pageToken = res.nextPageToken ?? undefined
       } while (pageToken)
-      await runTrashPageOperation(t('trash.empty'), allIds, (id) => purgeTrashObject(id))
+      await runTrashPageOperation(t('trash.empty'), outermostTrashEntryIds(entries), (id) => purgeTrashObject(id))
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY })

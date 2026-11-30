@@ -206,6 +206,32 @@ Feature: Objects
     When trashed objects are listed
     Then trashed folder roots are returned nested under active parents
 
+  @objects/restore-folder-keeps-earlier-trashed @api
+  Scenario: Restoring a folder leaves an item trashed before it in the trash
+    Given a file trashed before the folder that holds it
+    When the folder is restored
+    Then the folder and what was trashed with it are active again
+    And the earlier-trashed file is still in the trash
+
+  @objects/list-trashed-earlier-child @api
+  Scenario: An item trashed before its folder keeps its own trash entry
+    Given a file trashed before the folder that holds it
+    When trashed objects are listed
+    Then the folder and the file are each listed
+
+  @objects/restore-into-trashed-folder @api
+  Scenario: An item restored while its folder is in the trash returns to the root
+    Given a file trashed before the folder that holds it
+    When the file alone is restored
+    Then it is active again at the root of the drive
+    And the folder stays in the trash
+
+  @objects/purge-folder-with-earlier-trashed @api
+  Scenario: Purging a folder also purges an item trashed before it, once
+    Given a file trashed before the folder that holds it
+    When the folder is permanently deleted, or the trash is emptied
+    Then the folder and the file are removed once and storage usage stays consistent
+
   @objects/purge-folder @api
   Scenario: A trashed folder is permanently deleted
     Given a trashed folder

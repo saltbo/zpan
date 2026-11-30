@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, listTrash } from '@/lib/api'
+import { ApiError, listTrash, purgeTrashObject } from '@/lib/api'
 import { TrashPage } from './index'
 
 vi.mock('react-i18next', () => ({
@@ -17,7 +17,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/hooks/useServerEvents', () => ({ useServerEventSubscription: vi.fn() }))
 
 vi.mock('@/components/layout/page-header', () => ({
-  PageHeader: () => null,
+  PageHeader: ({ actions }: { actions?: React.ReactNode }) => actions ?? null,
 }))
 
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -59,5 +59,35 @@ describe('Trash page load failure', () => {
     expect(await screen.findByText('trash.placeholder')).toBeTruthy()
     expect(screen.queryByText('common.loadError.title')).toBeNull()
     expect(listTrash).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Emptying the trash', () => {
+  it('purges a folder once and skips the entry it already holds [spec: objects/purge-folder-with-earlier-trashed]', async () => {
+    const entry = (id: string, name: string, parent: string, dirtype: number) => ({
+      id,
+      name,
+      parent,
+      dirtype,
+      size: 0,
+      type: dirtype === 0 ? 'text/plain' : 'folder',
+      trashedAt: 1,
+      createdAt: '2026-11-30T00:00:00Z',
+      updatedAt: '2026-11-30T00:00:00Z',
+    })
+    vi.mocked(listTrash).mockResolvedValue({
+      items: [entry('alpha', 'alpha', '', 1), entry('report', 'report.txt', 'alpha', 0)],
+      nextPageToken: null,
+    } as never)
+    vi.mocked(purgeTrashObject).mockResolvedValue(undefined as never)
+    renderPage()
+
+    expect(await screen.findByText('report.txt')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'trash.empty' })[0]!)
+    const buttons = await screen.findAllByRole('button', { name: 'trash.empty' })
+    fireEvent.click(buttons.at(-1)!)
+
+    await waitFor(() => expect(purgeTrashObject).toHaveBeenCalledTimes(1))
+    expect(purgeTrashObject).toHaveBeenCalledWith('alpha')
   })
 })
