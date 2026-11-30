@@ -1,6 +1,7 @@
 import type { StorageObject } from '@shared/types'
 import { useNavigate } from '@tanstack/react-router'
 import type { ComponentProps } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DeleteConfirmDialog } from './dialogs/delete-confirm-dialog'
 import { MoveDialog } from './dialogs/move-dialog'
@@ -9,6 +10,12 @@ import { NewFolderDialog } from './dialogs/new-folder-dialog'
 import { OperationProgress, type OperationProgressState } from './dialogs/operation-progress'
 import { RenameDialog } from './dialogs/rename-dialog'
 import { ShareDialog } from './dialogs/share-dialog'
+
+// The items a destination folder is being picked for, and what happens to them there.
+export interface FolderPick {
+  mode: 'move' | 'copy'
+  ids: string[]
+}
 
 interface FileManagerDialogsProps {
   renameTarget: StorageObject | null
@@ -26,10 +33,10 @@ interface FileManagerDialogsProps {
   onDeleteClose: () => void
   onDeleteConfirm: () => void
   deletePending: boolean
-  moveTargetIds: string[]
-  onMoveClose: () => void
-  onMoveConfirm: (targetFolderId: string) => void
-  movePending: boolean
+  folderPick: FolderPick | null
+  onFolderPickClose: () => void
+  onFolderPickConfirm: (targetPath: string) => void
+  folderPickPending: boolean
   shareTarget: StorageObject | null
   onShareClose: () => void
   conflictDialogState: ComponentProps<typeof NameConflictDialog>
@@ -37,6 +44,8 @@ interface FileManagerDialogsProps {
 
 export function FileManagerDialogs(props: FileManagerDialogsProps) {
   const navigate = useNavigate()
+  const { t } = useTranslation()
+  const pick = props.folderPick
   return (
     <>
       <RenameDialog
@@ -72,19 +81,21 @@ export function FileManagerDialogs(props: FileManagerDialogsProps) {
       />
 
       <MoveDialog
-        open={props.moveTargetIds.length > 0}
+        open={!!pick}
         onOpenChange={(open) => {
-          if (!open) props.onMoveClose()
+          if (!open) props.onFolderPickClose()
         }}
-        onConfirm={props.onMoveConfirm}
-        isPending={props.movePending}
-        excludeIds={props.moveTargetIds}
-        operation={props.moveTargetIds.length > 0 ? props.operation : null}
+        onConfirm={props.onFolderPickConfirm}
+        isPending={props.folderPickPending}
+        excludeIds={pick?.ids ?? []}
+        title={pick?.mode === 'copy' ? t('files.copyTo') : undefined}
+        confirmLabel={pick?.mode === 'copy' ? t('files.copyHere') : undefined}
+        operation={pick ? props.operation : null}
         onCancelOperation={props.onOperationCancel}
         onDismissOperation={props.onOperationDismiss}
       />
 
-      <Dialog open={!!props.operation && props.deleteTargetIds.length === 0 && props.moveTargetIds.length === 0}>
+      <Dialog open={!!props.operation && props.deleteTargetIds.length === 0 && !pick}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{props.operation?.title}</DialogTitle>

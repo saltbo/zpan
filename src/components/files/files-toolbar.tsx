@@ -33,7 +33,8 @@ export function FilesToolbar({
   onShare,
 }: FilesToolbarProps) {
   const { t } = useTranslation()
-  const selectionActive = selectedCount > 0 && !!(onBatchMove || onBatchTrash || onBatchCompress || onClearSelection)
+  const selectionActive =
+    selectedCount > 0 && !!(onBatchMove || onBatchCopy || onBatchTrash || onBatchCompress || onClearSelection)
 
   if (selectionActive) {
     return (
