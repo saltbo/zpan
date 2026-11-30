@@ -10,21 +10,35 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func TestFreeDiskBytesReportsPathFreeDiskExactly(t *testing.T) {
+func TestFreeDiskBytesReportsPathFreeDisk(t *testing.T) {
 	downloadDir := t.TempDir()
-	var stat unix.Statfs_t
-	if err := unix.Statfs(downloadDir, &stat); err != nil {
-		t.Fatalf("statfs %s: %v", downloadDir, err)
+	// Other writers on the same filesystem move Bavail between any two reads,
+	// so FreeDiskBytes is bracketed by a statfs before and after it. A run
+	// whose result leaves the bracket (space taken and given back mid-call)
+	// is retried; a wrong formula or path misses the bracket on every try.
+	var before, got, after int64
+	for attempt := 0; attempt < 20; attempt++ {
+		before = availBytes(t, downloadDir)
+		var err error
+		got, err = FreeDiskBytes(downloadDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after = availBytes(t, downloadDir)
+		if min(before, after) <= got && got <= max(before, after) {
+			return
+		}
 	}
-	want := int64(stat.Bavail) * int64(stat.Bsize)
+	t.Fatalf("expected free disk between %d and %d, got %d", before, after, got)
+}
 
-	got, err := FreeDiskBytes(downloadDir)
-	if err != nil {
-		t.Fatal(err)
+func availBytes(t *testing.T, path string) int64 {
+	t.Helper()
+	var stat unix.Statfs_t
+	if err := unix.Statfs(path, &stat); err != nil {
+		t.Fatalf("statfs %s: %v", path, err)
 	}
-	if got != want {
-		t.Fatalf("expected free disk %d, got %d", want, got)
-	}
+	return int64(stat.Bavail) * int64(stat.Bsize)
 }
 
 func TestExistingStatPathFallsBackToExistingParent(t *testing.T) {
