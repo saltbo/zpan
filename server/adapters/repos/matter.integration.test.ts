@@ -505,6 +505,10 @@ describe('updateMatter', () => {
 
 // ─── listTrashedRoots ─────────────────────────────────────────────────────────
 
+// One deletion stamps every row it trashes with the same trashedAt, and
+// listTrashedRoots groups rows by it, so fixtures never take it from the clock.
+const DELETED_AT = 1_700_000_000_000
+
 async function insertTrashedMatter(
   db: TestDb,
   orgId: string,
@@ -520,8 +524,8 @@ async function insertTrashedMatter(
   },
 ) {
   const now = Date.now()
-  const trashedAt = opts.trashedAt ?? now
-  const createdAt = opts.createdAt ?? now
+  const trashedAt = opts.trashedAt ?? DELETED_AT
+  const createdAt = opts.createdAt ?? DELETED_AT
   await db.run(sql`
     INSERT INTO matters (id, org_id, alias, name, type, size, dirtype, parent, object, storage_id, status, trashed_at, created_at, updated_at)
     VALUES (${opts.id}, ${orgId}, ${opts.alias}, ${opts.name}, 'text/plain', 0, ${opts.dirtype}, ${opts.parent}, '', ${opts.storageId}, 'active', ${trashedAt}, ${createdAt}, ${now})
@@ -542,6 +546,7 @@ describe('listTrashedRoots', () => {
       parent: '',
       dirtype: 1,
       storageId,
+      trashedAt: DELETED_AT,
     })
     await insertTrashedMatter(db, orgId, {
       id: 'file-in-a',
@@ -550,6 +555,7 @@ describe('listTrashedRoots', () => {
       parent: 'A',
       dirtype: 0,
       storageId,
+      trashedAt: DELETED_AT,
     })
 
     const roots = await listTrashedRoots(db, orgId)
@@ -570,6 +576,7 @@ describe('listTrashedRoots', () => {
       parent: '',
       dirtype: 1,
       storageId,
+      trashedAt: DELETED_AT,
     })
     await insertTrashedMatter(db, orgId, {
       id: 'file-in-b',
@@ -578,6 +585,7 @@ describe('listTrashedRoots', () => {
       parent: 'B',
       dirtype: 0,
       storageId,
+      trashedAt: DELETED_AT,
     })
 
     const roots = await listTrashedRoots(db, orgId)
@@ -669,6 +677,7 @@ describe('listTrashedRoots', () => {
       parent: 'Docs',
       dirtype: 1,
       storageId,
+      trashedAt: DELETED_AT,
     })
     await insertTrashedMatter(db, orgId, {
       id: 'file-in-archive',
@@ -677,6 +686,7 @@ describe('listTrashedRoots', () => {
       parent: 'Docs/Archive',
       dirtype: 0,
       storageId,
+      trashedAt: DELETED_AT,
     })
 
     const roots = await listTrashedRoots(db, orgId)
