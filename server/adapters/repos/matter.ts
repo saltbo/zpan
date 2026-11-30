@@ -952,9 +952,10 @@ export function createMatterRepo(db: Database): MatterRepo {
 
       // A row is a root unless its parent was trashed by the same deletion; an
       // item trashed before its folder keeps its own entry (#864).
-      const trashedAtByPath = new Map(all.map((m) => [buildPath(m.parent, m.name), m.trashedAt]))
+      // Keyed by path and trashedAt: two folders trashed at the same path are two deletions.
+      const trashedKeys = new Set(all.map((m) => `${m.trashedAt}:${buildPath(m.parent, m.name)}`))
       return all
-        .filter((m) => trashedAtByPath.get(m.parent) !== m.trashedAt)
+        .filter((m) => !trashedKeys.has(`${m.trashedAt}:${m.parent}`))
         .sort((a, b) => {
           const aTrashedAt = a.trashedAt ?? 0
           const bTrashedAt = b.trashedAt ?? 0

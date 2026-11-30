@@ -149,6 +149,28 @@ describe('an item trashed before its folder', () => {
     await expectStorageUsageConsistent(db, orgId, 'restore trashed subfolder to root')
   })
 
+  it('is not listed apart from its folder when another folder of the same path is trashed', async () => {
+    const { orgId, matter, alpha, report, kept } = await setup()
+    await matter.trash(orgId, alpha.id)
+    const again = await matter.create({
+      orgId,
+      name: 'alpha',
+      type: 'folder',
+      size: 0,
+      dirtype: DirType.USER_FOLDER,
+      parent: '',
+      object: '',
+      storageId: 'storage-1',
+      status: ObjectStatus.ACTIVE,
+    })
+    await matter.trash(orgId, again.id)
+
+    const roots = (await matter.listTrashedRoots(orgId)).map((m) => m.id)
+    expect(roots.sort()).toEqual([alpha.id, again.id].sort())
+    expect(roots).not.toContain(report.id)
+    expect(roots).not.toContain(kept.id)
+  })
+
   it('is purged exactly once with its folder [spec: objects/purge-folder-with-earlier-trashed]', async () => {
     const { db, orgId, matter, alpha, report, kept } = await setup()
     await matter.trash(orgId, report.id)
