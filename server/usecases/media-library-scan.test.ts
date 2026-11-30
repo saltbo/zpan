@@ -1,6 +1,7 @@
 import { DirType } from '@shared/constants'
 import type { BackgroundJob } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
+import { mediaLibraryScanFingerprint } from '../domain/media-library'
 import type { Deps } from './deps'
 import { processMediaLibraryScan } from './media-library-scan'
 import type { Matter, MediaLibraryState } from './ports'
@@ -121,7 +122,9 @@ describe('processMediaLibraryScan', () => {
     const [[, written]] = deps.s3.putObject.mock.calls
     expect(deps.s3.deleteObject.mock.calls).toEqual([[{ id: 'storage-1' }, written]])
     expect(deps.matter.applyUpload).not.toHaveBeenCalled()
-    expect(deps.mediaLibraries.recordScan).toHaveBeenCalledWith('org-1', 'lib-1', { fingerprint: '3:30:100:300' })
+    expect(deps.mediaLibraries.recordScan).toHaveBeenCalledWith('org-1', 'lib-1', {
+      fingerprint: mediaLibraryScanFingerprint('3:30:100:300'),
+    })
   })
 
   it('drops the library and fails the job when its folder was purged', async () => {

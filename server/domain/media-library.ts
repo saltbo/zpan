@@ -253,6 +253,19 @@ export async function* serializeMediaLibraryFeed(
   yield shell.slice(-2)
 }
 
+// The shape of library.json as this code writes it. Bump it whenever a change
+// makes the same files produce a different feed, such as a new field or a new
+// kind of attachment: the next sweep then rescans every library once, and a
+// library whose feed comes out the same keeps its index untouched.
+// 2: sidecar subtitles as attachments (#858).
+export const MEDIA_LIBRARY_FEED_FORMAT = 2
+
+// What a scan records and the sweep compares: the feed format it wrote with
+// the subtree fingerprint it saw, so either one changing queues a scan.
+export function mediaLibraryScanFingerprint(subtreeFingerprint: string): string {
+  return `feed-${MEDIA_LIBRARY_FEED_FORMAT}:${subtreeFingerprint}`
+}
+
 export interface MediaLibrarySweepFacts<F extends { trashed: boolean }> {
   // null once the folder is purged.
   folder: F | null
@@ -260,7 +273,7 @@ export interface MediaLibrarySweepFacts<F extends { trashed: boolean }> {
   indexed: boolean
   // A scan holds the lease.
   scanning: boolean
-  // Fingerprint of the last scan attempt.
+  // mediaLibraryScanFingerprint of the last scan attempt.
   fingerprint: string | null
   // Fingerprint of the subtree now.
   subtreeFingerprint: string
@@ -283,6 +296,8 @@ export function decideMediaLibrarySweep<F extends { trashed: boolean }>(
   if (folder.trashed) return { action: 'skip', reason: 'folder_trashed' }
   if (!facts.indexed) return { action: 'delete', reason: 'index_removed' }
   if (facts.scanning) return { action: 'skip', reason: 'scanning' }
-  if (facts.subtreeFingerprint === facts.fingerprint) return { action: 'skip', reason: 'unchanged' }
+  if (mediaLibraryScanFingerprint(facts.subtreeFingerprint) === facts.fingerprint) {
+    return { action: 'skip', reason: 'unchanged' }
+  }
   return { action: 'scan', folder }
 }

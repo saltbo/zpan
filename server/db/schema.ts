@@ -398,7 +398,8 @@ export const mediaLibraries = sqliteTable(
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
     folderId: text('folder_id').notNull(),
-    // Subtree fingerprint of the last scan attempt; the sweep rescans when it differs.
+    // Feed format and subtree fingerprint of the last scan attempt
+    // (mediaLibraryScanFingerprint); the sweep rescans when it differs.
     fingerprint: text('fingerprint'),
     lastScannedAt: integer('last_scanned_at', { mode: 'timestamp_ms' }),
     // Digest of the feed the last scan wrote, without its generatedAt, and the

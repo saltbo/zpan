@@ -349,6 +349,45 @@ describe('media libraries API', () => {
     expect((await readIndex(ctx, 'Movies')).matter).toEqual(settled.matter)
   })
 
+  it('rescans every library once after the feed format changes, writing only the feeds that came out different [spec: media-library/feed-format-rescan]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    await ctx.add('Movies', 'Dune (2021).mkv')
+    await ctx.add('Movies', 'Dune (2021).zh-CN.ass')
+    const shows = await ctx.add('', 'Shows', 'folder')
+    await ctx.add('Shows', 'Severance.S01E01.mkv')
+    expect((await ctx.createLibrary(movies.id)).status).toBe(201)
+    expect((await ctx.createLibrary(shows.id)).status).toBe(201)
+    expect(await waitForScans(ctx.db, ctx.orgId)).toHaveLength(2)
+
+    // Leave both libraries as a scan under the previous feed format left them:
+    // the stored fingerprint is the bare subtree fingerprint, and the Movies
+    // index holds that format's feed, without attachments, under its digest.
+    const repo = createMediaLibraryRepo(ctx.db)
+    for (const folder of [movies, shows]) {
+      const previous = await repo.fingerprint(ctx.orgId, folder.name)
+      await ctx.db.run(sql`UPDATE media_libraries SET fingerprint = ${previous} WHERE folder_id = ${folder.id}`)
+    }
+    const stale = await readIndex(ctx, 'Movies')
+    const previousFeed = { ...stale.feed, items: stale.feed.items.map((item) => ({ ...item, attachments: [] })) }
+    objects.set(stale.matter.object, new TextEncoder().encode(JSON.stringify(previousFeed)))
+    await ctx.db.run(sql`UPDATE media_libraries SET index_digest = 'previous-format' WHERE folder_id = ${movies.id}`)
+    const shown = await readIndex(ctx, 'Shows')
+
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    const jobs = await waitForScans(ctx.db, ctx.orgId)
+    expect(jobs.map((job) => job.status)).toEqual(['completed', 'completed', 'completed', 'completed'])
+    expect((await readIndex(ctx, 'Movies')).feed.items.map((item) => item.attachments.map(({ url }) => url))).toEqual([
+      ['Dune%20(2021).mkv', 'Dune%20(2021).zh-CN.ass'],
+    ])
+    // The Shows feed came out the same, so its index keeps its version.
+    expect((await readIndex(ctx, 'Shows')).matter).toEqual(shown.matter)
+
+    // One rescan per library: the next sweep skips both again.
+    await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+    expect(await scanJobs(ctx.db, ctx.orgId)).toHaveLength(4)
+  })
+
   it('publishes the tmdb id of a video from its file metadata at the next sweep, and nothing else from it [spec: media-library/index-tmdb-from-metadata]', async () => {
     const ctx = await setup()
     const movies = await ctx.add('', 'Movies', 'folder')
