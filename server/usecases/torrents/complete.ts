@@ -4,6 +4,7 @@
 // path once the torrent is verified.
 
 import type { TorrentVerifyJobRequest } from '@shared/schemas'
+import { dispatchBackgroundJob } from '../background-job-dispatch'
 import type { ActorIdentity, BackgroundJobMessage, DownloadTaskRecord, TorrentRecord } from '../ports'
 import { failJoinedTasks, fillingTorrent } from './fill'
 import { purgeStreamChunks } from './stream'
@@ -41,7 +42,7 @@ export async function completeFillTask(
     // The torrent's objects landed in the storage: count them once.
     await deps.storageUsage.reconcileStorages([torrent.storageId])
     const message = await createVerifyJob(deps, torrent, task, !params.backgroundJobs)
-    if (params.backgroundJobs) await deps.jobQueue.dispatch(message)
+    if (params.backgroundJobs) await dispatchBackgroundJob(deps, message)
     else await processTorrentVerify(deps, message)
   } catch (error) {
     // Verification never started: back to downloading, so the retried
