@@ -26,6 +26,7 @@ import {
   MEDIA_LIBRARY_INDEX_FILE,
   MEDIA_LIBRARY_INDEX_MIME,
   MEDIA_LIBRARY_SCAN_LEASE_MS,
+  type MediaLibrarySubtitleFile,
 } from '../../domain/media-library'
 import { chunk } from '../../lib/chunk'
 import type { Database } from '../../platform/interface'
@@ -370,6 +371,33 @@ export function createMediaLibraryRepo(db: Database): MediaLibraryRepo {
         .orderBy(matters.parent, matters.name)
         .limit(page.limit)
       return rows.map((row) => ({ ...row, tmdb: toTmdbRef(row.tmdb) }))
+    },
+
+    // The videos travel as one JSON parameter. CROSS JOIN keeps json_each
+    // outermost, so each video is one range probe of matters_webdav_path_idx
+    // over the names in [`stem.`, `stem/`): '/' is the code point after '.'.
+    // A subtitle in two videos' ranges (Movie.en.srt beside Movie.mkv and
+    // Movie.en.mkv) is listed once.
+    async listSubtitleFiles(orgId, videos, extensions) {
+      if (videos.length === 0) return []
+      const probes = JSON.stringify(videos.map((video) => [video.parent, video.stem]))
+      const extension = sql.join(
+        extensions.map((ext) => sql`m.name LIKE ${`%.${ext}`}`),
+        sql` OR `,
+      )
+      return db.all<MediaLibrarySubtitleFile>(sql`
+        SELECT DISTINCT m.parent AS parent, m.name AS name, m.size AS size
+        FROM json_each(${probes}) AS v
+        CROSS JOIN matters AS m
+        WHERE m.org_id = ${orgId}
+          AND m.parent = json_extract(v.value, '$[0]')
+          AND m.name >= json_extract(v.value, '$[1]') || '.'
+          AND m.name < json_extract(v.value, '$[1]') || '/'
+          AND m.status = ${ObjectStatus.ACTIVE} AND m.trashed_at IS NULL AND m.purged_at IS NULL
+          AND m.dirtype = ${DirType.FILE}
+          AND (${extension})
+        ORDER BY m.parent, m.name
+      `)
     },
   }
 }

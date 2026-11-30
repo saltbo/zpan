@@ -180,6 +180,14 @@ describe('[CF] media library scans on the Workers queue', () => {
         'objects/video-' || i, ${storageId}, 'active', ${now}, ${now}
       FROM n
     `)
+    // Every 499th video gets an English subtitle, so some sit on page edges.
+    await db.run(sql`
+      INSERT INTO matters (id, org_id, alias, name, type, size, dirtype, parent, object, storage_id, status, created_at, updated_at)
+      SELECT 'sub-' || id, org_id, 'sub-' || alias, replace(name, '.mkv', '.en.srt'), 'application/octet-stream', 7,
+        dirtype, parent, 'objects/sub-' || id, storage_id, status, created_at, updated_at
+      FROM matters
+      WHERE org_id = ${orgId} AND id LIKE 'video-%' AND CAST(substr(id, 7) AS INTEGER) % 499 = 0
+    `)
     const encoder = new TextEncoder()
     const bytesBefore = (a: string, b: string) => Buffer.compare(encoder.encode(a), encoder.encode(b))
     const expected = Array.from({ length: count }, (_, i) => ({
@@ -194,6 +202,18 @@ describe('[CF] media library scans on the Workers queue', () => {
 
     expect(job).toMatchObject({ status: 'completed', resultMetadata: { itemCount: count } })
     expect(feed.items.map((item) => item.id)).toEqual(expected)
+    const subtitled = feed.items.filter((item) => item.attachments.length > 1)
+    expect(subtitled.map((item) => item.id).sort()).toEqual(
+      Array.from({ length: 6 }, (_, k) => `video-${k * 499}`).sort(),
+    )
+    for (const item of subtitled) {
+      expect(item.attachments[1]).toEqual({
+        url: item.attachments[0].url.replace(/\.mkv$/, '.en.srt'),
+        mime_type: 'application/x-subrip',
+        size_in_bytes: 7,
+        _language: 'en',
+      })
+    }
     expect(text).toBe(JSON.stringify(feed))
     expect(index.size).toBe(encoder.encode(text).byteLength)
   })

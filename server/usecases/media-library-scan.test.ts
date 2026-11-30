@@ -57,6 +57,7 @@ function makeDeps(
       listByOrg: vi.fn(async () => [library]),
       fingerprint: vi.fn(async () => '3:30:100:300'),
       listVideoFilesPage: vi.fn(async () => []),
+      listSubtitleFiles: vi.fn(async () => []),
       recordScan: vi.fn(async () => {}),
     },
     matter: {

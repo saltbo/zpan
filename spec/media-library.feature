@@ -19,6 +19,21 @@ Feature: Media libraries
     Then it lists only the videos, in listing order, with library-relative encoded URLs
     And the text is exactly the JSON of the whole feed however the files are paged
 
+  @media-library/subtitle-attachments @domain
+  Scenario: Subtitles beside a video are attachments of its feed item
+    Given a video and subtitle files in its folder named after it, such as Movie.srt, Movie.en.srt, and Movie.zh-CN.ass
+    When the feed items are built
+    Then each subtitle follows the video in its item's attachments with its MIME type and size
+    And a subtitle whose name carries a language tag gives that tag as the attachment's _language
+    And a subtitle belongs only to the video whose name it repeats most exactly
+
+  @media-library/subtitle-changes-rescan @api
+  Scenario: Adding, renaming, or removing a subtitle rewrites the index
+    Given a scanned media library with a video
+    When a subtitle is added beside it, then renamed to carry a language, then removed, with a sweep after each
+    Then each sweep rewrites library.json to list the subtitles beside the video as they are now
+    And a sweep with nothing changed leaves library.json untouched
+
   @media-library/create-and-scan @api
   Scenario: Marking a folder writes the index and queues a scan that fills it
     Given a licensed workspace with videos in a folder
@@ -132,6 +147,7 @@ Feature: Media libraries
     Given a library on D1 with more videos than one listing page holds
     When the scan job runs on the Workers queue consumer
     Then library.json is one JSON Feed with every video, ordered by folder and then file name
+    And each video's subtitles are attached to it on whichever listing page the video falls
 
   @media-library/bounded-memory-scan @usecase
   Scenario: Scanning a large library holds one page at a time

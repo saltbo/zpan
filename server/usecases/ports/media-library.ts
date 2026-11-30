@@ -1,4 +1,5 @@
 import type { TmdbRef } from '@shared/schemas'
+import type { MediaLibrarySubtitleFile } from '../../domain/media-library'
 import type { ActorIdentity } from './audit'
 import type { Matter } from './matter'
 
@@ -93,4 +94,12 @@ export interface MediaLibraryRepo {
     extensions: readonly string[],
     page: { after: MediaLibraryFileCursor | null; limit: number },
   ): Promise<MediaLibraryVideo[]>
+  // The live files with one of the extensions whose name starts with
+  // `<stem>.` in the video's folder, for every video given, ordered by
+  // (parent, name). Its bound parameters do not grow with the video count.
+  listSubtitleFiles(
+    orgId: string,
+    videos: ReadonlyArray<{ parent: string; stem: string }>,
+    extensions: readonly string[],
+  ): Promise<MediaLibrarySubtitleFile[]>
 }

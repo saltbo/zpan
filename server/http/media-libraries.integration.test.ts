@@ -287,6 +287,68 @@ describe('media libraries API', () => {
     expect(restored.feed.items.map((item) => item.title)).toEqual(['Dune'])
   })
 
+  it('rewrites the index as subtitles beside a video are added, renamed, and removed [spec: media-library/subtitle-changes-rescan]', async () => {
+    const ctx = await setup()
+    const movies = await ctx.add('', 'Movies', 'folder')
+    await ctx.add('Movies', 'Dune (2021).mkv')
+    await ctx.add('Movies', 'Other.srt')
+    expect((await ctx.createLibrary(movies.id)).status).toBe(201)
+    await waitForScans(ctx.db, ctx.orgId)
+    const attachments = async () =>
+      (await readIndex(ctx, 'Movies')).feed.items.map((item) =>
+        item.attachments.map(({ url, mime_type, _language }) => [url, mime_type, _language]),
+      )
+    expect(await attachments()).toEqual([[['Dune%20(2021).mkv', 'video/x-matroska', undefined]]])
+    const sweep = async () => {
+      await sweepMediaLibraries(ctx.deps, { cloudBaseUrl: ZPAN_CLOUD_URL_DEFAULT })
+      const jobs = await waitForScans(ctx.db, ctx.orgId)
+      expect(jobs.every((job) => job.status === 'completed')).toBe(true)
+      return jobs.length
+    }
+    // Age the rows so each change lands in a later second than the fingerprint before it saw.
+    const age = () => ctx.db.run(sql`UPDATE matters SET updated_at = updated_at - 60 WHERE org_id = ${ctx.orgId}`)
+
+    await age()
+    const subtitle = await ctx.add('Movies', 'Dune (2021).srt')
+    await ctx.add('Movies', 'Dune (2021).zh-CN.ass')
+    expect(await sweep()).toBe(2)
+    expect(await attachments()).toEqual([
+      [
+        ['Dune%20(2021).mkv', 'video/x-matroska', undefined],
+        ['Dune%20(2021).srt', 'application/x-subrip', undefined],
+        ['Dune%20(2021).zh-CN.ass', 'text/x-ass', 'zh-CN'],
+      ],
+    ])
+    const [item] = (await readIndex(ctx, 'Movies')).feed.items
+    expect(item.attachments[1].size_in_bytes).toBe(subtitle.size)
+
+    await age()
+    await ctx.matters.update(subtitle.id, ctx.orgId, { name: 'Dune (2021).en.srt' })
+    expect(await sweep()).toBe(3)
+    expect(await attachments()).toEqual([
+      [
+        ['Dune%20(2021).mkv', 'video/x-matroska', undefined],
+        ['Dune%20(2021).en.srt', 'application/x-subrip', 'en'],
+        ['Dune%20(2021).zh-CN.ass', 'text/x-ass', 'zh-CN'],
+      ],
+    ])
+
+    await age()
+    expect(await ctx.matters.trash(ctx.orgId, subtitle.id)).not.toBeNull()
+    expect(await sweep()).toBe(4)
+    expect(await attachments()).toEqual([
+      [
+        ['Dune%20(2021).mkv', 'video/x-matroska', undefined],
+        ['Dune%20(2021).zh-CN.ass', 'text/x-ass', 'zh-CN'],
+      ],
+    ])
+
+    // Nothing changed: no scan, and the index keeps its version.
+    const settled = await readIndex(ctx, 'Movies')
+    expect(await sweep()).toBe(4)
+    expect((await readIndex(ctx, 'Movies')).matter).toEqual(settled.matter)
+  })
+
   it('publishes the tmdb id of a video from its file metadata at the next sweep, and nothing else from it [spec: media-library/index-tmdb-from-metadata]', async () => {
     const ctx = await setup()
     const movies = await ctx.add('', 'Movies', 'folder')
