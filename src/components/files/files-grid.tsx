@@ -14,10 +14,24 @@ interface FilesGridProps {
   table: TanstackTable<StorageObject>
   handlers: FileActionHandlers
   selectedIds: string[]
-  currentPath: string
   dragAndDropEnabled?: boolean
   selectionEnabled?: boolean
   getThumbnailUrl?: (item: StorageObject) => string | null
+  // Set while searching: the folder each result is in.
+  locationOf?: (item: StorageObject) => string
+}
+
+function GridCardLabel({ item, location }: { item: StorageObject; location?: string }) {
+  return (
+    <>
+      <span className="w-full truncate text-center text-sm font-medium">{item.name}</span>
+      {location !== undefined && (
+        <span className="-mt-1.5 w-full truncate text-center text-xs text-muted-foreground" title={location}>
+          {location}
+        </span>
+      )}
+    </>
+  )
 }
 
 function buildPath(parent: string, name: string): string {
@@ -43,21 +57,21 @@ function DraggableGridCard({
   row,
   handlers,
   selectedIds,
-  currentPath,
   allItems,
   getThumbnailUrl,
+  locationOf,
 }: {
   row: Row<StorageObject>
   handlers: FileActionHandlers
   selectedIds: string[]
-  currentPath: string
   allItems: StorageObject[]
   getThumbnailUrl?: (item: StorageObject) => string | null
+  locationOf?: (item: StorageObject) => string
 }) {
   const item = row.original
   const selected = row.getIsSelected()
   const isFolder = item.dirtype !== DirType.FILE
-  const folderPath = isFolder ? buildPath(currentPath, item.name) : ''
+  const folderPath = isFolder ? buildPath(item.parent, item.name) : ''
 
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `folder-${item.id}`,
@@ -108,7 +122,7 @@ function DraggableGridCard({
           ) : (
             <FileIcon item={item} size="lg" />
           )}
-          <span className="w-full truncate text-center text-sm font-medium">{item.name}</span>
+          <GridCardLabel item={item} location={locationOf?.(item)} />
         </div>
       </ContextMenuTrigger>
       <FileActionsContextContent item={item} handlers={handlers} />
@@ -120,10 +134,12 @@ function PlainGridCard({
   row,
   handlers,
   getThumbnailUrl,
+  locationOf,
 }: {
   row: Row<StorageObject>
   handlers: FileActionHandlers
   getThumbnailUrl?: (item: StorageObject) => string | null
+  locationOf?: (item: StorageObject) => string
 }) {
   const item = row.original
   const thumbnailUrl = getThumbnailUrl && item.type?.startsWith('image/') ? getThumbnailUrl(item) : null
@@ -143,7 +159,7 @@ function PlainGridCard({
           ) : (
             <FileIcon item={item} size="lg" />
           )}
-          <span className="w-full truncate text-center text-sm font-medium">{item.name}</span>
+          <GridCardLabel item={item} location={locationOf?.(item)} />
         </button>
       </ContextMenuTrigger>
       <FileActionsContextContent item={item} handlers={handlers} />
@@ -155,9 +171,9 @@ export function FilesGrid({
   table,
   handlers,
   selectedIds,
-  currentPath,
   dragAndDropEnabled = true,
   getThumbnailUrl,
+  locationOf,
 }: FilesGridProps) {
   const { t } = useTranslation()
   const rows = table.getRowModel().rows
@@ -175,12 +191,18 @@ export function FilesGrid({
             row={row}
             handlers={handlers}
             selectedIds={selectedIds}
-            currentPath={currentPath}
             allItems={table.getRowModel().rows.map((r) => r.original)}
             getThumbnailUrl={getThumbnailUrl}
+            locationOf={locationOf}
           />
         ) : (
-          <PlainGridCard key={row.id} row={row} handlers={handlers} getThumbnailUrl={getThumbnailUrl} />
+          <PlainGridCard
+            key={row.id}
+            row={row}
+            handlers={handlers}
+            getThumbnailUrl={getThumbnailUrl}
+            locationOf={locationOf}
+          />
         ),
       )}
     </div>

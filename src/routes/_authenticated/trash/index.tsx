@@ -1,10 +1,11 @@
 import type { StorageObject } from '@shared/types'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
+import { Search, SearchX, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { z } from 'zod'
 import { LoadErrorAlert } from '@/components/errors/load-error-alert'
 import { NameConflictDialog } from '@/components/files/dialogs/name-conflict-dialog'
 import { OperationProgress, type OperationProgressState } from '@/components/files/dialogs/operation-progress'
@@ -21,13 +22,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { useUrlText } from '@/hooks/use-url-text'
 import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
 import { listTrash, purgeTrashObject, restoreObject } from '@/lib/api'
+import { textParam } from '@/lib/list-search'
 import { runSequentialOperation } from '@/lib/sequential-operation'
 import { outermostTrashEntryIds } from '@/lib/trash-purge'
+import { cn } from '@/lib/utils'
+
+export const trashSearchSchema = z.object({ q: textParam })
 
 export const Route = createFileRoute('/_authenticated/trash/')({
+  validateSearch: trashSearchSchema,
   component: TrashPage,
 })
 
@@ -37,6 +45,11 @@ const PAGE_SIZE = 20
 export function TrashPage() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const search = useSearch({ from: '/_authenticated/trash/' }).q?.trim() ?? ''
+  const [searchText, setSearchText] = useUrlText(search, (q) =>
+    navigate({ to: '/trash', search: { q: q || undefined }, replace: true }),
+  )
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [confirmDialog, setConfirmDialog] = useState<'delete' | 'empty' | null>(null)
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([])
@@ -49,10 +62,11 @@ export function TrashPage() {
   })
 
   const trashQuery = useInfiniteQuery({
-    queryKey: [...QUERY_KEY, PAGE_SIZE],
-    queryFn: ({ pageParam }) => listTrash({ pageToken: pageParam, pageSize: PAGE_SIZE }),
+    queryKey: [...QUERY_KEY, PAGE_SIZE, search],
+    queryFn: ({ pageParam }) => listTrash({ pageToken: pageParam, pageSize: PAGE_SIZE, search }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextPageToken ?? undefined,
+    placeholderData: keepPreviousData,
   })
   const loadMoreRef = useInfiniteScroll<HTMLDivElement>({
     hasNextPage: trashQuery.hasNextPage,
@@ -194,6 +208,11 @@ export function TrashPage() {
 
   const items = trashQuery.data?.pages.flatMap((page) => page.items) ?? []
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new search starts a new selection
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [search])
+
   function handleToggleSelect(id: string) {
     setSelectedIds((prev) => {
       const next = new Set(prev)
@@ -243,13 +262,25 @@ export function TrashPage() {
             variant="destructive"
             size="sm"
             onClick={() => setConfirmDialog('empty')}
-            disabled={items.length === 0 || emptyTrashMutation.isPending}
+            disabled={(items.length === 0 && !search) || emptyTrashMutation.isPending}
           >
             <Trash2 />
             <span className="sr-only sm:not-sr-only">{t('trash.empty')}</span>
           </Button>
         }
       />
+
+      <div className="relative max-w-sm">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          placeholder={t('trash.searchPlaceholder')}
+          aria-label={t('trash.search')}
+          className="h-9 pl-8"
+        />
+      </div>
 
       <TrashToolbar
         selectedCount={selectedIds.size}
@@ -265,6 +296,15 @@ export function TrashPage() {
           onRetry={() => trashQuery.refetch()}
           retrying={trashQuery.isFetching}
         />
+      ) : items.length === 0 && search ? (
+        <div className="flex flex-col items-center justify-center gap-2 px-4 py-20 text-center text-muted-foreground">
+          <SearchX className="h-16 w-16" />
+          <p className="text-sm font-medium break-all text-foreground">{t('trash.noMatchTitle', { query: search })}</p>
+          <p className="max-w-sm text-sm">{t('trash.noMatchHint')}</p>
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => setSearchText('')}>
+            {t('files.clearSearch')}
+          </Button>
+        </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-4 py-20 text-muted-foreground">
           <Trash2 className="h-16 w-16" />
@@ -272,14 +312,19 @@ export function TrashPage() {
         </div>
       ) : (
         <>
-          <TrashList
-            items={items}
-            selectedIds={selectedIds}
-            onToggleSelect={handleToggleSelect}
-            onToggleSelectAll={handleToggleSelectAll}
-            onRestore={(id) => restoreMutation.mutate([id])}
-            onDeletePermanently={handleDeleteSingle}
-          />
+          <div
+            aria-busy={trashQuery.isPlaceholderData}
+            className={cn('transition-opacity', trashQuery.isPlaceholderData && 'opacity-50')}
+          >
+            <TrashList
+              items={items}
+              selectedIds={selectedIds}
+              onToggleSelect={handleToggleSelect}
+              onToggleSelectAll={handleToggleSelectAll}
+              onRestore={(id) => restoreMutation.mutate([id])}
+              onDeletePermanently={handleDeleteSingle}
+            />
+          </div>
 
           {trashQuery.isFetchNextPageError ? (
             <LoadErrorAlert
