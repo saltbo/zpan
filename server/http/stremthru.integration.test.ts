@@ -304,7 +304,8 @@ describe('StremThru Store API', () => {
   })
 
   it('returns the issued link again within its lifetime and charges traffic once [spec: torrents/stremthru-link-metered-once]', async () => {
-    const start = Date.now()
+    // Mid-month, so the eleven hours below never cross into the next traffic period.
+    const start = Date.UTC(2026, 10, 15, 6)
     const hour = 60 * 60 * 1000
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(start)
