@@ -1,3 +1,26 @@
+## v2.10.0 — 2026-12-01 · Mídia e torrents
+
+### Recursos
+- **Filmes e séries** — o downloader identifica no TMDB o que baixa e grava o resultado ao lado dos arquivos, então uma pasta de biblioteca de mídia aparece como páginas de Filmes e Séries com pôsteres, fanart, temporadas e episódios. Um editor pode corrigir ou limpar uma correspondência errada. Cada biblioteca publica um `library.json` (JSON Feed) com seus vídeos, IDs do TMDB e legendas externas.
+- **Reprodução no navegador** — vídeos, inclusive MKV, tocam no navegador com legendas externas e embutidas. Áudio AC-3, E-AC-3 e DTS é decodificado no navegador, e qualquer vídeo pode ser aberto em um player externo.
+- **Torrents** — um torrent é guardado uma única vez por instância, e cada workspace que o adiciona usa essa cópia. Adicionar um torrent que a instância já tem termina na hora, depois de verificar suas peças. Cada workspace tem uma página de Torrents, e os administradores listam e removem torrents e definem retenção e capacidade.
+- **Stremio via StremThru** — o ZPan serve a API StremThru Store, então complementos do Stremio como o MediaFusion podem usar uma instância como armazenamento. O motor de streaming embutido do downloader reproduz um torrent enquanto ele ainda baixa, e um torrent concluído continua semeando no Aria2 ou no qBittorrent.
+- **Hub de downloads** — os downloaders mantêm um socket em hibernação com o servidor, são acordados assim que chega trabalho em vez de consultar periodicamente e informam o progresso por ele. Ao parar um downloader, os uploads em andamento terminam primeiro. A lista de trackers é configurada com `downloader.bt_trackers` e `downloader.bt_tracker_list_url`.
+- **White-label mais completo (Pro)** — além das cores, um site pode escolher o raio dos cantos, o formato dos botões, a profundidade e o fundo e a marca nominativa das páginas de login. As páginas de login, cadastro e senha compartilham um mesmo layout de cartão com a marca.
+- **Busca no cabeçalho e copiar para uma pasta** — a busca do cabeçalho, ou ⌘K / Ctrl+K, encontra arquivos e pastas no espaço atual, nas equipes e nas páginas de configurações. Copiar pede uma pasta de destino, pelo menu de uma linha ou para uma seleção.
+
+### Melhorias e correções
+- As mensagens de erro são escritas para pessoas, chegam no idioma da requisição e aparecem sob o campo do formulário a que se referem. As cores primária e destrutiva atendem ao contraste WCAG AA, e as cores da marca continuam legíveis no modo escuro.
+- As tabelas de administração são paginadas com escolha de tamanho de página; busca, filtros, página e item selecionado ficam na URL. Os códigos de convite foram para Administração → Configurações, e os convites do site têm sua própria lista em Administração → Usuários.
+- Restaurar uma pasta da lixeira não restaura mais um item excluído separadamente antes dela. Renomear ou mover que perde a disputa por um nome responde 409, e nomes com separador de caminho são recusados.
+- Cancelar um download remove os arquivos que ele já tinha enviado; um upload que falha não deixa arquivos parciais; uma tarefa de streaming retomada usa a lista de trackers atual; um job de arquivo cujo envio à fila falhou agora falha em vez de esperar para sempre.
+- Cada biblioteca de mídia executa uma varredura por vez, mantém o `library.json` quando nada mudou e é varrida de novo uma vez após uma atualização que muda o formato.
+- O status e o uso do armazenamento são preenchidos automaticamente na atualização, e uma configuração do site salva aparece no próximo carregamento de página do administrador.
+
+> **Notas de compatibilidade:** as imagens Docker não incluem mais o qBittorrent; o Aria2 é o motor incluído, e um qBittorrent externo continua funcionando via `downloader.qbittorrent.url`. O banco GeoIP incluído agora é em nível de país. Os arquivos compose publicam a porta 6882 do motor de streaming ao lado da porta BitTorrent, e `ZPAN_DOWNLOADER_BT_LISTEN_PORT` define os dois lados do mapeamento BitTorrent (`ZPAN_BT_PORT` ainda é lida quando ela não está definida); copie essas mudanças para o seu próprio compose. Atualize os downloaders para 2.10 para usar Torrents e streaming. As migrações do banco rodam na inicialização, e uma implantação em Workers recebe o Durable Object `DOWNLOAD_HUB` do `wrangler.toml`.
+
+[Notas completas da versão ↗](https://github.com/saltbo/zpan/releases/tag/v2.10.0)
+
 ## v2.9.0 — 2026-08-30 · Aplicativos OAuth externos e acesso de Agents
 
 ### Recursos

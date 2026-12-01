@@ -1,3 +1,66 @@
+## v2.10.0 — 2026-12-01 · Media & Torrents
+
+### Features
+- **Movies and TV Shows** — the downloader scrapes what it downloads against
+  TMDB and writes the match next to the files, so a media library folder shows
+  up as Movies and TV Shows pages with posters, fanart, seasons and episodes.
+  An editor can correct or clear a wrong match. Each library publishes a
+  `library.json` JSON Feed listing its videos, TMDB ids and sidecar subtitles.
+- **In-browser playback** — videos, MKV included, play in the browser with
+  sidecar and embedded subtitles. AC-3, E-AC-3 and DTS audio is decoded in the
+  browser, and any video can be handed to an external player.
+- **Torrents** — a torrent is stored once per instance and every workspace that
+  adds it gets that copy. Adding a torrent the instance already holds completes
+  at once after its pieces are verified. Each workspace has a Torrents page,
+  and administrators list and evict torrents and set retention and capacity.
+- **Stremio through StremThru** — ZPan serves the StremThru Store API, so
+  Stremio add-ons such as MediaFusion can use an instance as their store. The
+  downloader's built-in streaming engine plays a torrent while it is still
+  downloading, and a finished torrent keeps seeding in Aria2 or qBittorrent.
+- **Download hub** — downloaders hold a hibernating socket to the server, are
+  woken the moment work arrives instead of polling, and report progress over
+  it. Stopping a downloader lets in-flight uploads finish first, and the
+  tracker list is configurable through `downloader.bt_trackers` and
+  `downloader.bt_tracker_list_url`.
+- **Richer white-label (Pro)** — besides colours, a site can choose its corner
+  radius, button shape, depth, and the background and wordmark of its sign-in
+  pages. Sign-in, sign-up and password pages share one branded card layout.
+- **Header search and copy to a folder** — the header search, or ⌘K / Ctrl+K,
+  finds files and folders in the current space, teams and settings pages.
+  Copy asks for a destination folder, from a row's menu or for a selection.
+
+### Improvements and fixes
+- Error messages are written for people, arrive in the language of the
+  request, and show under the form field they concern. Primary and destructive
+  colours meet WCAG AA contrast, and branded colours stay readable in dark mode.
+- Admin tables page with a page-size choice; search, filters, page and the
+  selected item stay in the URL. Invite codes moved to Admin → Settings, and
+  site invitations have their own list on Admin → Users.
+- Restoring a folder from the trash no longer restores an item deleted on its
+  own before it. Renames and moves that lose a race for a name answer 409, and
+  names holding a path separator are refused.
+- Cancelling a download removes the files it had uploaded; a failed upload
+  leaves no partial files; a resumed streaming task picks up the current
+  tracker list; a queued archive job whose queue send failed now fails instead
+  of waiting forever.
+- Media libraries scan one at a time per library, keep `library.json` when
+  nothing changed, and rescan once after an upgrade that changes its format.
+- Storage status and usage are backfilled automatically on upgrade, and a
+  saved site setting shows on the admin's next page load.
+
+> **Compatibility notes:** Docker images no longer bundle qBittorrent; Aria2 is
+> the bundled engine, and an external qBittorrent still works through
+> `downloader.qbittorrent.url`. The bundled GeoIP database is now
+> country-level. The compose files publish the streaming engine's port 6882
+> next to the BitTorrent port, and `ZPAN_DOWNLOADER_BT_LISTEN_PORT` sets both
+> sides of the BitTorrent mapping (`ZPAN_BT_PORT` is still read when it is
+> unset); copy these changes into your own compose file. Upgrade downloaders to
+> 2.10 for Torrents and streaming. Database migrations run on start, and a
+> Workers deployment gains the `DOWNLOAD_HUB` Durable Object from
+> `wrangler.toml`.
+
+[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.10.0)
+
 ## v2.9.0 — 2026-08-30 · External OAuth apps & Agent access
 
 ### Features
