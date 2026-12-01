@@ -1,9 +1,10 @@
-import { Unzip, UnzipInflate, unzipSync, Zip, ZipDeflate, ZipPassThrough, type Zippable, zipSync } from 'fflate'
+import { Inflate, unzipSync, Zip, ZipDeflate, ZipPassThrough, type Zippable, zipSync } from 'fflate'
 import type {
   CompressionSourceDirectory,
   StreamingZipExtraction,
   StreamingZipFile,
   ValidatedZip,
+  ZipDirectoryEntry,
   ZipDirectoryPlan,
   ZipGateway,
   ZipSourceObject,
@@ -13,12 +14,8 @@ import { ZIP_EXTRACT_LIMITS } from '../../usecases/ports'
 
 const textDecoder = new TextDecoder()
 
-interface CentralDirectoryEntry {
-  name: string
+interface CentralDirectoryEntry extends ZipDirectoryEntry {
   flags: number
-  compression: number
-  compressedSize: number
-  uncompressedSize: number
   externalAttributes: number
 }
 
@@ -136,113 +133,198 @@ async function validateZipDirectory(
 
   const centralDirectory = await readRange(centralDirectoryOffset, centralDirectoryOffset + centralDirectorySize - 1)
   const entries = readCentralDirectoryEntries(centralDirectory, entryCount)
+  if (entries.some(isZip64Entry)) throw new Error('ZIP64 archives are not supported')
   validateEntries(entries)
 
   return {
     folders: collectFolders(entries),
     totalBytes: totalEntryBytes(entries),
     fileCount: entries.filter((entry) => !isDirectoryEntry(entry)).length,
+    entries: entries.map(({ name, compression, compressedSize, uncompressedSize, localHeaderOffset }) => ({
+      name,
+      compression,
+      compressedSize,
+      uncompressedSize,
+      localHeaderOffset,
+    })),
   }
 }
 
+// Reads each entry at the offset and compressed size its central directory
+// record gives. Streaming writers set the data-descriptor flag and leave sizes
+// out of the local header, and entry data can hold ZIP signatures of its own
+// (a stored .docx, .jar or .zip, or deflate output that happens to contain
+// them), so scanning the data for the next signature misplaces entries (#889).
 async function streamValidatedZip(
   data: ReadableStream<Uint8Array>,
+  plan: ZipDirectoryPlan,
   onFile: (file: StreamingZipFile) => Promise<void>,
 ): Promise<StreamingZipExtraction> {
-  const folders = new Set<string>()
-  const tasks: Promise<void>[] = []
-  let fileCount = 0
-  let totalBytes = 0
+  const input = createByteReader(data)
+  const output = { totalBytes: 0 }
+  const entries = [...plan.entries].sort((a, b) => a.localHeaderOffset - b.localHeaderOffset)
 
-  const unzip = new Unzip((file) => {
-    validatePath(file.name)
-    if (file.compression !== 0 && file.compression !== 8) throw new Error('ZIP contains unsupported compression method')
-    const directory = file.name.endsWith('/')
-    const depth = directoryDepth(file.name, directory)
-    if (depth > ZIP_EXTRACT_LIMITS.directoryDepth) {
-      throw new Error(`ZIP directory depth exceeds ${ZIP_EXTRACT_LIMITS.directoryDepth}`)
-    }
-    collectPathFolders(file.name, directory, folders)
+  try {
+    for (const entry of entries) {
+      if (entry.localHeaderOffset < input.position) throw new Error('ZIP entries overlap')
+      await input.skip(entry.localHeaderOffset - input.position)
+      const header = await input.read(30)
+      if (uint32(header, 0) !== 0x04034b50) throw new Error('Invalid ZIP local file header')
+      await input.skip(uint16(header, 26) + uint16(header, 28))
 
-    if (directory) {
-      file.start()
-      return
+      if (entry.name.endsWith('/')) {
+        await input.skip(entry.compressedSize)
+        continue
+      }
+      await streamZipEntry(input, entry, output, onFile)
     }
+  } finally {
+    await input.cancel()
+  }
 
-    fileCount += 1
-    if (fileCount > ZIP_EXTRACT_LIMITS.fileCount) {
-      throw new Error(`ZIP file count exceeds ${ZIP_EXTRACT_LIMITS.fileCount}`)
+  return { folders: plan.folders, totalBytes: output.totalBytes }
+}
+
+async function streamZipEntry(
+  input: ByteReader,
+  entry: ZipDirectoryEntry,
+  output: { totalBytes: number },
+  onFile: (file: StreamingZipFile) => Promise<void>,
+): Promise<void> {
+  const parts = pathParts(entry.name)
+  const stream = new TransformStream<Uint8Array, Uint8Array>()
+  const writer = stream.writable.getWriter()
+  let resolveSize: (value: number) => void = () => {}
+  let rejectSize: (error: unknown) => void = () => {}
+  const sizePromise = new Promise<number>((resolve, reject) => {
+    resolveSize = resolve
+    rejectSize = reject
+  })
+  sizePromise.catch(() => {})
+
+  let consumerError: unknown
+  const consumer = Promise.resolve()
+    .then(() =>
+      onFile({
+        path: entry.name,
+        name: parts[parts.length - 1],
+        parentPath: parts.slice(0, -1).join('/'),
+        stream: stream.readable,
+        size: sizePromise,
+      }),
+    )
+    .then(
+      () => 'done' as const,
+      (error: unknown) => {
+        consumerError = error
+        return 'done' as const
+      },
+    )
+
+  // The consumer may stop reading (a failed object write) before the entry
+  // ends, and a write would then wait forever, so each write races it.
+  const whileConsumerReads = async (operation: Promise<void>) => {
+    const settled = operation.then(
+      () => 'written' as const,
+      () => 'failed' as const,
+    )
+    if ((await Promise.race([settled, consumer])) !== 'written') {
+      await consumer
+      throw consumerError ?? new Error('ZIP entry stream closed before all data was written')
     }
-    if (file.originalSize !== undefined && file.originalSize > ZIP_EXTRACT_LIMITS.singleFileBytes) {
+  }
+
+  let size = 0
+  const deliver = async (chunk: Uint8Array) => {
+    if (chunk.byteLength === 0) return
+    size += chunk.byteLength
+    output.totalBytes += chunk.byteLength
+    if (size > ZIP_EXTRACT_LIMITS.singleFileBytes) {
       throw new Error(`ZIP entry exceeds ${ZIP_EXTRACT_LIMITS.singleFileBytes} bytes`)
     }
-
-    const parts = pathParts(file.name)
-    const stream = new TransformStream<Uint8Array, Uint8Array>()
-    const writer = stream.writable.getWriter()
-    let writes = Promise.resolve()
-    let size = 0
-    let resolveSize: (value: number) => void
-    let rejectSize: (error: unknown) => void
-    const sizePromise = new Promise<number>((resolve, reject) => {
-      resolveSize = resolve
-      rejectSize = reject
-    })
-
-    file.ondata = (error, chunk, final) => {
-      if (error) {
-        writes = writes.then(() => writer.abort(error))
-        rejectSize(error)
-        return
-      }
-      if (chunk) {
-        size += chunk.byteLength
-        totalBytes += chunk.byteLength
-        if (size > ZIP_EXTRACT_LIMITS.singleFileBytes) {
-          const err = new Error(`ZIP entry exceeds ${ZIP_EXTRACT_LIMITS.singleFileBytes} bytes`)
-          writes = writes.then(() => writer.abort(err))
-          rejectSize(err)
-          return
-        }
-        if (totalBytes > ZIP_EXTRACT_LIMITS.totalOutputBytes) {
-          const err = new Error(`ZIP extraction output exceeds ${ZIP_EXTRACT_LIMITS.totalOutputBytes} bytes`)
-          writes = writes.then(() => writer.abort(err))
-          rejectSize(err)
-          return
-        }
-        writes = writes.then(() => writer.write(chunk))
-      }
-      if (final) {
-        writes = writes.then(() => writer.close()).then(() => resolveSize(size))
-      }
+    if (output.totalBytes > ZIP_EXTRACT_LIMITS.totalOutputBytes) {
+      throw new Error(`ZIP extraction output exceeds ${ZIP_EXTRACT_LIMITS.totalOutputBytes} bytes`)
     }
-
-    const zipFile: StreamingZipFile = {
-      path: file.name,
-      name: parts[parts.length - 1],
-      parentPath: parts.slice(0, -1).join('/'),
-      stream: stream.readable,
-      size: sizePromise,
-    }
-    tasks.push(onFile(zipFile))
-    file.start()
-  })
-  unzip.register(UnzipInflate)
-
-  const reader = data.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    unzip.push(value, false)
+    await whileConsumerReads(writer.write(chunk))
   }
-  unzip.push(new Uint8Array(), true)
-  const results = await Promise.allSettled(tasks)
-  const failed = results.find((result) => result.status === 'rejected')
-  if (failed?.status === 'rejected') throw failed.reason
+
+  try {
+    const pending: Uint8Array[] = []
+    const inflate = entry.compression === 8 ? new Inflate((chunk) => pending.push(chunk)) : null
+    let remaining = entry.compressedSize
+    while (remaining > 0) {
+      const chunk = await input.next(remaining)
+      remaining -= chunk.byteLength
+      if (!inflate) {
+        await deliver(chunk)
+        continue
+      }
+      inflate.push(chunk, remaining === 0)
+      while (pending.length > 0) await deliver(pending.shift() as Uint8Array)
+    }
+    while (pending.length > 0) await deliver(pending.shift() as Uint8Array)
+    if (size !== entry.uncompressedSize) throw new Error('ZIP entry size does not match its directory record')
+
+    writer.close().catch(() => {})
+    resolveSize(size)
+  } catch (error) {
+    writer.abort(error).catch(() => {})
+    rejectSize(error)
+    await consumer
+    throw error
+  }
+
+  await consumer
+  if (consumerError !== undefined) throw consumerError
+}
+
+interface ByteReader {
+  readonly position: number
+  next(max: number): Promise<Uint8Array>
+  read(length: number): Promise<Uint8Array>
+  skip(length: number): Promise<void>
+  cancel(): Promise<void>
+}
+
+function createByteReader(stream: ReadableStream<Uint8Array>): ByteReader {
+  const reader = stream.getReader()
+  let buffered: Uint8Array = new Uint8Array()
+  let position = 0
+
+  const next = async (max: number): Promise<Uint8Array> => {
+    while (buffered.byteLength === 0) {
+      const { done, value } = await reader.read()
+      if (done) throw new Error('Unexpected end of ZIP data')
+      buffered = value
+    }
+    const chunk = buffered.subarray(0, Math.min(max, buffered.byteLength))
+    buffered = buffered.subarray(chunk.byteLength)
+    position += chunk.byteLength
+    return chunk
+  }
 
   return {
-    folders: [...folders].sort((a, b) => pathParts(a).length - pathParts(b).length || a.localeCompare(b)),
-    totalBytes,
+    get position() {
+      return position
+    },
+    next,
+    async read(length) {
+      const out = new Uint8Array(length)
+      let offset = 0
+      while (offset < length) {
+        const chunk = await next(length - offset)
+        out.set(chunk, offset)
+        offset += chunk.byteLength
+      }
+      return out
+    },
+    async skip(length) {
+      let remaining = length
+      while (remaining > 0) remaining -= (await next(remaining)).byteLength
+    },
+    async cancel() {
+      await reader.cancel().catch(() => {})
+    },
   }
 }
 
@@ -301,9 +383,10 @@ function readCentralDirectoryEntries(data: Uint8Array, entryCount: number, start
     const extraLength = uint16(data, offset + 30)
     const commentLength = uint16(data, offset + 32)
     const externalAttributes = uint32(data, offset + 38)
+    const localHeaderOffset = uint32(data, offset + 42)
     const nameStart = offset + 46
     const name = textDecoder.decode(data.subarray(nameStart, nameStart + nameLength))
-    entries.push({ name, flags, compression, compressedSize, uncompressedSize, externalAttributes })
+    entries.push({ name, flags, compression, compressedSize, uncompressedSize, externalAttributes, localHeaderOffset })
     offset = nameStart + nameLength + extraLength + commentLength
   }
 
@@ -349,6 +432,14 @@ function validatePath(path: string): void {
   }
   if (parts.length === 0) throw new Error('ZIP contains an empty path')
   if (parts.some((part) => part === '..')) throw new Error('ZIP paths cannot contain ..')
+}
+
+function isZip64Entry(entry: CentralDirectoryEntry): boolean {
+  return (
+    entry.compressedSize === 0xffffffff ||
+    entry.uncompressedSize === 0xffffffff ||
+    entry.localHeaderOffset === 0xffffffff
+  )
 }
 
 function isDirectoryEntry(entry: CentralDirectoryEntry): boolean {
