@@ -18,7 +18,6 @@ import {
 } from 'lucide-react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useBranding } from '@/components/branding/BrandingProvider'
-import { ProBadge } from '@/components/ProBadge'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -34,7 +33,6 @@ import {
   SidebarSeparator,
 } from '@/components/ui/sidebar'
 import { useSiteConfig } from '@/hooks/use-site-config'
-import { useEntitlement } from '@/hooks/useEntitlement'
 import { getActiveBackgroundJobCount, getIhostConfig } from '@/lib/api'
 import { useActiveOrganization, useSession } from '@/lib/auth-client'
 import { OrgSwitcher } from '../team/org-switcher'
@@ -49,8 +47,6 @@ export function AppSidebar() {
   const { data: siteConfig } = useSiteConfig()
   const siteName = siteConfig?.site.name ?? DEFAULT_SITE_NAME
   const { branding } = useBranding()
-  const { hasFeature, isLoading: entitlementLoading } = useEntitlement()
-  const torrentsLocked = !entitlementLoading && !hasFeature('torrents')
   const { data: ihostConfig } = useQuery({
     queryKey: ['ihost', 'config', activeOrg?.id],
     queryFn: getIhostConfig,
@@ -105,11 +101,10 @@ export function AppSidebar() {
                 </SidebarMenuItem>
               </Collapsible>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={activeTorrents}>
-                  <Link to="/torrents">
-                    <Magnet className="h-4 w-4" />
-                    <span>{t('nav.torrents')}</span>
-                    {torrentsLocked && <ProBadge className="ml-auto" />}
+                <SidebarMenuButton asChild isActive={activeFileType('documents')}>
+                  <Link to="/files" search={{ type: 'documents' }}>
+                    <FileText className="h-4 w-4" />
+                    <span>{t('nav.documents')}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -138,14 +133,6 @@ export function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={activeFileType('documents')}>
-                  <Link to="/files" search={{ type: 'documents' }}>
-                    <FileText className="h-4 w-4" />
-                    <span>{t('nav.documents')}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={activeMovies}>
                   <Link to="/movies">
                     <Clapperboard className="h-4 w-4" />
@@ -166,6 +153,14 @@ export function AppSidebar() {
                   <Link to="/shares" search={{ status: 'all', box: 'sent' }}>
                     <Share2 className="h-4 w-4" />
                     <span>{t('nav.shares')}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={activeTorrents}>
+                  <Link to="/torrents">
+                    <Magnet className="h-4 w-4" />
+                    <span>{t('nav.torrents')}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
