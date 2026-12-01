@@ -1,6 +1,6 @@
 // Tests for src/components/UpgradeHint.tsx
 import { cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import en from '@/i18n/locales/en.json'
 import { UpgradeHint } from './UpgradeHint'
 
@@ -52,6 +52,10 @@ vi.mock('@/components/ui/card', () => ({
 // Tests
 // ---------------------------------------------------------------------------
 
+beforeEach(() => {
+  window.history.pushState({}, '', '/admin/settings')
+})
+
 afterEach(() => {
   cleanup()
   session.role = 'admin'
@@ -86,12 +90,18 @@ describe('UpgradeHint', () => {
   })
 })
 
-describe('UpgradeHint — non-admin [spec: upgrade-hints/member-asks-admin]', () => {
-  it.each([['user'], [undefined]])('tells role %s to ask the site administrator, with no licensing link', (role) => {
+describe('UpgradeHint — outside the admin console [spec: upgrade-hints/member-asks-admin]', () => {
+  it.each([
+    ['user', '/files'],
+    [undefined, '/files'],
+    ['admin', '/torrents'],
+  ])('tells role %s on %s to ask the site administrator, with no licensing link', (role, pathname) => {
     session.role = role
+    window.history.pushState({}, '', pathname)
     const { getByText, queryByRole } = render(<UpgradeHint feature="teams_unlimited" />)
-    expect(getByText('Ask your site administrator to upgrade to ZPan Pro.')).toBeTruthy()
-    expect(getByText('Unlimited Teams is a ZPan Pro feature.')).toBeTruthy()
+    expect(getByText('Not enabled on this site')).toBeTruthy()
+    expect(getByText('Unlimited Teams is a ZPan Pro feature this site has not enabled.')).toBeTruthy()
+    expect(getByText('Ask your site administrator to enable it.')).toBeTruthy()
     expect(queryByRole('link')).toBeNull()
   })
 
@@ -103,7 +113,7 @@ describe('UpgradeHint — non-admin [spec: upgrade-hints/member-asks-admin]', ()
     expect(getByText('Unlock media libraries')).toBeTruthy()
     expect(getByText('Custom')).toBeTruthy()
     expect(queryByText('Open')).toBeNull()
-    expect(getByText('Ask your site administrator to upgrade to ZPan Pro.')).toBeTruthy()
+    expect(getByText('Ask your site administrator to enable it.')).toBeTruthy()
   })
 })
 

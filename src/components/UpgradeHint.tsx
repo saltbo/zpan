@@ -12,17 +12,19 @@ export interface UpgradeHintProps {
 
 // Default copy lives in the locale files: admin.upgrade.* and
 // admin.upgrade.feature.<gateKey>, so callers that pass no props render in the
-// active language. Only an admin can open licensing (UX.md, Pro gating), so
-// anyone else is told to ask the site's administrator instead of given a link.
+// active language. Licensing is part of the admin console (UX.md, Paid
+// features), so only an admin inside the console is sent there; everywhere
+// else the hint says to ask the site's administrator to enable the feature.
 export function UpgradeHint({ feature, title, description, actionLabel }: UpgradeHintProps) {
   const { t } = useTranslation()
   const { data: session } = useSession()
+  const inAdminConsole = window.location.pathname.startsWith('/admin')
   const isAdmin = (session?.user as { role?: string } | undefined)?.role === 'admin'
   const featureLabel = t(`admin.upgrade.feature.${feature}`)
 
   return (
     <div data-slot="upgrade-hint">
-      {isAdmin ? (
+      {isAdmin && inAdminConsole ? (
         <ProUpgradePrompt
           title={title ?? t('admin.upgrade.title')}
           description={description ?? t('admin.upgrade.description', { feature: featureLabel })}
@@ -30,7 +32,7 @@ export function UpgradeHint({ feature, title, description, actionLabel }: Upgrad
         />
       ) : (
         <ProUpgradePrompt
-          title={title ?? t('admin.upgrade.title')}
+          title={title ?? t('admin.upgrade.memberTitle')}
           description={description ?? t('admin.upgrade.memberDescription', { feature: featureLabel })}
           note={t('admin.upgrade.askAdmin')}
         />

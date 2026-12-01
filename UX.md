@@ -128,6 +128,9 @@ looks the same everywhere.
 
 - **A feature the site's edition does not include is shown, not hidden**, so the
   user learns it exists.
-- `ProBadge` sits next to the label of a gated menu item, setting, or page title.
-- `UpgradeHint` replaces the gated region itself. For an admin it links to
-  licensing; for anyone else it says to ask the site's administrator.
+- In the admin console, `ProBadge` sits next to the label of a gated menu item,
+  setting, or page title.
+- `UpgradeHint` replaces the gated region itself. In the admin console it links
+  an admin to licensing; everywhere else it says to ask the site's administrator
+  to enable the feature, whoever is viewing, because the app is not where
+  licensing is managed.

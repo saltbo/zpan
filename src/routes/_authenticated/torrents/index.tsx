@@ -10,7 +10,6 @@ import { ConfirmActionDialog } from '@/components/admin/confirm-action-dialog'
 import { LoadErrorAlert } from '@/components/errors/load-error-alert'
 import { MoveDialog } from '@/components/files/dialogs/move-dialog'
 import { PageHeader } from '@/components/layout/page-header'
-import { ProBadge } from '@/components/ProBadge'
 import { TorrentSheet, workspaceTorrentQueryKey } from '@/components/torrents/torrent-sheet'
 import { TorrentStatusBadge, TorrentStatusNote } from '@/components/torrents/torrent-status-badge'
 import { UpgradeHint } from '@/components/UpgradeHint'
@@ -59,7 +58,6 @@ export function TorrentsPage() {
             icon: <Magnet className="size-4 text-muted-foreground" />,
           },
         ]}
-        actions={!entitlementLoading && !hasFeature('torrents') ? <ProBadge /> : undefined}
       />
       {entitlementLoading ? (
         <p className="py-20 text-center text-sm text-muted-foreground" role="status">
