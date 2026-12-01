@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/saltbo/zpan/internal/buildinfo"
 	"github.com/saltbo/zpan/internal/client"
 	"github.com/saltbo/zpan/internal/config"
 	"github.com/saltbo/zpan/pkg/geoip"
 	"github.com/saltbo/zpan/pkg/system"
 )
 
-const Version = "0.1.0"
 const maxTaskErrorMessageLength = 1000
 const localResultRemovedRuntimeState = "local_result_removed"
 
@@ -1024,7 +1024,7 @@ func (w *TaskRunner) heartbeat() client.Heartbeat {
 		w.logger.Warn("failed to inspect downloader free disk space", "download_dir", w.cfg.DownloadDir, "error", err)
 	}
 	return client.Heartbeat{
-		Version:            Version,
+		Version:            buildinfo.Version(),
 		Hostname:           system.DownloaderHostname(),
 		Platform:           runtime.GOOS,
 		Arch:               runtime.GOARCH,

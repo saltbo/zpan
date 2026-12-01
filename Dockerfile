@@ -43,8 +43,14 @@ WORKDIR /app/cmd
 COPY cmd/go.mod cmd/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd ./
+# The same APP_VERSION/APP_COMMIT build args as the server stage; `zpan --version`
+# and the downloader heartbeat read them from internal/buildinfo.
+ARG APP_VERSION=dev
+ARG APP_COMMIT=
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/zpan .
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
+      -ldflags="-s -w -X github.com/saltbo/zpan/internal/buildinfo.version=${APP_VERSION} -X github.com/saltbo/zpan/internal/buildinfo.commit=${APP_COMMIT}" \
+      -o /out/zpan .
 
 FROM debian:bookworm-slim AS geoip-db
 ARG GEOIP_DB_MONTH=
