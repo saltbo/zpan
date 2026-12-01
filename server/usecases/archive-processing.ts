@@ -233,7 +233,7 @@ async function runExtractionJob(
         const zipStream = trackReadableStream(await s3.getObjectStream(sourceStorage, zipMatter.object), (chunk) =>
           progress.addProcessedBytes(chunk.byteLength),
         )
-        const archive = await zip.streamValidatedZip(zipStream, async (file) => {
+        const archive = await zip.streamValidatedZip(zipStream, plan, async (file) => {
           await progress.setCurrentFilename(file.path)
           const parent = file.parentPath ? await ensureExtractedFolder(file.parentPath) : targetFolder
           const key = buildObjectKey({ uid: userId, orgId, rawExt: extension(file.name) })

@@ -69,10 +69,21 @@ export interface ExtractedZipEntry {
   size: number
 }
 
+// One central directory record. Its offset and compressed size, not signatures
+// found in the entry data, say where the entry's bytes are in the archive.
+export interface ZipDirectoryEntry {
+  name: string
+  compression: number
+  compressedSize: number
+  uncompressedSize: number
+  localHeaderOffset: number
+}
+
 export interface ZipDirectoryPlan {
   folders: string[]
   totalBytes: number
   fileCount: number
+  entries: ZipDirectoryEntry[]
 }
 
 export interface ValidatedZip {
@@ -107,6 +118,7 @@ export interface ZipGateway {
   ): Promise<ZipDirectoryPlan>
   streamValidatedZip(
     data: ReadableStream<Uint8Array>,
+    plan: ZipDirectoryPlan,
     onFile: (file: StreamingZipFile) => Promise<void>,
   ): Promise<StreamingZipExtraction>
 }
