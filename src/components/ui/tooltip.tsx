@@ -13,8 +13,37 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+// Radix opens a tooltip on any focus, including the focus a dialog places on open or returns on close.
+// The first Esc then closes that tooltip instead of the dialog, so focus opens it only after a Tab.
+let focusMovedByTab = false
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      focusMovedByTab = event.key === 'Tab'
+    },
+    true,
+  )
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      focusMovedByTab = false
+    },
+    true,
+  )
+}
+
+function TooltipTrigger({ onFocus, ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(event) => {
+        onFocus?.(event)
+        if (!focusMovedByTab) event.preventDefault()
+      }}
+      {...props}
+    />
+  )
 }
 
 function TooltipContent({
