@@ -111,6 +111,9 @@ USER zpan
 ENV NODE_ENV=production
 ENV HOME=/home/zpan
 ENV PORT=8222
+# The default ./.local/node path sits under /app, which zpan cannot write; keep
+# the database in the volume-ready /data. An explicit DATABASE_URL still wins.
+ENV DATABASE_URL=/data/zpan.db
 # Lets the app report its deployment platform as "docker" (Cloud Run overrides
 # this via K_SERVICE, which entry-node checks first).
 ENV ZPAN_RUNTIME=docker
