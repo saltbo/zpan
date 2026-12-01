@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/saltbo/zpan/internal/buildinfo"
 	"github.com/saltbo/zpan/internal/client"
 	"github.com/saltbo/zpan/internal/config"
 	"github.com/saltbo/zpan/internal/downloader"
@@ -37,9 +38,11 @@ func rootCommand() *cobra.Command {
 	var logLevel string
 
 	root := &cobra.Command{
-		Use:   "zpan",
-		Short: "Command line tools for ZPan",
+		Use:     "zpan",
+		Short:   "Command line tools for ZPan",
+		Version: buildinfo.String(),
 	}
+	root.SetVersionTemplate("{{.Version}}\n")
 	root.PersistentFlags().StringVar(&cfgFile, "config", config.DefaultConfigPath(), "config file")
 	root.PersistentFlags().StringVar(&logLevel, "log-level", "info", "log level: debug, info, warn, error")
 	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
@@ -49,7 +52,19 @@ func rootCommand() *cobra.Command {
 
 	root.AddCommand(configCommand(v, &cfgFile))
 	root.AddCommand(downloaderCommand(v, &cfgFile))
+	root.AddCommand(versionCommand())
 	return root
+}
+
+func versionCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the release version and commit",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Fprintln(cmd.OutOrStdout(), buildinfo.String())
+		},
+	}
 }
 
 func downloaderCommand(v *viper.Viper, cfgFile *string) *cobra.Command {
@@ -242,7 +257,7 @@ func isPendingDeviceAuthError(err error) bool {
 func registrationHeartbeat(cfg config.Config) client.Heartbeat {
 	engine := normalizeRegistrationEngine(cfg)
 	return client.Heartbeat{
-		Version:            downloader.Version,
+		Version:            buildinfo.Version(),
 		Hostname:           system.DownloaderHostname(),
 		Platform:           runtime.GOOS,
 		Arch:               runtime.GOARCH,
