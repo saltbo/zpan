@@ -239,12 +239,9 @@ async function streamZipEntry(
     if (chunk.byteLength === 0) return
     size += chunk.byteLength
     output.totalBytes += chunk.byteLength
-    if (size > ZIP_EXTRACT_LIMITS.singleFileBytes) {
-      throw new Error(`ZIP entry exceeds ${ZIP_EXTRACT_LIMITS.singleFileBytes} bytes`)
-    }
-    if (output.totalBytes > ZIP_EXTRACT_LIMITS.totalOutputBytes) {
-      throw new Error(`ZIP extraction output exceeds ${ZIP_EXTRACT_LIMITS.totalOutputBytes} bytes`)
-    }
+    // Records already passed the extraction limits, so holding each entry to
+    // its record also holds the output to those limits.
+    if (size > entry.uncompressedSize) throw sizeMismatch()
     await whileConsumerReads(writer.write(chunk))
   }
 
@@ -262,8 +259,7 @@ async function streamZipEntry(
       inflate.push(chunk, remaining === 0)
       while (pending.length > 0) await deliver(pending.shift() as Uint8Array)
     }
-    while (pending.length > 0) await deliver(pending.shift() as Uint8Array)
-    if (size !== entry.uncompressedSize) throw new Error('ZIP entry size does not match its directory record')
+    if (size !== entry.uncompressedSize) throw sizeMismatch()
 
     writer.close().catch(() => {})
     resolveSize(size)
@@ -276,6 +272,10 @@ async function streamZipEntry(
 
   await consumer
   if (consumerError !== undefined) throw consumerError
+}
+
+function sizeMismatch(): Error {
+  return new Error('ZIP entry size does not match its directory record')
 }
 
 interface ByteReader {

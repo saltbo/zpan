@@ -111,4 +111,93 @@ describe('zip gateway streaming extraction', () => {
     expect(files.get('payload.bin')).toEqual(payload)
     expect(files.get('tail.bin')).toEqual(noise(5000, 17))
   })
+
+  it('skips directory entries and passes stored entries through', async () => {
+    const archive = zipSync({ 'docs/': new Uint8Array(), 'docs/a.txt': noise(3000, 19) }, { level: 0 })
+    const { files, result } = await extract(archive, 1000)
+    expect([...files.keys()]).toEqual(['docs/a.txt'])
+    expect(files.get('docs/a.txt')).toEqual(noise(3000, 19))
+    expect(result).toEqual({ folders: ['docs'], totalBytes: 3000 })
+  })
+})
+
+describe('zip gateway streaming extraction failures', () => {
+  const archiveOf = () => zipSync({ 'a.txt': noise(2000, 23), 'b.txt': noise(2000, 29) }, { level: 0 })
+  const planOf = (archive: Uint8Array) =>
+    zip.validateZipDirectory(archive.byteLength, async (start, end) => archive.slice(start, end + 1))
+  const drain = async (file: { stream: ReadableStream<Uint8Array>; size: Promise<number> }) => {
+    await streamToBytes(file.stream)
+    await file.size
+  }
+
+  it('rejects an entry whose record does not point at a local header', async () => {
+    const archive = archiveOf()
+    const plan = await planOf(archive)
+    const tampered = archive.slice()
+    tampered[plan.entries[1].localHeaderOffset] = 0
+    await expect(zip.streamValidatedZip(streamOf(tampered, 512), plan, drain)).rejects.toThrow(
+      'Invalid ZIP local file header',
+    )
+  })
+
+  it('rejects records whose entries overlap', async () => {
+    const archive = archiveOf()
+    const plan = await planOf(archive)
+    plan.entries[1] = { ...plan.entries[1], localHeaderOffset: 10 }
+    await expect(zip.streamValidatedZip(streamOf(archive, 512), plan, drain)).rejects.toThrow('ZIP entries overlap')
+  })
+
+  it('rejects a stream that ends inside an entry', async () => {
+    const archive = archiveOf()
+    const plan = await planOf(archive)
+    await expect(zip.streamValidatedZip(streamOf(archive.slice(0, 3000), 512), plan, drain)).rejects.toThrow(
+      'Unexpected end of ZIP data',
+    )
+  })
+
+  it('rejects entries whose data does not match the recorded size', async () => {
+    const archive = archiveOf()
+    for (const uncompressedSize of [1000, 3000]) {
+      const plan = await planOf(archive)
+      plan.entries[0] = { ...plan.entries[0], uncompressedSize }
+      await expect(zip.streamValidatedZip(streamOf(archive, 512), plan, drain)).rejects.toThrow(
+        'ZIP entry size does not match its directory record',
+      )
+    }
+  })
+
+  it('fails with the consumer error when the consumer stops reading', async () => {
+    const archive = archiveOf()
+    const plan = await planOf(archive)
+    await expect(
+      zip.streamValidatedZip(streamOf(archive, 512), plan, async (file) => {
+        await file.stream.cancel()
+        throw new Error('object write failed')
+      }),
+    ).rejects.toThrow('object write failed')
+    await expect(
+      zip.streamValidatedZip(streamOf(archive, 512), plan, async () => {
+        throw new Error('folder create failed')
+      }),
+    ).rejects.toThrow('folder create failed')
+  })
+
+  it('fails with the consumer error when the consumer fails after reading the entry', async () => {
+    const archive = archiveOf()
+    const plan = await planOf(archive)
+    await expect(
+      zip.streamValidatedZip(streamOf(archive, 512), plan, async (file) => {
+        await drain(file)
+        throw new Error('matter create failed')
+      }),
+    ).rejects.toThrow('matter create failed')
+  })
+
+  it('rejects ZIP64 central directory records', async () => {
+    const archive = archiveOf()
+    const centralOffset = indexOf(archive, CENTRAL_HEADER)
+    const tampered = archive.slice()
+    tampered.set([0xff, 0xff, 0xff, 0xff], centralOffset + 42)
+    await expect(planOf(tampered)).rejects.toThrow('ZIP64 archives are not supported')
+  })
 })
