@@ -192,6 +192,21 @@ test.describe('Preview with mocked files', () => {
       expect(bounds.width).toBeLessThan(viewport.width * 0.95)
     }
   })
+
+  test('desktop: one Esc closes the preview @desktop [spec: objects/preview-close-esc]', async ({ page }) => {
+    await signUpAndGoToFiles(page)
+
+    await setupPreviewMocks(page, { name: 'notes.txt', type: 'text/plain', size: 50, fixture: 'sample.txt' })
+    await page.reload()
+    await page.getByRole('button', { name: 'notes.txt' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('Hello, this is a plain text file')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -351,6 +351,13 @@ Feature: Objects
     And the colours follow the product theme
     And raw HTML in the file is shown as text, not run
 
+  @objects/preview-close-esc @web
+  Scenario: One Esc closes a file preview
+    Given the user opens a file's preview on desktop
+    When they press Esc once
+    Then the preview closes
+    And a button the user tabbed to or hovered still shows its tooltip, and Esc then hides only that tooltip
+
   @objects/transfer-quota @api
   Scenario: Transfer respects the target quota
     Given a target space whose quota is exceeded
