@@ -61,13 +61,11 @@ test.describe('Branding style levels', () => {
     await chooseLevel(page, 'depth', /^Flat$/)
     const sample = page.getByTestId('branding-style-sample')
     await expect(sample).toHaveAttribute('data-zpan-radius', 'rounded')
-    expect(
-      await computed(
-        page,
-        '[data-testid="branding-style-sample"] [data-slot="button"][data-size="sm"]',
-        'borderRadius',
-      ),
-    ).toBe('9999px')
+    await expect
+      .poll(() =>
+        computed(page, '[data-testid="branding-style-sample"] [data-slot="button"][data-size="sm"]', 'borderRadius'),
+      )
+      .toBe('9999px')
 
     const saved = page.waitForResponse(
       (r) => r.url().includes('/api/site/settings/branding') && r.request().method() === 'PUT',
@@ -78,14 +76,14 @@ test.describe('Branding style levels', () => {
     await openWithLevels(page, '/files', { zpanRadius: 'rounded', zpanButton: 'pill', zpanDepth: 'flat' })
     const upload = uploadButton(page)
     await expect(upload).toBeVisible()
-    expect(await computed(page, upload, 'borderRadius')).toBe('9999px')
+    await expect.poll(() => computed(page, upload, 'borderRadius')).toBe('9999px')
     // Icon-only buttons keep the control radius, scaled by the radius level (6px × 1.6).
     // (The view toggle is joined to its neighbour, so only its outer corners are rounded.)
-    expect(await computed(page, '[aria-label="List view"]', 'borderRadius')).toMatch(/^9\.6px/)
+    await expect.poll(() => computed(page, '[aria-label="List view"]', 'borderRadius')).toMatch(/^9\.6px/)
     // Flat depth: no shadow on an outlined control.
-    expect(await computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow')).not.toMatch(
-      /rgba\(0, 0, 0, 0\.05\)/,
-    )
+    await expect
+      .poll(() => computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow'))
+      .not.toMatch(/rgba\(0, 0, 0, 0\.05\)/)
   })
 
   test('@desktop @critical compact corners and raised depth reach a signed-in page', async ({ page }) => {
@@ -99,9 +97,10 @@ test.describe('Branding style levels', () => {
     await openWithLevels(page, '/files', { zpanRadius: 'compact', zpanButton: 'default', zpanDepth: 'raised' })
     const upload = uploadButton(page)
     await expect(upload).toBeVisible()
-    expect(await computed(page, upload, 'borderRadius')).toBe('3px')
-    const outlineShadow = await computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow')
-    expect(outlineShadow).toMatch(/0px 2px 6px -1px/)
+    await expect.poll(() => computed(page, upload, 'borderRadius')).toBe('3px')
+    await expect
+      .poll(() => computed(page, '[data-slot="button"][data-variant="outline"]', 'boxShadow'))
+      .toMatch(/0px 2px 6px -1px/)
   })
   test('@desktop @critical the sign-in page carries the backdrop and wordmark levels', async ({ page, browser }) => {
     test.setTimeout(330_000)
