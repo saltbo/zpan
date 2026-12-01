@@ -1,3 +1,26 @@
+## v2.10.0 — 2026-12-01 · Multimedia y torrents
+
+### Funcionalidades
+- **Películas y series** — el descargador identifica lo que descarga en TMDB y escribe el resultado junto a los archivos, de modo que una carpeta de biblioteca multimedia aparece como páginas de Películas y Series con pósteres, fanart, temporadas y episodios. Un editor puede corregir o borrar una coincidencia errónea. Cada biblioteca publica un `library.json` (JSON Feed) con sus vídeos, sus ID de TMDB y sus subtítulos externos.
+- **Reproducción en el navegador** — los vídeos, MKV incluido, se reproducen en el navegador con subtítulos externos e incrustados. El audio AC-3, E-AC-3 y DTS se decodifica en el navegador, y cualquier vídeo puede abrirse en un reproductor externo.
+- **Torrents** — un torrent se guarda una sola vez por instancia y cada espacio de trabajo que lo añade usa esa copia. Añadir un torrent que la instancia ya tiene termina al instante tras verificar sus piezas. Cada espacio de trabajo tiene una página de Torrents, y los administradores listan y eliminan torrents y fijan su retención y capacidad.
+- **Stremio mediante StremThru** — ZPan sirve la API StremThru Store, así que complementos de Stremio como MediaFusion pueden usar una instancia como almacén. El motor de streaming integrado del descargador reproduce un torrent mientras aún se descarga, y un torrent terminado sigue sembrando en Aria2 o qBittorrent.
+- **Centro de descargas** — los descargadores mantienen un socket en reposo con el servidor, se despiertan en cuanto llega trabajo en lugar de sondear e informan del progreso por él. Al detener un descargador, las subidas en curso terminan primero. La lista de trackers se configura con `downloader.bt_trackers` y `downloader.bt_tracker_list_url`.
+- **Marca blanca más completa (Pro)** — además de los colores, un sitio puede elegir el radio de las esquinas, la forma de los botones, la profundidad y el fondo y el logotipo de sus páginas de inicio de sesión. Las páginas de inicio de sesión, registro y contraseña comparten un mismo diseño de tarjeta con la marca.
+- **Búsqueda en la cabecera y copiar a una carpeta** — la búsqueda de la cabecera, o ⌘K / Ctrl+K, encuentra archivos y carpetas en el espacio actual, los equipos y las páginas de ajustes. Copiar pide una carpeta de destino, desde el menú de una fila o para una selección.
+
+### Mejoras y correcciones
+- Los mensajes de error están escritos para personas, llegan en el idioma de la solicitud y aparecen bajo el campo del formulario al que se refieren. Los colores primario y destructivo cumplen el contraste WCAG AA, y los colores de marca siguen siendo legibles en modo oscuro.
+- Las tablas de administración se paginan con selección de tamaño de página; la búsqueda, los filtros, la página y el elemento seleccionado se conservan en la URL. Los códigos de invitación pasan a Administración → Ajustes, y las invitaciones del sitio tienen su propia lista en Administración → Usuarios.
+- Restaurar una carpeta de la papelera ya no restaura un elemento eliminado por separado antes que ella. Un cambio de nombre o un movimiento que pierde la carrera por un nombre responde 409, y se rechazan los nombres con un separador de ruta.
+- Cancelar una descarga elimina los archivos que ya había subido; una subida fallida no deja archivos parciales; una tarea de streaming reanudada usa la lista de trackers actual; un trabajo de archivo cuyo envío a la cola falló ahora falla en lugar de esperar para siempre.
+- Cada biblioteca multimedia ejecuta un solo escaneo a la vez, conserva `library.json` cuando nada cambió y se vuelve a escanear una vez tras una actualización que cambia su formato.
+- El estado y el uso del almacenamiento se rellenan automáticamente al actualizar, y un ajuste del sitio guardado se ve en la siguiente carga de página del administrador.
+
+> **Notas de compatibilidad:** las imágenes Docker ya no incluyen qBittorrent; Aria2 es el motor incluido, y un qBittorrent externo sigue funcionando mediante `downloader.qbittorrent.url`. La base de datos GeoIP incluida ahora es de nivel de país. Los archivos compose publican el puerto 6882 del motor de streaming junto al puerto BitTorrent, y `ZPAN_DOWNLOADER_BT_LISTEN_PORT` fija ambos lados del mapeo BitTorrent (si no está definida se sigue leyendo `ZPAN_BT_PORT`); copia estos cambios en tu propio archivo compose. Actualiza los descargadores a 2.10 para usar Torrents y streaming. Las migraciones de la base de datos se ejecutan al arrancar, y un despliegue en Workers obtiene el Durable Object `DOWNLOAD_HUB` desde `wrangler.toml`.
+
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.10.0)
+
 ## v2.9.0 — 2026-08-30 · Aplicaciones OAuth externas y acceso de Agents
 
 ### Funcionalidades

@@ -21,7 +21,8 @@ A minor version is released on the 1st of each month with what trunk holds by th
 | v2.7 · Released | **WebDAV & File Processing** | WebDAV access, zip compression and extraction, remote downloads through your own downloader |
 | v2.8 · Released | **Admin Analytics** | Admin dashboard with usage, traffic, sharing and reliability metrics |
 | v2.9 · Released | **External Apps & Agents** | Third-party apps and agents can act on a user's files with delegated, revocable access |
-| v2.10 · In progress | **Media & Torrents** | Movies and TV Shows from media library folders, in-browser playback with subtitles, Torrents with instant transfer, Stremio playback through StremThru, streaming while downloading |
+| v2.10 · Released | **Media & Torrents** | Movies and TV Shows from media library folders, in-browser playback with subtitles, Torrents with instant transfer, Stremio playback through StremThru, streaming while downloading, richer Pro white-label, header search |
+| v2.11 · In progress | **Fixes & Improvements** | Fixes and refinements to what shipped through v2.10 |
 | Next | **Desktop Sync Foundation** | What a desktop sync client needs from the server: devices, a change feed, conflicts and a protocol test suite ([#812](https://github.com/saltbo/zpan/issues/812)) |
 | Later | **Storage Placement** | Choose which storage backend receives an upload, per space and file type ([#816](https://github.com/saltbo/zpan/issues/816)) |
 | Later | **Shared Storage for Copies** | Copies across spaces on the same storage share one object instead of duplicating bytes ([#811](https://github.com/saltbo/zpan/issues/811)) |
