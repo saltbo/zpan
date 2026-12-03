@@ -421,6 +421,18 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     expect(rejected.headers.get('www-authenticate')).toMatch(/^Bearer /)
   })
 
+  it('grants a standard registration the scopes it asked for, or the sign-in defaults', async () => {
+    const ctx = await createTestApp()
+    const requested = await register(ctx, { scope: `openid offline_access ${API_SCOPES}` })
+    expect(requested.scope).toBe(`openid offline_access ${API_SCOPES}`)
+    const defaulted = await register(ctx, {})
+    expect(defaulted.scope).toBe('openid profile email offline_access')
+
+    const user = await signUpUser(ctx, 'scope-limits@example.com')
+    const { location } = await authorize(ctx, defaulted, user.cookie, { scope: `openid ${API_SCOPES}` })
+    expect(new URL(location, ORIGIN).searchParams.get('error')).toBe('invalid_scope')
+  })
+
   it('publishes Bearer support without a global DPoP requirement in the protected resource metadata', async () => {
     const ctx = await createTestApp()
     const response = await ctx.app.request(`${ORIGIN}/.well-known/oauth-protected-resource/api`)
