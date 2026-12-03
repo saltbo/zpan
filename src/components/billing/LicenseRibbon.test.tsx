@@ -139,33 +139,8 @@ describe('LicenseRibbon — Pro edition', () => {
   })
 })
 
-describe('LicenseRibbon — Business edition', () => {
-  beforeEach(() => {
-    useEntitlementMock.mockReturnValue(makeEntitlement({ bound: true, edition: 'business' }))
-  })
-
-  it('displays the Business label key', () => {
-    const { getByText } = render(<LicenseRibbon />)
-
-    expect(getByText('admin.licenseRibbon.business')).toBeTruthy()
-  })
-
-  it('links to the About page', () => {
-    const { getByRole } = render(<LicenseRibbon />)
-
-    expect(getByRole('link').getAttribute('href')).toBe('/admin/about')
-  })
-
-  it('applies indigo color (#5B73E8)', () => {
-    const { getByRole } = render(<LicenseRibbon />)
-    const link = getByRole('link') as HTMLElement
-
-    expect(link.style.backgroundColor).toBe('rgb(91, 115, 232)')
-  })
-})
-
 describe('LicenseRibbon — bound but unknown edition falls back to Pro', () => {
-  it('uses Pro styles when edition is not "business"', () => {
+  it('uses Pro styles when the edition is unknown', () => {
     useEntitlementMock.mockReturnValue(makeEntitlement({ bound: true, edition: null }))
 
     const { getByText } = render(<LicenseRibbon />)

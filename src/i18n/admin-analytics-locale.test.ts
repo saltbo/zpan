@@ -271,7 +271,7 @@ describe('admin.analytics locale keys — Chinese values contract', () => {
     [`${P}.section.traffic.title`, '流量与传输'],
     [`${P}.section.sharing.title`, '分享与访问'],
     [`${P}.upgrade.title`, '解锁高级统计'],
-    [`${P}.upgrade.description`, '这些统计看板需要 ZPan Pro 或 Business。'],
+    [`${P}.upgrade.description`, '这些统计看板需要 ZPan Pro。'],
     [`${P}.empty`, '暂无统计数据'],
     [`${P}.loadError`, '统计结果加载失败。'],
     [`${P}.retry`, '重试'],

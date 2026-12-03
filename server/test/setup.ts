@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { generateKeys, sign } from 'paseto-ts/v4'
 import { ZPAN_CLOUD_URL_DEFAULT } from '../../shared/constants'
-import type { LicenseEdition } from '../../shared/types'
+import type { CloudService, LicenseEdition } from '../../shared/types'
 import { createApp } from '../app'
 import { createAuth } from '../auth'
 import { createDeps } from '../composition'
@@ -970,6 +970,7 @@ const APP_SCHEMA_SQL = `
     refresh_token TEXT,
     cached_certificate TEXT,
     cached_certificate_expires_at INTEGER,
+    cloud_services TEXT,
     bound_at INTEGER NOT NULL,
     disconnected_at INTEGER,
     last_refresh_at INTEGER,
@@ -1077,20 +1078,26 @@ export async function seedProLicense(db: Awaited<ReturnType<typeof createTestApp
 }
 
 /**
- * Insert a Business license binding row so commercial feature gates resolve as enabled.
+ * Insert a Pro license binding whose account also subscribes to the cloud's
+ * site_store service, so the quota store gates resolve as enabled.
  */
-export async function seedBusinessLicense(
+export async function seedSiteStoreLicense(
   db: Awaited<ReturnType<typeof createTestApp>>['db'],
   issuer = ZPAN_CLOUD_URL_DEFAULT,
 ) {
-  return seedLicense(db, { edition: 'business', issuer })
+  return seedLicense(db, {
+    edition: 'pro',
+    issuer,
+    services: [{ key: 'site_store', limits: { 'site_store.sites': 1 } }],
+  })
 }
 
 async function seedLicense(
   db: Awaited<ReturnType<typeof createTestApp>>['db'],
   input: {
-    edition: LicenseEdition
+    edition: LicenseEdition | 'business'
     issuer?: string
+    services?: CloudService[]
   },
 ) {
   const issuer = input.issuer ?? ZPAN_CLOUD_URL_DEFAULT
@@ -1123,6 +1130,7 @@ async function seedLicense(
     refreshToken: 'test-refresh-token',
     cachedCert,
     cachedExpiresAt: expiresAt,
+    cloudServices: input.services ?? [],
     lastRefreshAt: issuedAt,
   })
 }

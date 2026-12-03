@@ -4,7 +4,7 @@ Feature: Media libraries
   walking the folder tree. The index is also the library's on switch: removing
   the library deletes it, and deleting it turns the library off. A 10-minute
   sweep rescans a library when its subtree fingerprint or the library.json
-  format changes. Media libraries are a Pro and Business feature.
+  format changes. Media libraries are a Pro feature.
 
   @media-library/parse-filenames @domain
   Scenario: Video filenames are parsed into movie, episode, or unknown metadata
@@ -172,7 +172,7 @@ Feature: Media libraries
 
   @media-library/requires-license @api
   Scenario: Community instances cannot create or rescan media libraries
-    Given an instance without a Pro or Business license and an existing media library
+    Given an instance without a Pro license and an existing media library
     When a user creates or rescans a media library
     Then the requests are blocked as a paid feature
     But the user can still list and remove the existing library

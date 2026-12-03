@@ -58,7 +58,6 @@ export function ComparisonTable() {
               <TableHead className="pl-6">{t('settings.billing.comparison.feature')}</TableHead>
               <TableHead className="w-28 text-center">{t('settings.billing.comparison.community')}</TableHead>
               <TableHead className="w-28 text-center text-primary">{t('settings.billing.comparison.pro')}</TableHead>
-              <TableHead className="w-28 text-center">{t('settings.billing.comparison.business')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -66,7 +65,7 @@ export function ComparisonTable() {
               <>
                 <TableRow key={`cat-${category}`}>
                   <TableCell
-                    colSpan={4}
+                    colSpan={3}
                     className="bg-muted/50 pl-6 font-semibold text-xs uppercase tracking-wide text-muted-foreground"
                   >
                     {t(CATEGORY_I18N[category])}
@@ -95,11 +94,6 @@ export function ComparisonTable() {
                       <TableCell className="text-center">
                         <div className="flex justify-center">
                           <FeatureCell value={feature.pro} muted={comingSoon} t={t} />
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex justify-center">
-                          <FeatureCell value={feature.business} muted={comingSoon} t={t} />
                         </div>
                       </TableCell>
                     </TableRow>

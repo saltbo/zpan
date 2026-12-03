@@ -3,7 +3,7 @@ import { generateKeys, sign } from 'paseto-ts/v4'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ZPAN_CLOUD_URL_DEFAULT } from '../../../shared/constants'
 import { trustTestLicenseKey, untrustTestLicenseKey } from '../../test/license-keys'
-import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense } from '../../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp, seedSiteStoreLicense } from '../../test/setup.js'
 import { cloudGiftCardsResponseSchema, cloudPackageResponseSchema } from './helpers.js'
 
 const REFRESH_TOKEN = 'test-refresh-token'
@@ -568,7 +568,7 @@ describe('Quota Store API', () => {
 
   it('ignores spoofed forwarded origin for Cloud checkout return URLs [spec: quota-store/checkout-origin-antispoof]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -595,7 +595,7 @@ describe('Quota Store API', () => {
 
   it('ignores non-https forwarded schemes for Cloud checkout return URLs', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -622,7 +622,7 @@ describe('Quota Store API', () => {
 
   it('uses the detected site origin for checkout return URLs [spec: quota-store/checkout-return-origin]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -644,7 +644,7 @@ describe('Quota Store API', () => {
 
   it('does not use auth URL as checkout return URL configuration', async () => {
     const { app, db } = await createTestApp({ BETTER_AUTH_URL: 'https://auth.example.com/path' })
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -670,7 +670,7 @@ describe('Quota Store API', () => {
       INSERT INTO system_options (key, value)
       VALUES ('site_public_origin', 'https://files.example.com/path')
     `)
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -692,7 +692,7 @@ describe('Quota Store API', () => {
 
   it('falls back to request origin when site public origin is not configured', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -714,7 +714,7 @@ describe('Quota Store API', () => {
 
   it('rejects checkout target orgs the user cannot access [spec: quota-store/checkout-access]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -729,7 +729,7 @@ describe('Quota Store API', () => {
 
   it('rejects team checkout from non-owner members [spec: quota-store/team-checkout-owner-only]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const { headers } = await memberInTeamOrg(app, db, 'editor')
     const packageId = await seedPackage(db)
 
@@ -744,7 +744,7 @@ describe('Quota Store API', () => {
 
   it('rejects team capacity purchases from non-owner members', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const { headers } = await memberInTeamOrg(app, db, 'editor')
 
     const res = await app.request('/api/store/capacity-purchases/plan-monthly', {
@@ -758,7 +758,7 @@ describe('Quota Store API', () => {
 
   it('returns the standard x402 challenge and lets a fresh caller recover it', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'capacity-owner@example.com')
     const response = (body: unknown, status = 200) =>
       ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response
@@ -811,7 +811,7 @@ describe('Quota Store API', () => {
 
   it('rate-limits unpaid capacity purchases before creating another Cloud order', async () => {
     const { app, db, deps } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'capacity-limited@example.com')
     const orgId = await getFirstOrgId(db)
     for (let i = 0; i < 5; i += 1) {
@@ -857,7 +857,7 @@ describe('Quota Store API', () => {
 
   it('returns pending and delivered x402 attempts with their transport contracts', async () => {
     const { app, db, deps } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'capacity-status@example.com')
     const orgId = await getFirstOrgId(db)
     const intent = await deps.x402CapacityPurchases.create({
@@ -932,7 +932,7 @@ describe('Quota Store API', () => {
 
   it('allows team checkout for the team owner and targets the team org [spec: quota-store/team-checkout]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const { headers, teamOrgId } = await memberInTeamOrg(app, db, 'owner')
     const packageId = await seedPackage(db)
 
@@ -951,7 +951,7 @@ describe('Quota Store API', () => {
 
   it('rejects team billing and credit endpoints for non-owner members', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const { headers } = await memberInTeamOrg(app, db, 'viewer')
 
     const portal = await app.request('/api/store/billing-portal-sessions', { method: 'POST', headers })
@@ -976,7 +976,7 @@ describe('Quota Store API', () => {
 
   it('allows team billing portal for the team owner', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const { headers, teamOrgId } = await memberInTeamOrg(app, db, 'owner')
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: true,
@@ -995,7 +995,7 @@ describe('Quota Store API', () => {
 
   it('omits credit discount fields when checking out recurring packages', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -1026,7 +1026,7 @@ describe('Quota Store API', () => {
 
   it('rejects recurring checkout when the workspace already has an active plan [spec: quota-store/no-double-plan]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const orgId = await getFirstOrgId(db)
     const packageId = await seedPackage(db)
@@ -1077,7 +1077,7 @@ describe('Quota Store API', () => {
 
   it('creates fixed-duration package checkouts without credit discount fields [spec: quota-store/fixed-checkout]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -1092,7 +1092,7 @@ describe('Quota Store API', () => {
 
   it('creates a subscription portal for the active workspace plan [spec: quota-store/subscription-portal]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const orgId = await getFirstOrgId(db)
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -1119,7 +1119,7 @@ describe('Quota Store API', () => {
 
   it('lists purchasable packages, targets, checkout, and orders [spec: quota-store/list-packages]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const orgId = await getFirstOrgId(db)
     const packageId = await seedPackage(db)
@@ -1195,7 +1195,7 @@ describe('Quota Store API', () => {
 
   it('rejects checkout currency fields before proxying to Cloud [spec: quota-store/checkout-currency-guard]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
 
@@ -1218,7 +1218,7 @@ describe('Quota Store API', () => {
 
   it('rejects malformed Cloud checkout products with non-USD prices', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -1254,7 +1254,7 @@ describe('Quota Store API', () => {
 
   it('proxies credit balance and gift card redemption through credit endpoints [spec: quota-store/credit-balance]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const orgId = await getFirstOrgId(db)
 
@@ -1290,7 +1290,7 @@ describe('Quota Store API', () => {
 
   it('proxies credit ledger entries through credit endpoints [spec: quota-store/credit-ledger]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const orgId = await getFirstOrgId(db)
 
@@ -1332,7 +1332,7 @@ describe('Quota Store API', () => {
 
   it('continues payment and cancels orders through Cloud [spec: quota-store/order-continue-cancel]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const orgId = await getFirstOrgId(db)
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -1389,7 +1389,7 @@ describe('Quota Store API', () => {
 
   it('rejects payment continuation and cancellation for another org order [spec: quota-store/order-org-scope]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
 
     const payment = await app.request('/api/store/orders/order-other-org/payments', {
@@ -1415,7 +1415,7 @@ describe('Quota Store API', () => {
 
   it('hides self-service store endpoints until Cloud is bound [spec: quota-store/requires-binding]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     await db.run(sql`UPDATE license_bindings SET refresh_token = NULL`)
 
@@ -1446,7 +1446,7 @@ describe('Quota Store API', () => {
 
   it('rejects malformed successful checkout responses', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
     vi.mocked(fetch).mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) } as Response)
@@ -1469,7 +1469,7 @@ describe('Quota Store API', () => {
 
   it('surfaces Cloud checkout error responses [spec: quota-store/checkout-error-surfacing]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -1496,7 +1496,7 @@ describe('Quota Store API', () => {
 
   it('uses status errors when Cloud checkout error bodies have no string error', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'buyer@example.com')
     const packageId = await seedPackage(db)
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -1523,7 +1523,7 @@ describe('Quota Store API', () => {
 
   it('accepts current Cloud quota-change webhook tokens with audience equal to instance id', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     const payload = JSON.stringify({
       eventId: 'evt-cloud-pr-15-token',
@@ -1576,7 +1576,7 @@ describe('Quota Store API', () => {
 
   it('valid Cloud quota-change webhook records active entitlement once and records audit [spec: quota-store/webhook-records-entitlement]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
     const payload = JSON.stringify({
@@ -1632,7 +1632,7 @@ describe('Quota Store API', () => {
 
   it('delivers initial subscription storage and traffic entitlements under a stable source id [spec: quota-store/webhook-subscription-delivery]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 8192, traffic_quota = 1024 WHERE org_id = ${orgId}`)
@@ -1753,7 +1753,7 @@ describe('Quota Store API', () => {
 
   it('renews subscription entitlements by replacing plan bytes and extending expiry [spec: quota-store/webhook-renewal]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
     const subscriptionSourceId = `stripe_subscription:sub_renewal:${orgId}`
@@ -1829,7 +1829,7 @@ describe('Quota Store API', () => {
 
   it('accumulates repeated Cloud increases for the same order and resource [spec: quota-store/webhook-accumulate]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
 
@@ -1874,7 +1874,7 @@ describe('Quota Store API', () => {
 
   it('decreases accumulated Cloud order entitlement bytes without revoking the remainder [spec: quota-store/webhook-decrease]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
 
@@ -1931,7 +1931,7 @@ describe('Quota Store API', () => {
 
   it('restarts entitlement bytes when a new increase follows full revocation', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
 
@@ -1988,7 +1988,7 @@ describe('Quota Store API', () => {
 
   it('rejects legacy order delivery event types', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({
       eventId: 'evt-legacy-event-type',
       eventType: 'order.delivered',
@@ -2009,7 +2009,7 @@ describe('Quota Store API', () => {
 
   it('storage decreases revoke matching Cloud order entitlements without changing base quota', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 2048 WHERE org_id = ${orgId}`)
     const now = Date.now()
@@ -2044,7 +2044,7 @@ describe('Quota Store API', () => {
 
   it('records traffic increases and revokes them on matching decreases', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
     const orgId = await getFirstOrgId(db)
 
@@ -2086,7 +2086,7 @@ describe('Quota Store API', () => {
 
   it('processes same-order increase then decrease as two independent events', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 8192 WHERE org_id = ${orgId}`)
 
@@ -2146,7 +2146,7 @@ describe('Quota Store API', () => {
 
   it('does not fall back to base quota when a second decrease sees an already revoked entitlement', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 8192 WHERE org_id = ${orgId}`)
 
@@ -2198,7 +2198,7 @@ describe('Quota Store API', () => {
 
   it('replaying the same decrease event is idempotent and does not double-deduct [spec: quota-store/webhook-idempotent]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 8192 WHERE org_id = ${orgId}`)
 
@@ -2231,7 +2231,7 @@ describe('Quota Store API', () => {
 
   it('reverses pre-migration Cloud order quota stored in base quota', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 8192, traffic_quota = 4096 WHERE org_id = ${orgId}`)
 
@@ -2259,7 +2259,7 @@ describe('Quota Store API', () => {
 
   it('records decrease audit event with correct action and metadata', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`UPDATE org_quotas SET quota = 8192 WHERE org_id = ${orgId}`)
 
@@ -2292,7 +2292,7 @@ describe('Quota Store API', () => {
 
   it('traffic decrease from same cloudOrderId processes independently', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
 
     await postWebhook(
@@ -2333,7 +2333,7 @@ describe('Quota Store API', () => {
 
   it('rejects failed delivery retries when the payload hash changes', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     const payload = JSON.stringify({
       eventId: 'evt-hash-conflict',
@@ -2374,7 +2374,7 @@ describe('Quota Store API', () => {
 
   it('allows failed delivery retries when the payload is unchanged', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const orgId = await getFirstOrgId(db)
     await db.run(sql`DELETE FROM org_quotas WHERE org_id = ${orgId}`)
     const payload = JSON.stringify({
@@ -2413,7 +2413,7 @@ describe('Quota Store API', () => {
 
   it('rejects missing Cloud quota-change webhook auth [spec: quota-store/webhook-auth-required]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
 
     const res = await app.request('/api/store/webhook', {
       method: 'POST',
@@ -2428,7 +2428,7 @@ describe('Quota Store API', () => {
 
   it('rejects malformed Cloud quota-change webhook event tokens', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-bad-token' })
 
     const res = await app.request('/api/store/webhook', {
@@ -2445,7 +2445,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens with the wrong purpose', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-wrong-purpose' })
 
     const res = await app.request('/api/store/webhook', {
@@ -2462,7 +2462,7 @@ describe('Quota Store API', () => {
 
   it('rejects expired Cloud quota-change webhook event tokens [spec: quota-store/webhook-token-expiry]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-expired-token' })
     const now = Math.floor(Date.now() / 1000)
 
@@ -2480,7 +2480,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens without issuedAt', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-missing-issued-at' })
 
     const res = await app.request('/api/store/webhook', {
@@ -2497,7 +2497,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens with future issuedAt and no notBefore', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-future-issued-at' })
     const issuedAt = Math.floor(Date.now() / 1000) + 60
 
@@ -2515,7 +2515,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens with an overlong TTL', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-overlong-token' })
     const issuedAt = Math.floor(Date.now() / 1000)
 
@@ -2533,7 +2533,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens with the wrong payload hash', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-wrong-hash' })
 
     const res = await app.request('/api/store/webhook', {
@@ -2550,7 +2550,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens with a mismatched event id', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({
       eventId: 'evt-body-id',
       cloudOrderId: 'order-event-id',
@@ -2576,7 +2576,7 @@ describe('Quota Store API', () => {
 
   it('rejects Cloud quota-change webhook event tokens with the wrong audience [spec: quota-store/webhook-token-audience]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({ eventId: 'evt-wrong-audience' })
 
     const res = await app.request('/api/store/webhook', {
@@ -2593,7 +2593,7 @@ describe('Quota Store API', () => {
 
   it('rejects signed malformed Cloud payloads', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = '{bad-json'
 
     const res = await postWebhook(app, payload)
@@ -2606,7 +2606,7 @@ describe('Quota Store API', () => {
 
   it('rejects deliveries without resource details', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({
       eventId: 'evt-no-package',
       cloudOrderId: 'order-no-package',
@@ -2624,7 +2624,7 @@ describe('Quota Store API', () => {
 
   it('rejects credit-only commerce fulfillment events on the quota webhook [spec: quota-store/webhook-rejects-commerce]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const payload = JSON.stringify({
       eventId: 'evt-credit-only',
       eventType: 'commerce.order_item.fulfilled',
@@ -2669,7 +2669,7 @@ async function breakStoreBinding(db: Awaited<ReturnType<typeof createTestApp>>['
 describe('Quota Store API — storefront proxy error branches', () => {
   it('proxies credit products through the store products endpoint', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'credit-products@example.com')
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: true,
@@ -2698,7 +2698,7 @@ describe('Quota Store API — storefront proxy error branches', () => {
 
   it('returns a discount quote from Cloud', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'discount@example.com')
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: true,
@@ -2723,7 +2723,7 @@ describe('Quota Store API — storefront proxy error branches', () => {
 
   it('returns 403 (binding_missing) for storefront reads when the store is not bound', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'unbound-reads@example.com')
     await breakStoreBinding(db)
 
@@ -2747,7 +2747,7 @@ describe('Quota Store API — storefront proxy error branches', () => {
 
   it('returns 403 (binding_missing) for owner-scoped store endpoints when the store is not bound', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'unbound-owner@example.com')
     await breakStoreBinding(db)
 
@@ -2780,7 +2780,7 @@ describe('Quota Store API — storefront proxy error branches', () => {
 
   it('returns 502 when Cloud fails while fetching an order for payment/cancel', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'order-cloud-error@example.com')
 
     vi.mocked(fetch).mockResolvedValueOnce({
@@ -2820,7 +2820,7 @@ describe('Quota Store API — storefront proxy error branches', () => {
 
   it('returns 403 (store not ready) for order endpoints when the store is not bound', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await authedHeaders(app, 'unbound-orders@example.com')
     await breakStoreBinding(db)
 
@@ -2956,7 +2956,7 @@ async function seedCloudPr16License(db: Awaited<ReturnType<typeof createTestApp>
     accountId: 'test-account',
     instanceId: 'license_1',
     storeId: 'store-binding-1',
-    edition: 'business',
+    edition: 'pro',
     features: [
       'white_label',
       'open_registration',
@@ -2966,7 +2966,7 @@ async function seedCloudPr16License(db: Awaited<ReturnType<typeof createTestApp>
       'audit_log',
       'quota_store',
     ],
-    licenseId: 'business-license-unit',
+    licenseId: 'site-store-license-unit',
     authorizedHosts: ['localhost'],
     licenseValidUntil: issuedAt + 365 * 24 * 60 * 60,
     issuedAt,
@@ -2982,6 +2982,7 @@ async function seedCloudPr16License(db: Awaited<ReturnType<typeof createTestApp>
     refreshToken: REFRESH_TOKEN,
     cachedCert,
     cachedExpiresAt: expiresAt,
+    cloudServices: [{ key: 'site_store', limits: { 'site_store.sites': 1 } }],
     lastRefreshAt: issuedAt,
   })
 }

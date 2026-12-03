@@ -56,15 +56,10 @@ interface BoundStatusCardProps {
   state: BindingState
 }
 
-function editionKey(state: BindingState) {
-  return state.edition === 'business' ? 'business' : 'pro'
-}
-
 export function BoundStatusCard({ state }: BoundStatusCardProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [disconnectOpen, setDisconnectOpen] = useState(false)
-  const licenseEdition = editionKey(state)
 
   const refreshMutation = useMutation({
     mutationFn: refreshLicense,
@@ -82,7 +77,7 @@ export function BoundStatusCard({ state }: BoundStatusCardProps) {
       queryClient.invalidateQueries({ queryKey: entitlementQueryKey })
       queryClient.invalidateQueries({ queryKey: licenseBindingQueryKey })
       setDisconnectOpen(false)
-      toast.success(t(`settings.billing.bound.${licenseEdition}.disconnectSuccess`))
+      toast.success(t(`settings.billing.bound.pro.disconnectSuccess`))
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : t('settings.billing.bound.disconnectError')),
   })
@@ -112,7 +107,7 @@ export function BoundStatusCard({ state }: BoundStatusCardProps) {
               </div>
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-xl">{t(`settings.billing.bound.${licenseEdition}.title`)}</CardTitle>
+                  <CardTitle className="text-xl">{t(`settings.billing.bound.pro.title`)}</CardTitle>
                   <span
                     className={
                       hasSyncError
@@ -125,9 +120,7 @@ export function BoundStatusCard({ state }: BoundStatusCardProps) {
                   </span>
                 </div>
                 <CardDescription className="break-words">{issuedLabel}</CardDescription>
-                <p className="text-sm text-muted-foreground">
-                  {t(`settings.billing.bound.${licenseEdition}.description`)}
-                </p>
+                <p className="text-sm text-muted-foreground">{t(`settings.billing.bound.pro.description`)}</p>
               </div>
             </div>
             <div className="flex w-full gap-2 sm:w-auto">
@@ -177,7 +170,7 @@ export function BoundStatusCard({ state }: BoundStatusCardProps) {
           )}
 
           <div className="space-y-3">
-            <p className="text-sm font-medium">{t(`settings.billing.bound.${licenseEdition}.features`)}</p>
+            <p className="text-sm font-medium">{t(`settings.billing.bound.pro.features`)}</p>
             {grantedFeatures.length > 0 ? (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {grantedFeatures.map((feature) => {
@@ -194,9 +187,7 @@ export function BoundStatusCard({ state }: BoundStatusCardProps) {
                 })}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                {t(`settings.billing.bound.${licenseEdition}.noFeatures`)}
-              </p>
+              <p className="text-sm text-muted-foreground">{t(`settings.billing.bound.pro.noFeatures`)}</p>
             )}
           </div>
         </CardContent>
@@ -205,8 +196,8 @@ export function BoundStatusCard({ state }: BoundStatusCardProps) {
       <Dialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t(`settings.billing.bound.${licenseEdition}.disconnectTitle`)}</DialogTitle>
-            <DialogDescription>{t(`settings.billing.bound.${licenseEdition}.disconnectConfirm`)}</DialogDescription>
+            <DialogTitle>{t(`settings.billing.bound.pro.disconnectTitle`)}</DialogTitle>
+            <DialogDescription>{t(`settings.billing.bound.pro.disconnectConfirm`)}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDisconnectOpen(false)}>

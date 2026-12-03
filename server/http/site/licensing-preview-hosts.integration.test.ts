@@ -158,7 +158,7 @@ describe('Licensing on Worker Previews', () => {
     const res = await app.request(`https://${PREVIEW_B}/api/site/licensing/binding`, { headers })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ bound: true, active: true, edition: 'business' })
+    expect(await res.json()).toMatchObject({ bound: true, active: true, edition: 'pro' })
   })
 
   it('reports an unlisted preview to Cloud at most once a minute [spec: licensing/preview-refresh-throttled]', async () => {

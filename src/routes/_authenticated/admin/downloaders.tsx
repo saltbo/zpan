@@ -9,6 +9,7 @@ import { AdminFormDrawer, AdminFormField, AdminSwitchField } from '@/components/
 import { AdminPageHeader } from '@/components/admin/admin-page-header'
 import { DATA_UNITS, DataAmountInput, type DataUnit } from '@/components/admin/data-amount-input'
 import { ProBadge } from '@/components/ProBadge'
+import { SiteStoreRequiredNote } from '@/components/store/site-store-required'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -318,7 +319,11 @@ function DownloaderSettingsDrawer({
           </>
         }
         help={t('admin.downloaders.billingEnabledHint')}
-        description={hasTrafficBilling ? undefined : t('admin.downloaders.billingBusinessOnly')}
+        description={
+          hasTrafficBilling ? undefined : (
+            <SiteStoreRequiredNote message={t('admin.downloaders.billingNeedsSiteStore')} />
+          )
+        }
         disabled={!hasTrafficBilling}
         checked={form.enabled}
         onCheckedChange={(enabled) => onFormChange({ ...form, enabled: hasTrafficBilling && enabled })}

@@ -1,7 +1,9 @@
 import { and, eq, isNull, lt, or } from 'drizzle-orm'
 import { generateId } from '../../../shared/ids'
+import type { CloudService } from '../../../shared/types'
 import { licenseBindings } from '../../db/schema'
 import { executeWriteTransaction } from '../../db/transaction'
+import { parseCloudServices } from '../../domain/licensing'
 import type { Database } from '../../platform/interface'
 import type {
   CreateLicenseBindingInput,
@@ -32,10 +34,20 @@ async function loadActiveLicenseBinding(db: Database): Promise<LicenseState | nu
     refreshToken: row.refreshToken,
     cachedCert: row.cachedCertificate,
     cachedExpiresAt: row.cachedCertificateExpiresAt,
+    cloudServices: readServices(row.cloudServices),
     boundAt: row.boundAt,
     disconnectedAt: row.disconnectedAt,
     lastRefreshAt: row.lastRefreshAt,
     lastRefreshError: row.lastRefreshError,
+  }
+}
+
+function readServices(raw: string | null): CloudService[] {
+  if (!raw) return []
+  try {
+    return parseCloudServices(JSON.parse(raw))
+  } catch {
+    return []
   }
 }
 
@@ -49,6 +61,7 @@ async function createLicenseBinding(db: Database, input: CreateLicenseBindingInp
         refreshToken: null,
         cachedCertificate: null,
         cachedCertificateExpiresAt: null,
+        cloudServices: null,
         disconnectedAt: now,
         updatedAt: now,
       })
@@ -64,6 +77,7 @@ async function createLicenseBinding(db: Database, input: CreateLicenseBindingInp
       refreshToken: input.refreshToken,
       cachedCertificate: input.cachedCert,
       cachedCertificateExpiresAt: input.cachedExpiresAt,
+      cloudServices: input.cloudServices ? JSON.stringify(input.cloudServices) : null,
       boundAt: now,
       lastRefreshAt: input.lastRefreshAt,
       createdAt: now,
@@ -80,6 +94,7 @@ async function updateLicenseBindingAfterRefresh(db: Database, input: UpdateLicen
       cloudStoreId: input.cloudStoreId ?? undefined,
       cachedCertificate: input.cachedCert,
       cachedCertificateExpiresAt: input.cachedExpiresAt,
+      cloudServices: JSON.stringify(input.cloudServices),
       cloudAccountEmail: input.cloudAccountEmail ?? undefined,
       lastRefreshAt: input.lastRefreshAt,
       lastRefreshError: null,
@@ -119,6 +134,7 @@ async function clearLicenseBinding(db: Database, status: LicenseBindingStatus = 
       refreshToken: null,
       cachedCertificate: null,
       cachedCertificateExpiresAt: null,
+      cloudServices: null,
       disconnectedAt: now,
       updatedAt: now,
     })
@@ -137,6 +153,7 @@ function emptyLicenseState(): LicenseState {
     refreshToken: null,
     cachedCert: null,
     cachedExpiresAt: null,
+    cloudServices: [],
     boundAt: 0,
     disconnectedAt: null,
     lastRefreshAt: null,

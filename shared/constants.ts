@@ -92,3 +92,8 @@ export const TORRENT_PREFIX = 'bt/'
 export function isTorrentKey(key: string): boolean {
   return key.startsWith(TORRENT_PREFIX)
 }
+
+// The cloud service that lets a site sell storage to its users, and the limit
+// that says how many sites the account may run a store for.
+export const SITE_STORE_SERVICE_KEY = 'site_store'
+export const SITE_STORE_SITES_LIMIT = 'site_store.sites'

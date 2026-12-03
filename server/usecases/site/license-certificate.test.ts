@@ -49,12 +49,12 @@ describe('verifyCertificate', () => {
     expect(result?.authorizedHosts).toEqual(['zpan.example.com'])
   })
 
-  it('returns assertion for a valid business cert', () => {
+  it('maps a legacy business cert to pro', () => {
     const cert = signCert({ edition: 'business', licenseId: 'lic-1' })
     const result = verifyCertificate(cert, { instanceId: 'inst-abc', currentHost: 'zpan.example.com' })
 
     expect(result).not.toBeNull()
-    expect(result?.edition).toBe('business')
+    expect(result?.edition).toBe('pro')
     expect(result?.licenseId).toBe('lic-1')
   })
 

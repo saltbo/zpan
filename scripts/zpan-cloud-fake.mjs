@@ -166,7 +166,7 @@ function approvedPairing(instance) {
     licenseId: binding.id,
     accountId: 'e2e-account',
     instanceId: instance.id,
-    edition: 'business',
+    edition: 'pro',
     authorizedHosts: binding.authorizedHosts,
     licenseValidUntil: now + 86_400,
     issuedAt: now,
@@ -179,6 +179,7 @@ function approvedPairing(instance) {
     certificate,
     binding,
     account: { id: 'e2e-account', email: 'cloud-fake@e2e.local' },
+    services: [{ key: 'site_store', limits: { 'site_store.sites': 1 } }],
   }
 }
 

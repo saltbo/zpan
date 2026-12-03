@@ -10,7 +10,7 @@ import { createQuotaRepo } from '../adapters/repos/quota.js'
 import { createStorageUsageRepo } from '../adapters/repos/storage-usage.js'
 import { cloudTrafficReports, downloadTasks, orgQuotaEntitlements, orgQuotas } from '../db/schema.js'
 import { currentTrafficPeriod } from '../domain/quota.js'
-import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense, seedProLicense } from '../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp, seedProLicense, seedSiteStoreLicense } from '../test/setup.js'
 import { mintSiblingTaskUploadToken, mintTaskUploadContext } from '../test/task-upload.js'
 import { type ConfirmUploadOptions, confirmUpload as confirmUploadUsecase } from '../usecases/object.js'
 import type {
@@ -1176,7 +1176,7 @@ describe('Objects API', () => {
     await insertStorage(db, { metered: true })
     const orgId = await getOrgId(db)
     await insertFile(db, orgId, { id: 'm1', name: 'doc.txt' })
-    await seedBusinessLicense(db, 'https://cloud.example')
+    await seedSiteStoreLicense(db, 'https://cloud.example')
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url, init) => {
@@ -2322,7 +2322,7 @@ describe('Objects API — quota enforcement', () => {
 
   it('answers the standard quota error when the capacity-offer lookup fails [spec: objects/create-capacity-lookup-failed]', async () => {
     const { app, db } = await createTestApp({ ZPAN_CLOUD_URL: 'https://cloud.example' })
-    await seedBusinessLicense(db, 'https://cloud.example')
+    await seedSiteStoreLicense(db, 'https://cloud.example')
     const headers = await authedHeaders(app)
     await insertStorage(db)
     const orgId = await getOrgId(db)

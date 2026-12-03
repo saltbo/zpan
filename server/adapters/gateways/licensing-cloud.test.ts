@@ -146,6 +146,26 @@ describe('licensing-cloud', () => {
       expect(result.certificate).toBe('v4.public.newtoken')
     })
 
+    it('reads the account services from the refresh response', async () => {
+      const services = [{ key: 'site_store', limits: { 'site_store.sites': 2 } }]
+      vi.mocked(fetch).mockResolvedValueOnce(
+        makeResponse({ refreshToken: 'rt', certificate: 'v4.public.token', services }),
+      )
+
+      const result = await refreshEntitlement(BASE_URL, 'old-rt')
+      expect(result.services).toEqual(services)
+    })
+
+    it('treats a missing or malformed services field as no services', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ refreshToken: 'rt', certificate: 'v4.public.token' }))
+      expect((await refreshEntitlement(BASE_URL, 'old-rt')).services).toEqual([])
+
+      vi.mocked(fetch).mockResolvedValueOnce(
+        makeResponse({ refreshToken: 'rt', certificate: 'v4.public.token', services: 'site_store' }),
+      )
+      expect((await refreshEntitlement(BASE_URL, 'old-rt')).services).toEqual([])
+    })
+
     it('sends instance info when refreshing entitlement', async () => {
       const payload = { refreshToken: 'new-rt', certificate: 'v4.public.newtoken' }
       vi.mocked(fetch).mockResolvedValueOnce(makeResponse(payload))

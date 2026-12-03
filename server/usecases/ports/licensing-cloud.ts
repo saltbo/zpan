@@ -1,3 +1,4 @@
+import type { CloudService } from '@shared/types'
 import type { z } from 'zod'
 import type { CloudClient } from 'zpan-cloud-sdk'
 
@@ -13,6 +14,7 @@ export interface PairingPollResponse {
   certificate?: string
   binding?: LicenseBindingInfo
   account?: LicenseAccountInfo
+  services?: CloudService[]
 }
 
 export interface EntitlementRefreshResponse {
@@ -20,6 +22,8 @@ export interface EntitlementRefreshResponse {
   certificate: string
   binding: LicenseBindingInfo
   account: LicenseAccountInfo
+  // The account's active cloud services. Absent from older clouds.
+  services?: CloudService[]
   nextRefreshAfter?: string
 }
 

@@ -31,6 +31,7 @@ import { DATA_UNITS, DataAmountInput, type DataUnit } from '@/components/admin/d
 import { DeleteStorageDialog } from '@/components/admin/delete-storage-dialog'
 import { StorageFormDrawer } from '@/components/admin/storage-form-drawer'
 import { ProBadge } from '@/components/ProBadge'
+import { SiteStoreRequiredNote } from '@/components/store/site-store-required'
 import { UpgradeHint } from '@/components/UpgradeHint'
 import { Button } from '@/components/ui/button'
 import {
@@ -1073,7 +1074,11 @@ function StorageEgressBillingDrawer({
           </>
         }
         help={t('admin.storages.egressBillingHint')}
-        description={hasTrafficBilling ? undefined : t('admin.storages.egressBillingBusinessOnly')}
+        description={
+          hasTrafficBilling ? undefined : (
+            <SiteStoreRequiredNote message={t('admin.storages.egressBillingNeedsSiteStore')} />
+          )
+        }
         disabled={!hasTrafficBilling}
         checked={form.enabled}
         onCheckedChange={(enabled) => onFormChange({ ...form, enabled: hasTrafficBilling && enabled })}
