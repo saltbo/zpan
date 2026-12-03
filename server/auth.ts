@@ -597,8 +597,10 @@ export async function createAuth(
           if (!params) return
           const clientId = typeof params.client_id === 'string' ? params.client_id : null
           const client = clientId ? await oauthClients.findClient(db, clientId) : null
+          // Better Auth fills a missing scope with the client's registered scopes, so judge the request by those.
+          const scoped = params.scope === undefined && client ? { ...params, scope: client.scopes.join(' ') } : params
           const { params: resolved, consentRequired } = withWorkspaceConsent(
-            withApiAuthorizationDefaults(params, resourceAudience),
+            withApiAuthorizationDefaults(scoped, resourceAudience),
             client?.grantTypes,
           )
           const redirectUri = typeof params.redirect_uri === 'string' ? params.redirect_uri : null

@@ -357,6 +357,8 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     const named = { scope: readDelete, authorization_details: workspaceDetails(user.workspaceId) }
     const again = await authorize(ctx, client, user.cookie, named)
     expect(again.location).toMatch(/^\/oauth\/consent\?/)
+    const withoutScope = await authorize(ctx, client, user.cookie, { resource: API })
+    expect(withoutScope.location).toMatch(/^\/oauth\/consent\?/)
     const silent = await authorize(ctx, client, user.cookie, { ...named, prompt: 'none' })
     const callback = new URL(silent.location)
     expect(callback.searchParams.get('error')).toBe('consent_required')
