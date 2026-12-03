@@ -19,6 +19,7 @@ export interface OAuthClient {
   redirectUris: string[]
   responseTypes: string[]
   scopes: string[]
+  grantTypes: string[]
 }
 
 export interface OAuthAccountAccessToken {

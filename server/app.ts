@@ -1,7 +1,7 @@
 import { release as osRelease } from 'node:os'
 import { Scalar } from '@scalar/hono-api-reference'
 import { AuthorizationScope } from '@shared/authorization'
-import { OAUTH_RESOURCE_SCOPES, OAUTH_SCOPE_DESCRIPTIONS } from '@shared/oauth'
+import { OAUTH_RESOURCE_SCOPES, OAUTH_SCOPE_DESCRIPTIONS, oauthApiAudience } from '@shared/oauth'
 import type { Context } from 'hono'
 import { cors } from 'hono/cors'
 import type { Auth } from './auth'
@@ -216,15 +216,14 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
   })
 
   app.on(['GET', 'HEAD'], '/.well-known/oauth-protected-resource/api', async (c) => {
-    const origin = new URL(c.req.url).origin
     const authorizationServer = (await c.get('auth').$context).baseURL
+    // DPoP is per client (RFC 9449 `dpop_bound_access_tokens` at registration), so Bearer is accepted too.
     return c.json({
-      resource: `${origin}/api`,
+      resource: oauthApiAudience(authorizationServer),
       authorization_servers: [authorizationServer],
-      bearer_methods_supported: [],
+      bearer_methods_supported: ['header'],
       scopes_supported: OAUTH_RESOURCE_SCOPES,
       dpop_signing_alg_values_supported: ['ES256', 'EdDSA'],
-      dpop_bound_access_tokens_required: true,
       resource_name: 'ZPan API',
     })
   })
@@ -282,7 +281,8 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
       bearerAuth: { type: 'http', scheme: 'bearer' },
       oauth2: {
         type: 'oauth2',
-        'x-dpop-required': true,
+        description:
+          'Send the access token as `Authorization: Bearer`. A client registered with `dpop_bound_access_tokens` sends `Authorization: DPoP` with a DPoP proof instead.',
         flows: {
           authorizationCode: {
             authorizationUrl: '/api/auth/oauth2/authorize',

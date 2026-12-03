@@ -4,13 +4,17 @@ import { APIError, type BetterAuthPlugin } from 'better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { z } from 'zod'
 import { generateToken } from '../../shared/ids'
+import { withApiAuthorizationDefaults } from './oauth-request-defaults'
 
 type OAuthProviderOptions = Parameters<typeof oauthProvider>[0]
 
 const PAR_LIFETIME_SECONDS = 90
 const PAR_REQUEST_URI_PREFIX = 'urn:ietf:params:oauth:request_uri:'
 
-export function oauthPushedAuthorizationRequests(options: OAuthProviderOptions): BetterAuthPlugin {
+export function oauthPushedAuthorizationRequests(
+  options: OAuthProviderOptions,
+  resourceAudience?: string,
+): BetterAuthPlugin {
   return {
     id: 'zpan-oauth-par',
     schema: {
@@ -43,9 +47,9 @@ export function oauthPushedAuthorizationRequests(options: OAuthProviderOptions):
           const authenticated = await provider.authenticateClient({ requireCredentials: !isPublicClient(client) })
           if (authenticated.clientId !== clientId)
             throw oauthError('invalid_client', 'Client credentials do not match client_id')
-          await validatePushedAuthorizationRequest(ctx.body, client, options)
+          const parameters = withApiAuthorizationDefaults(stripClientCredentials(ctx.body), resourceAudience)
+          await validatePushedAuthorizationRequest(parameters, client, options)
 
-          const parameters = stripClientCredentials(ctx.body)
           const requestUri = `${PAR_REQUEST_URI_PREFIX}${generateToken(33)}`
           const now = new Date()
           await ctx.context.adapter.create({

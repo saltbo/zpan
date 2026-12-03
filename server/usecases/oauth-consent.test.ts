@@ -1,5 +1,5 @@
 import { AuthorizationScope } from '@shared/authorization'
-import { WORKSPACE_AUTHORIZATION_DETAIL_TYPE } from '@shared/oauth'
+import { TOKEN_EXCHANGE_GRANT_TYPE, WORKSPACE_AUTHORIZATION_DETAIL_TYPE } from '@shared/oauth'
 import { describe, expect, it, vi } from 'vitest'
 import { getOAuthConsentContext } from './oauth-consent'
 import type { OAuthGateway, OrgRepo } from './ports'
@@ -7,6 +7,7 @@ import type { OAuthGateway, OrgRepo } from './ports'
 const db = {} as never
 const CLIENT_ID = 'dynamic-client'
 const CLIENT_NAME = 'FlareAuth'
+const BROKER_GRANT_TYPES = ['authorization_code', 'refresh_token', TOKEN_EXCHANGE_GRANT_TYPE]
 
 function org(overrides: Partial<OrgRepo> = {}): OrgRepo {
   return {
@@ -29,6 +30,7 @@ function deps(
     clientName?: string
     redirectUris?: string[]
     scopes?: string[]
+    grantTypes?: string[]
   } = {},
 ) {
   return {
@@ -46,6 +48,7 @@ function deps(
           AuthorizationScope.OBJECTS_READ,
           AuthorizationScope.QUOTA_READ,
         ],
+        grantTypes: client.grantTypes ?? ['authorization_code', 'refresh_token'],
       })),
     } as unknown as OAuthGateway,
   }
@@ -99,6 +102,7 @@ describe('OAuth consent usecase', () => {
       clientId: CLIENT_ID,
       clientName: CLIENT_NAME,
       clientOrigin: 'http://127.0.0.1:8484',
+      workspaceSelection: 'single',
       workspaces: [{ id: 'org-1', name: 'Personal' }],
       requestedWorkspaceIds: [],
       scopes: [AuthorizationScope.OBJECTS_READ, AuthorizationScope.QUOTA_READ],
@@ -148,7 +152,7 @@ describe('OAuth consent usecase', () => {
     })
 
     await expect(
-      getOAuthConsentContext(deps(orgRepo), {
+      getOAuthConsentContext(deps(orgRepo, { grantTypes: BROKER_GRANT_TYPES }), {
         db,
         userId: 'user-1',
         oauthQuery: oauthQuery({
@@ -159,6 +163,7 @@ describe('OAuth consent usecase', () => {
         }),
       }),
     ).resolves.toMatchObject({
+      workspaceSelection: 'multiple',
       workspaces: [
         { id: 'org-1', name: 'Personal' },
         { id: 'org-2', name: 'Team' },
@@ -167,9 +172,39 @@ describe('OAuth consent usecase', () => {
     })
   })
 
-  it('rejects a fixed workspace set the user cannot fully access', async () => {
+  it('rejects several workspaces for a client without the token-exchange grant [spec: oauth-server/standard-client-one-workspace]', async () => {
     await expect(
       getOAuthConsentContext(deps(org()), {
+        db,
+        userId: 'user-1',
+        oauthQuery: oauthQuery({
+          authorization_details: JSON.stringify([
+            { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'org-1' },
+            { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'org-2' },
+          ]),
+        }),
+      }),
+    ).rejects.toMatchObject({ httpStatus: 400, message: 'This application can access exactly one workspace' })
+  })
+
+  it('asks for no workspace when the request only signs the user in [spec: oauth-server/sign-in-only-client]', async () => {
+    await expect(
+      getOAuthConsentContext(deps(org(), { scopes: ['openid', 'profile', 'email'] }), {
+        db,
+        userId: 'user-1',
+        oauthQuery: new URLSearchParams({
+          client_id: CLIENT_ID,
+          redirect_uri: 'http://127.0.0.1:8484/callback',
+          response_type: 'code',
+          scope: 'openid profile email',
+        }).toString(),
+      }),
+    ).resolves.toMatchObject({ workspaceSelection: 'none', workspaces: [], scopes: [] })
+  })
+
+  it('rejects a fixed workspace set the user cannot fully access', async () => {
+    await expect(
+      getOAuthConsentContext(deps(org(), { grantTypes: BROKER_GRANT_TYPES }), {
         db,
         userId: 'user-1',
         oauthQuery: oauthQuery({

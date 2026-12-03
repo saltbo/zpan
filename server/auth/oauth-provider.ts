@@ -19,23 +19,32 @@ import {
   OAUTH_RESOURCE_SCOPES,
   OAUTH_SCOPES,
   OAUTH_STANDARD_SCOPES,
+  oauthClientSelectsMultipleWorkspaces,
   TOKEN_EXCHANGE_GRANT_TYPE,
   WORKSPACE_AUTHORIZATION_DETAIL_TYPE,
 } from '../../shared/oauth'
 import { workspaceAuthorizationDetailSchema } from '../../shared/schemas'
+import { createOAuthGateway } from '../adapters/repos/oauth'
 import { createOrgRepo } from '../adapters/repos/org'
 import type { Database } from '../platform/interface'
+import type { OAuthGateway } from '../usecases/ports'
 import { resolvePushedAuthorizationRequest } from './oauth-par'
 
 type OAuthOrgLookup = Pick<ReturnType<typeof createOrgRepo>, 'canReadOrg'>
+type OAuthClientLookup = Pick<OAuthGateway, 'findClient'>
 type OAuthProviderOptions = Parameters<typeof oauthProvider>[0]
+
+/** Seconds a rotated refresh token still returns the same response, so concurrent refreshes do not break a connection. */
+export const OAUTH_REFRESH_TOKEN_REUSE_SECONDS = 10
 
 export function createOAuthProviderOptions(input: {
   db: Database
   resourceAudience?: string
   orgs?: OAuthOrgLookup
+  clients?: OAuthClientLookup
 }): OAuthProviderOptions {
   const orgs = input.orgs ?? createOrgRepo(input.db)
+  const clients = input.clients ?? createOAuthGateway()
   const resources = input.resourceAudience
     ? [
         {
@@ -59,6 +68,7 @@ export function createOAuthProviderOptions(input: {
     accessTokenExpiresIn: OAUTH_ACCESS_TOKEN_SECONDS,
     m2mAccessTokenExpiresIn: OAUTH_ACTOR_TOKEN_SECONDS,
     refreshTokenExpiresIn: OAUTH_REFRESH_TOKEN_SECONDS,
+    refreshTokenReuseInterval: OAUTH_REFRESH_TOKEN_REUSE_SECONDS,
     grantTypes: ['authorization_code', 'refresh_token'],
     scopes: [...OAUTH_SCOPES],
     resources,
@@ -76,21 +86,27 @@ export function createOAuthProviderOptions(input: {
     advertisedMetadata: { scopes_supported: [...OAUTH_SCOPES] },
     authorizationDetails: {
       typesSupported: [WORKSPACE_AUTHORIZATION_DETAIL_TYPE],
-      validate: async ({ details, phase, requested, user }) => {
+      validate: async ({ details, phase, requested, user, clientId }) => {
         const workspaces = details.map(parseWorkspaceAuthorizationDetail)
         if (phase === 'request') {
-          if (workspaces.length === 0)
-            throw oauthError('invalid_authorization_details', 'At least one workspace request is required')
+          // A request without workspace details is sign-in only: API requests get a default entry before this runs.
           assertUniqueWorkspaceIdentifiers(workspaces)
           return workspaces
         }
         if (phase === 'consent') {
           if (!user?.id) throw oauthError('access_denied', 'Authentication is required')
           const original = (requested ?? []).map(parseWorkspaceAuthorizationDetail)
+          if (original.length === 0 && workspaces.length === 0) return []
           if (original.length === 0 || workspaces.length === 0) {
             throw oauthError('invalid_authorization_details', 'At least one workspace is required')
           }
           assertUniqueWorkspaceIdentifiers(workspaces)
+          if (workspaces.length > 1) {
+            const client = clientId ? await clients.findClient(input.db, clientId) : null
+            if (!client || !oauthClientSelectsMultipleWorkspaces(client.grantTypes)) {
+              throw oauthError('invalid_authorization_details', 'This application can access exactly one workspace')
+            }
+          }
           const fixedWorkspaceIds = new Set(
             original.flatMap((detail) => (detail.identifier ? [detail.identifier] : [])),
           )

@@ -12,6 +12,8 @@ const isJwtAccessTokenRevoked = vi.fn()
 const recordGrantUsage = vi.fn()
 const isBanned = vi.fn()
 const getSiteRole = vi.fn()
+const resolveTaskUploadToken = vi.fn()
+const verifyApiKey = vi.fn()
 
 vi.mock('@better-auth/oauth-provider/resource-client', () => ({
   oauthProviderResourceClient: () => ({
@@ -38,11 +40,14 @@ function createApp() {
     c.set('deps', {
       oauth: { isJwtAccessTokenRevoked, recordGrantUsage },
       userAdmin: { isBanned, getSiteRole },
+      downloadTokens: { resolveTaskUploadToken, resolveDownloaderToken: vi.fn(async () => null) },
+      apiKeys: { verifyApiKey },
+      downloaderBootstrapCredentials: { resolve: vi.fn(async () => null) },
     } as never)
     await next()
   })
   app.use('*', authMiddleware)
-  app.get('/api/test', (c) => c.json({ ok: true }))
+  app.get('/api/test', (c) => c.json({ ok: true, principal: c.get('principal') }))
   return { app, errors }
 }
 
@@ -53,6 +58,78 @@ describe('OAuth authentication middleware', () => {
     recordGrantUsage.mockReset().mockResolvedValue(true)
     isBanned.mockReset().mockResolvedValue(false)
     getSiteRole.mockReset().mockResolvedValue('user')
+    resolveTaskUploadToken.mockReset().mockResolvedValue(null)
+    verifyApiKey.mockReset().mockResolvedValue(null)
+  })
+
+  it('authenticates a Bearer JWT from this issuer as an OAuth token without an actor', async () => {
+    const { act: _act, ...standardPayload } = validPayload()
+    verifyAccessTokenRequest.mockResolvedValue(standardPayload)
+
+    const { app } = createApp()
+    const response = await app.request('https://files.example/api/test', {
+      headers: { Authorization: `Bearer ${unsignedJwt({ iss: 'https://files.example' })}` },
+    })
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toMatchObject({
+      principal: {
+        kind: 'oauth',
+        authMethod: 'bearer',
+        clientId: 'client-1',
+        orgId: 'workspace-1',
+        actorSubject: null,
+        actorIssuer: null,
+      },
+    })
+    expect(verifyAccessTokenRequest).toHaveBeenCalledWith(
+      expect.any(Request),
+      expect.objectContaining({
+        verifyOptions: { audience: 'https://files.example/api', issuer: 'https://files.example' },
+      }),
+    )
+    expect(resolveTaskUploadToken).not.toHaveBeenCalled()
+    expect(recordGrantUsage).toHaveBeenCalledWith({}, expect.objectContaining({ workspaceId: 'workspace-1' }))
+  })
+
+  it('leaves other Bearer credentials to their own verifiers', async () => {
+    const { app } = createApp()
+    const foreign = await app.request('https://files.example/api/test', {
+      headers: { Authorization: `Bearer ${unsignedJwt({ iss: 'https://elsewhere.example' })}` },
+    })
+    const apiKey = await app.request('https://files.example/api/test', {
+      headers: { Authorization: 'Bearer zpanApiKey1234567890' },
+    })
+
+    expect(foreign.status).toBe(200)
+    expect(apiKey.status).toBe(200)
+    expect(verifyAccessTokenRequest).not.toHaveBeenCalled()
+    expect(verifyApiKey).toHaveBeenCalledTimes(2)
+  })
+
+  it('answers a rejected Bearer OAuth token with a Bearer challenge', async () => {
+    verifyAccessTokenRequest.mockResolvedValue({ ...validPayload(), authorization_details: [] })
+
+    const { app, errors } = createApp()
+    const response = await app.request('https://files.example/api/test', {
+      headers: { Authorization: `Bearer ${unsignedJwt({ iss: 'https://files.example' })}` },
+    })
+
+    expect(response.status).toBe(401)
+    expect(response.headers.get('WWW-Authenticate')).toMatch(/^Bearer error="invalid_token"/)
+    expect((errors[0] as AppError).meta.diagnostics?.reason).toBe('OAUTH_WORKSPACE_CLAIM_INVALID')
+  })
+
+  it('requires a complete actor when the token carries one', async () => {
+    verifyAccessTokenRequest.mockResolvedValue({ ...validPayload(), act: { sub: 'agent-1' } })
+
+    const { app, errors } = createApp()
+    const response = await app.request('https://files.example/api/test', {
+      headers: { Authorization: 'DPoP access-token', DPoP: 'proof' },
+    })
+
+    expect(response.status).toBe(401)
+    expect((errors[0] as AppError).meta.diagnostics?.reason).toBe('OAUTH_ACTOR_ISSUER_MISSING')
   })
 
   it('records the matching grant when a DPoP token authenticates successfully', async () => {
@@ -132,6 +209,11 @@ describe('OAuth authentication middleware', () => {
     })
   })
 })
+
+function unsignedJwt(payload: Record<string, unknown>): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  return `${encode({ alg: 'EdDSA', typ: 'JWT' })}.${encode(payload)}.signature`
+}
 
 function validPayload() {
   return {

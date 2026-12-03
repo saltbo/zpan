@@ -33,7 +33,7 @@ import {
 } from '../shared/api-key-templates'
 import { DEFAULT_ORG_QUOTA, DEFAULT_ORG_TRAFFIC_QUOTA, SignupMode } from '../shared/constants'
 import { BASE62_PATTERN, generateId, generateToken } from '../shared/ids'
-import { JWT_BEARER_GRANT_TYPE, OAUTH_SCOPES, TOKEN_EXCHANGE_GRANT_TYPE } from '../shared/oauth'
+import { JWT_BEARER_GRANT_TYPE, OAUTH_SCOPES, oauthApiAudience, TOKEN_EXCHANGE_GRANT_TYPE } from '../shared/oauth'
 import {
   BUILTIN_PROVIDER_IDS,
   OAUTH_PROVIDER_KEY_PATTERN,
@@ -61,6 +61,7 @@ import { createBetterAuthLogSink, createJwksDecryptMonitor } from './auth/jwks-d
 import { handleOAuthClientRegistrationManagement } from './auth/oauth-client-registration-management'
 import { oauthPushedAuthorizationRequests } from './auth/oauth-par'
 import { createOAuthProviderOptions } from './auth/oauth-provider'
+import { withApiAuthorizationDefaults } from './auth/oauth-request-defaults'
 import type { AuthSecretConfig } from './auth-secrets'
 import { createDeps } from './composition'
 import * as authSchema from './db/auth-schema'
@@ -461,7 +462,7 @@ export async function createAuth(
   const systemOptionsRepo = createSystemOptionsRepo(db)
   const email = createEmailGateway(systemOptionsRepo)
   const providerConfigs = await loadProviderConfigs(rawDb)
-  const resourceAudience = baseURL ? `${new URL(baseURL).origin}/api` : undefined
+  const resourceAudience = baseURL ? oauthApiAudience(baseURL) : undefined
   const oauthProviderOptions = createOAuthProviderOptions({ db, resourceAudience })
   const usesNativeWebDavRateLimit = Boolean(authPlatform.getBinding(WEBDAV_RATE_LIMITER_BINDING))
   const imageObjectsOfDeletingOrgs = new Map<string, StoredObjectRef[]>()
@@ -574,6 +575,15 @@ export async function createAuth(
               error_description: 'Invalid downloader registration scope',
             })
           }
+          return
+        }
+        if (ctx.path === '/oauth2/authorize') {
+          if (ctx.method === 'POST' && ctx.body && typeof ctx.body === 'object') {
+            return {
+              context: { body: withApiAuthorizationDefaults(ctx.body as Record<string, unknown>, resourceAudience) },
+            }
+          }
+          if (ctx.query) return { context: { query: withApiAuthorizationDefaults(ctx.query, resourceAudience) } }
           return
         }
         if (ctx.path === '/oauth2/consent') {
@@ -812,7 +822,7 @@ export async function createAuth(
       // OAuth clients obtain tokens from /oauth2/token. Signing another JWT on
       // every session read is unused work and couples login to the JWKS secret.
       jwt({ disableSettingJwtHeader: true }),
-      oauthPushedAuthorizationRequests(oauthProviderOptions),
+      oauthPushedAuthorizationRequests(oauthProviderOptions, resourceAudience),
       oauthProvider(oauthProviderOptions),
       apiKey([
         {

@@ -233,6 +233,7 @@ export const ZH_ERROR_MESSAGES = {
   'OAuth grant not found': '未找到 OAuth 授权',
   'Workspace access is required for OAuth': 'OAuth 需要空间访问权限',
   'At least one workspace authorization request is required': '至少需要一项空间授权请求',
+  'This application can access exactly one workspace': '该应用只能访问一个空间',
 
   // Sign-in providers and site settings
   'discoveryUrl is required for OIDC providers': 'OIDC 登录方式需要填写 discoveryUrl',

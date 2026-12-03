@@ -20,6 +20,7 @@ test.describe('OAuth Apps UI', () => {
           clientId: 'dynamic-client',
           clientName: 'FlareAuth',
           clientOrigin: 'https://broker.example.com',
+          workspaceSelection: 'multiple',
           workspaces: [{ id: 'org-e2e', name: 'Personal' }],
           requestedWorkspaceIds: [],
           scopes: ['objects:read', 'shares:create', 'quota:read'],
@@ -60,6 +61,54 @@ test.describe('OAuth Apps UI', () => {
     await approve.click()
     await expect(page).toHaveURL(/broker\.example\.com\/callback\?code=e2e-code/, { timeout: 10000 })
     await expect(page.getByText('Returned to FlareAuth')).toBeVisible()
+  })
+
+  test('lets an ordinary application choose exactly one workspace @desktop', async ({ page }) => {
+    await signUpAndGoToFiles(page)
+
+    await page.route('**/api/oauth-consent?*', async (route) => {
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          clientId: 'web-client',
+          clientName: 'Airkino',
+          clientOrigin: 'https://client.example.com',
+          workspaceSelection: 'single',
+          workspaces: [
+            { id: 'org-personal', name: 'Personal' },
+            { id: 'org-team', name: 'Team' },
+          ],
+          requestedWorkspaceIds: [],
+          scopes: ['objects:read'],
+          standardScopes: ['openid', 'offline_access'],
+          redirectUri: 'https://client.example.com/callback',
+          grantLifetime: { accessTokenSeconds: 900, refreshTokenSeconds: 2_592_000 },
+        }),
+      })
+    })
+    let submitted: unknown
+    await page.route('**/api/oauth-consent', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      submitted = route.request().postDataJSON()
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ url: 'https://client.example.com/callback?code=e2e-code' }),
+      })
+    })
+    await page.route('https://client.example.com/callback?code=e2e-code', async (route) => {
+      await route.fulfill({ contentType: 'text/html', body: '<main>Returned to Airkino</main>' })
+    })
+
+    await page.goto(`/oauth/consent?${oauthQuery}`)
+
+    const personal = page.getByRole('radio', { name: 'Personal' })
+    const team = page.getByRole('radio', { name: 'Team' })
+    await personal.check()
+    await team.check()
+    await expect(personal).not.toBeChecked()
+    await page.getByRole('button', { name: 'Approve Access' }).click()
+    await expect(page.getByText('Returned to Airkino')).toBeVisible({ timeout: 10000 })
+    expect(submitted).toEqual({ accept: true, oauthQuery, workspaceIds: ['org-team'] })
   })
 
   test('lists and revokes delegated grants in settings @desktop', async ({ page }) => {
@@ -122,6 +171,7 @@ test.describe('OAuth Apps UI', () => {
           clientId: 'dynamic-client',
           clientName: 'FlareAuth',
           clientOrigin: 'https://broker.example.com',
+          workspaceSelection: 'multiple',
           workspaces: [{ id: 'org-e2e', name: 'Personal' }],
           requestedWorkspaceIds: [],
           scopes: ['objects:read', 'shares:create', 'quota:read'],

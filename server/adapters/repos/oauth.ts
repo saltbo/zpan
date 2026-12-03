@@ -25,6 +25,7 @@ export function createOAuthGateway(): OAuthGateway {
           redirectUris: oauthClient.redirectUris,
           responseTypes: oauthClient.responseTypes,
           scopes: oauthClient.scopes,
+          grantTypes: oauthClient.grantTypes,
           referenceId: oauthClient.referenceId,
         })
         .from(oauthClient)
@@ -38,6 +39,7 @@ export function createOAuthGateway(): OAuthGateway {
         redirectUris: parseStringArray(row.redirectUris),
         responseTypes: parseStringArray(row.responseTypes),
         scopes: parseStringArray(row.scopes),
+        grantTypes: parseStringArray(row.grantTypes),
       } satisfies OAuthClient
     },
 

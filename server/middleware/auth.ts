@@ -5,9 +5,12 @@ import {
   isAuthorizationScope,
   permissionScopes,
 } from '@shared/authorization'
+import { oauthApiAudience } from '@shared/oauth'
 import { parseWorkspaceAuthorizationDetails } from '@shared/schemas'
 import { createDpopReplayStore } from 'better-auth/oauth2'
+import type { Context } from 'hono'
 import { createMiddleware } from 'hono/factory'
+import { decodeJwt } from 'jose'
 import {
   isDownloaderBootstrapRegistrationRequest,
   isLegacyDownloaderBootstrapSession,
@@ -25,76 +28,17 @@ type SessionWithPlugins = {
 export const authMiddleware = createMiddleware<Env>(async (c, next) => {
   const authHeader = c.req.raw.headers.get('Authorization')
   if (authHeader?.startsWith('DPoP ')) {
-    const auth = c.get('auth')
-    const authContext = await auth.$context
-    const audience = `${new URL(c.req.url).origin}/api`
-    let payload: Awaited<
-      ReturnType<ReturnType<ReturnType<typeof oauthProviderResourceClient>['getActions']>['verifyAccessTokenRequest']>
-    >
-    try {
-      payload = await oauthProviderResourceClient(auth)
-        .getActions()
-        .verifyAccessTokenRequest(c.req.raw, {
-          verifyOptions: { audience, issuer: authContext.baseURL },
-          dpop: { replayStore: createDpopReplayStore(authContext.internalAdapter) },
-        })
-    } catch (error) {
-      if (isUnauthorizedApiError(error)) throw mapOauthVerificationError(error, audience)
-      throw error
-    }
-    const userId = typeof payload.sub === 'string' ? payload.sub : null
-    const orgId = workspaceOrgIdFromClaim(payload.authorization_details)
-    const clientId = typeof payload.client_id === 'string' ? payload.client_id : null
-    const actorClaims = payload.act && typeof payload.act === 'object' ? (payload.act as Record<string, unknown>) : null
-    const actorSubject = actorClaims?.sub
-    const actorIssuer = actorClaims?.iss
-    if (!userId) throw invalidOauthToken(audience, 'OAUTH_SUBJECT_MISSING')
-    if (!orgId) throw invalidOauthToken(audience, 'OAUTH_WORKSPACE_CLAIM_INVALID')
-    if (!clientId) throw invalidOauthToken(audience, 'OAUTH_CLIENT_ID_MISSING')
-    if (typeof actorSubject !== 'string') throw invalidOauthToken(audience, 'OAUTH_ACTOR_SUBJECT_MISSING')
-    if (typeof actorIssuer !== 'string') throw invalidOauthToken(audience, 'OAUTH_ACTOR_ISSUER_MISSING')
-    if (typeof payload.jti !== 'string') throw invalidOauthToken(audience, 'OAUTH_TOKEN_ID_MISSING')
-    if (await c.get('deps').oauth.isJwtAccessTokenRevoked(c.get('platform').db, payload.jti)) {
-      throw invalidOauthToken(audience, 'OAUTH_TOKEN_REVOKED')
-    }
-    if (await c.get('deps').userAdmin.isBanned(userId)) {
-      throw invalidOauthToken(audience, 'OAUTH_SUBJECT_BANNED')
-    }
-    const grantActive = await c.get('deps').oauth.recordGrantUsage(c.get('platform').db, {
-      clientId,
-      userId,
-      workspaceId: orgId,
-      now: new Date(),
-    })
-    if (!grantActive) throw invalidOauthToken(audience, 'OAUTH_GRANT_INACTIVE')
-    const role = (await c.get('deps').userAdmin.getSiteRole(userId)) ?? undefined
-    const scopes = typeof payload.scope === 'string' ? payload.scope.split(/\s+/).filter(isAuthorizationScope) : []
-    c.set('principal', {
-      kind: 'oauth',
-      actorIssuer,
-      actorSubject,
-      clientId,
-      orgId,
-      userId,
-      scopes,
-      authMethod: 'dpop',
-    })
-    c.set('authzContext', {
-      credential: 'oauth',
-      userId,
-      workspace: { mode: 'bound', orgId },
-      grantedScopes: new Set(scopes),
-      actor: { type: 'oauth', ref: actorSubject, issuer: actorIssuer },
-      state: { clientId, role },
-    })
-    c.set('userId', userId)
-    c.set('userRole', null)
-    c.set('orgId', orgId)
+    await authenticateOauthAccessToken(c, 'dpop')
     await next()
     return
   }
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice('Bearer '.length).trim()
+    if (await isOauthAccessTokenFromThisIssuer(c, token)) {
+      await authenticateOauthAccessToken(c, 'bearer')
+      await next()
+      return
+    }
     const platform = c.get('platform')
     const deps = c.get('deps')
     const taskUpload = await deps.downloadTokens.resolveTaskUploadToken(platform.db, platform, token)
@@ -242,16 +186,112 @@ export const authMiddleware = createMiddleware<Env>(async (c, next) => {
   await next()
 })
 
-function invalidOauthToken(resource: string, diagnostic: string): AppError {
+type OauthAuthMethod = 'bearer' | 'dpop'
+
+/**
+ * Authenticates a ZPan OAuth access token for `/api`. A standard client presents it as a Bearer token; a
+ * DPoP-bound token (Agent broker, or a client registered with `dpop_bound_access_tokens`) must come with the
+ * DPoP scheme and a proof, which the verifier enforces from the token's `cnf` claim. The `act` claim is present
+ * only on tokens from the broker's token exchange, and is then required to be complete and audited.
+ */
+async function authenticateOauthAccessToken(c: Context<Env>, authMethod: OauthAuthMethod) {
+  const auth = c.get('auth')
+  const authContext = await auth.$context
+  const audience = oauthApiAudience(authContext.baseURL)
+  let payload: Awaited<
+    ReturnType<ReturnType<ReturnType<typeof oauthProviderResourceClient>['getActions']>['verifyAccessTokenRequest']>
+  >
+  try {
+    payload = await oauthProviderResourceClient(auth)
+      .getActions()
+      .verifyAccessTokenRequest(c.req.raw, {
+        verifyOptions: { audience, issuer: authContext.baseURL },
+        dpop: { replayStore: createDpopReplayStore(authContext.internalAdapter) },
+      })
+  } catch (error) {
+    if (isUnauthorizedApiError(error)) throw mapOauthVerificationError(error, audience, authMethod)
+    throw error
+  }
+  const invalid = (diagnostic: string) => invalidOauthToken(audience, diagnostic, authMethod)
+  const userId = typeof payload.sub === 'string' ? payload.sub : null
+  const orgId = workspaceOrgIdFromClaim(payload.authorization_details)
+  const clientId = typeof payload.client_id === 'string' ? payload.client_id : null
+  const actorClaims = payload.act === undefined ? null : payload.act
+  if (!userId) throw invalid('OAUTH_SUBJECT_MISSING')
+  if (!orgId) throw invalid('OAUTH_WORKSPACE_CLAIM_INVALID')
+  if (!clientId) throw invalid('OAUTH_CLIENT_ID_MISSING')
+  let actor: { subject: string; issuer: string } | null = null
+  if (actorClaims !== null) {
+    const claims = actorClaims && typeof actorClaims === 'object' ? (actorClaims as Record<string, unknown>) : {}
+    if (typeof claims.sub !== 'string') throw invalid('OAUTH_ACTOR_SUBJECT_MISSING')
+    if (typeof claims.iss !== 'string') throw invalid('OAUTH_ACTOR_ISSUER_MISSING')
+    actor = { subject: claims.sub, issuer: claims.iss }
+  }
+  if (typeof payload.jti !== 'string') throw invalid('OAUTH_TOKEN_ID_MISSING')
+  const deps = c.get('deps')
+  const db = c.get('platform').db
+  if (await deps.oauth.isJwtAccessTokenRevoked(db, payload.jti)) throw invalid('OAUTH_TOKEN_REVOKED')
+  if (await deps.userAdmin.isBanned(userId)) throw invalid('OAUTH_SUBJECT_BANNED')
+  const grantActive = await deps.oauth.recordGrantUsage(db, { clientId, userId, workspaceId: orgId, now: new Date() })
+  if (!grantActive) throw invalid('OAUTH_GRANT_INACTIVE')
+  const role = (await deps.userAdmin.getSiteRole(userId)) ?? undefined
+  const scopes = typeof payload.scope === 'string' ? payload.scope.split(/\s+/).filter(isAuthorizationScope) : []
+  c.set('principal', {
+    kind: 'oauth',
+    actorIssuer: actor?.issuer ?? null,
+    actorSubject: actor?.subject ?? null,
+    clientId,
+    orgId,
+    userId,
+    scopes,
+    authMethod,
+  })
+  c.set('authzContext', {
+    credential: 'oauth',
+    userId,
+    workspace: { mode: 'bound', orgId },
+    grantedScopes: new Set(scopes),
+    actor: actor ? { type: 'oauth', ref: actor.subject, issuer: actor.issuer } : { type: 'oauth', ref: clientId },
+    state: { clientId, role },
+  })
+  c.set('userId', userId)
+  c.set('userRole', null)
+  c.set('orgId', orgId)
+}
+
+/**
+ * A Bearer credential is a ZPan OAuth access token when it is a JWT this auth server issued. Other Bearer
+ * credentials (API keys, two-part downloader and task-upload tokens, bootstrap session tokens) are not JWTs.
+ */
+async function isOauthAccessTokenFromThisIssuer(c: Context<Env>, token: string): Promise<boolean> {
+  if (token.split('.').length !== 3) return false
+  let issuer: unknown
+  try {
+    issuer = decodeJwt(token).iss
+  } catch {
+    return false
+  }
+  return issuer === (await c.get('auth').$context).baseURL
+}
+
+function invalidOauthToken(resource: string, diagnostic: string, authMethod: OauthAuthMethod): AppError {
   return new AppError(401, 'Unauthorized', {
     diagnostics: { reason: diagnostic },
     headers: {
-      'WWW-Authenticate': `DPoP error="invalid_token", resource_metadata="${resourceMetadataUrl(resource)}"`,
+      'WWW-Authenticate': `${challengeScheme(authMethod)} error="invalid_token", resource_metadata="${resourceMetadataUrl(resource)}"`,
     },
   })
 }
 
-export function mapOauthVerificationError(error: unknown, resource: string): AppError {
+function challengeScheme(authMethod: OauthAuthMethod): string {
+  return authMethod === 'dpop' ? 'DPoP' : 'Bearer'
+}
+
+export function mapOauthVerificationError(
+  error: unknown,
+  resource: string,
+  authMethod: OauthAuthMethod = 'dpop',
+): AppError {
   const candidate = error as Error & {
     body?: Record<string, unknown>
     headers?: HeadersInit
@@ -264,7 +304,8 @@ export function mapOauthVerificationError(error: unknown, resource: string): App
       message: description,
     },
     headers: {
-      'WWW-Authenticate': challenge ?? `DPoP resource_metadata="${resourceMetadataUrl(resource)}"`,
+      'WWW-Authenticate':
+        challenge ?? `${challengeScheme(authMethod)} resource_metadata="${resourceMetadataUrl(resource)}"`,
     },
   })
 }

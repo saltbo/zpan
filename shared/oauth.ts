@@ -19,3 +19,21 @@ export const OAUTH_SCOPES = [...OAUTH_STANDARD_SCOPES, ...OAUTH_GRANT_SCOPES] as
 export const OAUTH_SCOPE_DESCRIPTIONS: Record<(typeof OAUTH_RESOURCE_SCOPES)[number], string> = Object.fromEntries(
   OAUTH_RESOURCE_SCOPES.map((scope) => [scope, OAUTH_GRANT_SCOPE_METADATA[scope].description.en]),
 ) as Record<(typeof OAUTH_RESOURCE_SCOPES)[number], string>
+
+/** The RFC 8707 resource, and access-token audience, of the ZPan API issued by the auth server at `baseURL`. */
+export function oauthApiAudience(baseURL: string): string {
+  return `${new URL(baseURL).origin}/api`
+}
+
+/** Whether an OAuth `scope` value asks for any ZPan API scope, as opposed to sign-in only. */
+export function requestsOAuthApiScope(scope: string | null | undefined): boolean {
+  return (scope ?? '').split(/\s+/).some((value) => (OAUTH_GRANT_SCOPES as readonly string[]).includes(value))
+}
+
+/**
+ * Only a client registered with the token-exchange grant (an Agent broker) holds a grant over several
+ * workspaces and narrows it to one per token. Every other client is granted exactly one workspace.
+ */
+export function oauthClientSelectsMultipleWorkspaces(grantTypes: readonly string[]): boolean {
+  return grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)
+}

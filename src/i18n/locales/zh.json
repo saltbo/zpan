@@ -1482,6 +1482,7 @@
   "settings.oauthApps.oauthAccessDurationValue": "最长 {{days}} 天",
   "settings.oauthApps.oauthWorkspaceAccess": "工作空间访问权限",
   "settings.oauthApps.oauthWorkspaceHelp": "选择此应用可以使用的工作空间。",
+  "settings.oauthApps.oauthWorkspaceHelpSingle": "选择此应用可以使用的一个工作空间。如需连接其他工作空间，请再次连接此应用。",
   "settings.oauthApps.oauthPermissions": "权限",
   "settings.oauthApps.permissionCount_one": "{{count}} 项权限",
   "settings.oauthApps.permissionCount_other": "{{count}} 项权限",

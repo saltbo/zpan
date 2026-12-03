@@ -1,6 +1,6 @@
 # 14. Agents get one workspace per token, and roles are checked at request time
 
-Status: accepted (2026-08-01). Standards: OAuth 2.1, RFC 7591, 7592, 8693, 8707, 9126, 9396, 9449.
+Status: accepted (2026-08-01). Amended by [ADR 27](0027-standard-clients-call-the-api-with-a-bearer-token.md), which lets standard clients call the API with a Bearer token. Standards: OAuth 2.1, RFC 7591, 7592, 8693, 8707, 9126, 9396, 9449.
 
 ## Decision
 
