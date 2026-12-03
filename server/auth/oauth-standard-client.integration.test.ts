@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { AuthorizationScope } from '@shared/authorization'
 import { WORKSPACE_AUTHORIZATION_DETAIL_TYPE } from '@shared/oauth'
 import { deriveDpopAth } from 'better-auth/oauth2'
 import { eq, sql } from 'drizzle-orm'
@@ -175,6 +176,10 @@ async function connectStandardClient(ctx: TestCtx, scope = `openid offline_acces
   return { user, client, tokens }
 }
 
+function workspaceDetails(identifier: string) {
+  return JSON.stringify([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier }])
+}
+
 function bearer(token: string, extra: Record<string, string> = {}) {
   return { Authorization: `Bearer ${token}`, ...extra }
 }
@@ -332,6 +337,30 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     expect(refreshedBody.authorization_details).toEqual([
       { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: user.workspaceId },
     ])
+  })
+
+  it('never skips the consent page for an ordinary client, so scopes granted for one workspace stay there [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const ctx = await createTestApp()
+    const readOnly = `openid offline_access ${AuthorizationScope.OBJECTS_READ}`
+    const readDelete = `${readOnly} ${AuthorizationScope.OBJECTS_DELETE}`
+    const user = await signUpUser(ctx, `widen-${crypto.randomUUID()}@example.com`)
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Delete Team')
+    const client = await register(ctx, { scope: readDelete })
+    for (const [scope, workspaceId] of [
+      [readOnly, user.workspaceId],
+      [readDelete, team],
+    ]) {
+      const { location } = await authorize(ctx, client, user.cookie, { scope })
+      expect((await consent(ctx, user.cookie, location, [workspaceId])).status).toBe(200)
+    }
+
+    const named = { scope: readDelete, authorization_details: workspaceDetails(user.workspaceId) }
+    const again = await authorize(ctx, client, user.cookie, named)
+    expect(again.location).toMatch(/^\/oauth\/consent\?/)
+    const silent = await authorize(ctx, client, user.cookie, { ...named, prompt: 'none' })
+    const callback = new URL(silent.location)
+    expect(callback.searchParams.get('error')).toBe('consent_required')
+    expect(callback.searchParams.get('code')).toBeNull()
   })
 
   it('limits an ordinary client to one workspace at consent [spec: oauth-server/standard-client-one-workspace]', async () => {

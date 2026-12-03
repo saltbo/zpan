@@ -4,7 +4,7 @@ import { APIError, type BetterAuthPlugin } from 'better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { z } from 'zod'
 import { generateToken } from '../../shared/ids'
-import { withApiAuthorizationDefaults, withWorkspacePicker } from './oauth-request-defaults'
+import { withApiAuthorizationDefaults, withWorkspaceConsent } from './oauth-request-defaults'
 
 type OAuthProviderOptions = Parameters<typeof oauthProvider>[0]
 
@@ -47,10 +47,11 @@ export function oauthPushedAuthorizationRequests(
           const authenticated = await provider.authenticateClient({ requireCredentials: !isPublicClient(client) })
           if (authenticated.clientId !== clientId)
             throw oauthError('invalid_client', 'Client credentials do not match client_id')
-          const parameters = withWorkspacePicker(
+          const { params: parameters, consentRequired } = withWorkspaceConsent(
             withApiAuthorizationDefaults(stripClientCredentials(ctx.body), resourceAudience),
             client.grantTypes,
           )
+          if (consentRequired) throw oauthError('invalid_request', 'This application must show the consent page')
           await validatePushedAuthorizationRequest(parameters, client, options)
 
           const requestUri = `${PAR_REQUEST_URI_PREFIX}${generateToken(33)}`

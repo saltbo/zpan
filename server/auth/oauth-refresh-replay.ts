@@ -7,7 +7,7 @@ const REPLAY_WAIT_MS = [50, 100, 200, 400]
  * retry after a timeout) would then lose its session. Retrying the loser shortly after reaches the replay path and
  * returns the same tokens the winner received; a token that is really invalid fails the same way each time.
  *
- * A request with a DPoP proof is not retried, since its proof can be used only once.
+ * A request with a DPoP proof or a client assertion is not retried, since either can be used only once.
  */
 export async function handleTokenRequestWithRefreshReplay(
   request: Request,
@@ -17,7 +17,8 @@ export async function handleTokenRequestWithRefreshReplay(
   if (request.method !== 'POST' || request.headers.has('DPoP')) return handle(request)
   const body = await request.text()
   const attempt = () => handle(new Request(request.url, { method: 'POST', headers: request.headers, body }))
-  if (new URLSearchParams(body).get('grant_type') !== 'refresh_token') return attempt()
+  const form = new URLSearchParams(body)
+  if (form.get('grant_type') !== 'refresh_token' || form.has('client_assertion')) return attempt()
 
   let response = await attempt()
   for (const ms of REPLAY_WAIT_MS) {

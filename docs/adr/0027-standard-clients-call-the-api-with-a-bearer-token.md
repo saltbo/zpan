@@ -8,7 +8,7 @@ An ordinary web application connects to ZPan the way it connects to a cloud driv
 
 Every access token stays bound to exactly one workspace, as ADR 14 decided. What a client may do at consent depends on its registration, not on the shape of its request:
 
-- A client without the token-exchange grant is granted exactly one workspace per connection. To reach another workspace, it connects again, the way an application adds a second account: the user picks a workspace on every connection, and the new workspace joins the client's grant, so earlier connections keep working.
+- A client without the token-exchange grant is granted exactly one workspace per connection. To reach another workspace, it connects again, the way an application adds a second account: every authorization shows the consent page, where the user picks a workspace and the scopes for that connection, and the new workspace joins the client's grant, so earlier connections keep working. Better Auth keeps one consent per client with one set of scopes, so skipping the page would let a connection combine one workspace with scopes the user granted for another; `prompt=none` from such a client therefore ends in `consent_required`.
 - A client with the token-exchange grant is an Agent broker. Its user may grant several workspaces, and a new consent replaces that set. It exchanges the grant for DPoP-bound tokens of one workspace each, as ADR 14 describes. Only these tokens carry `act`, which the API then requires and audits; the broker's own tokens never reach the API.
 - A request that asks only to sign the user in grants no workspace and receives an opaque token the API rejects.
 

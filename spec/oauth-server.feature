@@ -40,7 +40,7 @@ Feature: OAuth server
     When the user reaches the consent page
     Then they pick exactly one workspace
     And a consent naming several workspaces is rejected
-    And each time the application connects again, the user picks a workspace
+    And every authorization from the application shows the consent page, where the user picks a workspace
     And every connection the user approved keeps working, one per workspace
 
   @oauth-server/broker-multi-workspace @api

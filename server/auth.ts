@@ -68,7 +68,7 @@ import { createBetterAuthLogSink, createJwksDecryptMonitor } from './auth/jwks-d
 import { handleOAuthClientRegistrationManagement } from './auth/oauth-client-registration-management'
 import { oauthPushedAuthorizationRequests } from './auth/oauth-par'
 import { createOAuthProviderOptions } from './auth/oauth-provider'
-import { withApiAuthorizationDefaults, withWorkspacePicker } from './auth/oauth-request-defaults'
+import { withApiAuthorizationDefaults, withWorkspaceConsent } from './auth/oauth-request-defaults'
 import type { AuthSecretConfig } from './auth-secrets'
 import { createDeps } from './composition'
 import * as authSchema from './db/auth-schema'
@@ -597,10 +597,25 @@ export async function createAuth(
           if (!params) return
           const clientId = typeof params.client_id === 'string' ? params.client_id : null
           const client = clientId ? await oauthClients.findClient(db, clientId) : null
-          const resolved = withWorkspacePicker(
+          const { params: resolved, consentRequired } = withWorkspaceConsent(
             withApiAuthorizationDefaults(params, resourceAudience),
             client?.grantTypes,
           )
+          const redirectUri = typeof params.redirect_uri === 'string' ? params.redirect_uri : null
+          if (consentRequired) {
+            if (!redirectUri || !client?.redirectUris.includes(redirectUri)) {
+              throw new APIError('BAD_REQUEST', {
+                error: 'consent_required',
+                error_description: 'This application must show the consent page',
+              })
+            }
+            const callback = new URL(redirectUri)
+            callback.searchParams.set('error', 'consent_required')
+            callback.searchParams.set('error_description', 'This application must show the consent page')
+            if (typeof params.state === 'string') callback.searchParams.set('state', params.state)
+            callback.searchParams.set('iss', ctx.context.baseURL)
+            throw ctx.redirect(callback.toString())
+          }
           return { context: fromBody ? { body: resolved } : { query: resolved } }
         }
         if (ctx.path === '/oauth2/consent') {

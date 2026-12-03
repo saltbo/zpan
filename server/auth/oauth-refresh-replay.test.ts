@@ -46,7 +46,7 @@ describe('handleTokenRequestWithRefreshReplay', () => {
     expect(handle).toHaveBeenCalledTimes(5)
   })
 
-  it('does not retry other grants, other errors, or requests with a single-use DPoP proof', async () => {
+  it('does not retry other grants, other errors, or requests with a single-use DPoP proof or client assertion', async () => {
     const handle = vi.fn(async () => invalidGrant())
     await handleTokenRequestWithRefreshReplay(tokenRequest({ grant_type: 'authorization_code' }), handle, noWait)
     await handleTokenRequestWithRefreshReplay(
@@ -61,7 +61,13 @@ describe('handleTokenRequestWithRefreshReplay', () => {
       noWait,
     )
 
-    expect(handle).toHaveBeenCalledTimes(2)
+    await handleTokenRequestWithRefreshReplay(
+      tokenRequest({ grant_type: 'refresh_token', refresh_token: 'r1', client_assertion: 'jwt' }),
+      handle,
+      noWait,
+    )
+
+    expect(handle).toHaveBeenCalledTimes(3)
     expect(invalidClient).toHaveBeenCalledTimes(1)
   })
 })
