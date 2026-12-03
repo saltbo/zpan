@@ -1,5 +1,10 @@
 import { isAuthorizationScope } from '@shared/authorization'
-import { OAUTH_ACCESS_TOKEN_SECONDS, OAUTH_REFRESH_TOKEN_SECONDS, OAUTH_STANDARD_SCOPES } from '@shared/oauth'
+import {
+  isOAuthBrokerClient,
+  OAUTH_ACCESS_TOKEN_SECONDS,
+  OAUTH_REFRESH_TOKEN_SECONDS,
+  OAUTH_STANDARD_SCOPES,
+} from '@shared/oauth'
 import {
   type OAuthConsentContext,
   type OAuthGrantScope,
@@ -38,12 +43,28 @@ export async function getOAuthConsentContext(
   const standardScopes = requestedScopes.filter((scope) => (OAUTH_STANDARD_SCOPES as readonly string[]).includes(scope))
   const scopes = requestedScopes.filter(isOAuthGrantScope)
   if (
-    scopes.length === 0 ||
+    requestedScopes.length === 0 ||
     requestedScopes.length !== standardScopes.length + scopes.length ||
     requestedScopes.some((scope) => !client.scopes.includes(scope))
   ) {
     throw badRequest('Invalid OAuth scope')
   }
+  const base = {
+    clientId,
+    clientName: client.clientName,
+    clientOrigin: new URL(redirectUri).origin,
+    standardScopes,
+    redirectUri,
+    grantLifetime: {
+      accessTokenSeconds: OAUTH_ACCESS_TOKEN_SECONDS,
+      refreshTokenSeconds: OAUTH_REFRESH_TOKEN_SECONDS,
+    },
+  }
+  if (scopes.length === 0) {
+    if (authorizationDetailsValue) throw badRequest('Invalid OAuth authorization details')
+    return { ...base, workspaceSelection: 'none', workspaces: [], requestedWorkspaceIds: [], scopes }
+  }
+  const workspaceSelection = isOAuthBrokerClient(client.grantTypes) ? 'multiple' : 'single'
 
   let authorizationDetails: ReturnType<typeof parseWorkspaceAuthorizationDetails>
   try {
@@ -53,6 +74,9 @@ export async function getOAuthConsentContext(
   }
   if (authorizationDetails.length === 0) throw badRequest('At least one workspace authorization request is required')
   const requestedWorkspaceIds = authorizationDetails.flatMap((detail) => (detail.identifier ? [detail.identifier] : []))
+  if (workspaceSelection === 'single' && (authorizationDetails.length !== 1 || requestedWorkspaceIds.length > 1)) {
+    throw badRequest('This application can access exactly one workspace')
+  }
   const requestedWorkspaceIdSet = new Set(requestedWorkspaceIds)
   const availableWorkspaces = await deps.org.listUserOrgs(input.userId)
   const workspaces =
@@ -67,18 +91,11 @@ export async function getOAuthConsentContext(
   }
 
   return {
-    clientId,
-    clientName: client.clientName,
-    clientOrigin: new URL(redirectUri).origin,
+    ...base,
+    workspaceSelection,
     workspaces: workspaces.map((workspace) => ({ id: workspace.id, name: workspace.name })),
     requestedWorkspaceIds,
     scopes,
-    standardScopes,
-    redirectUri,
-    grantLifetime: {
-      accessTokenSeconds: OAUTH_ACCESS_TOKEN_SECONDS,
-      refreshTokenSeconds: OAUTH_REFRESH_TOKEN_SECONDS,
-    },
   }
 }
 

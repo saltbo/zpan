@@ -40,8 +40,11 @@ export function OAuthConsentPage() {
     retry: false,
   })
   useEffect(() => {
-    if (consentQuery.data?.requestedWorkspaceIds.length) {
-      setSelectedWorkspaceIds(consentQuery.data.requestedWorkspaceIds)
+    const data = consentQuery.data
+    if (data?.requestedWorkspaceIds.length) {
+      setSelectedWorkspaceIds(data.requestedWorkspaceIds)
+    } else if (data?.workspaceSelection === 'single' && data.workspaces.length === 1) {
+      setSelectedWorkspaceIds([data.workspaces[0].id])
     }
   }, [consentQuery.data])
   const submitMutation = useMutation({
@@ -77,10 +80,17 @@ export function OAuthConsentPage() {
   const requestedScopes = requestedConsentScopes(context)
   const lifetimeDays = Math.round(context.grantLifetime.refreshTokenSeconds / 86400)
   const selectionLocked = context.requestedWorkspaceIds.length > 0
+  const singleWorkspace = context.workspaceSelection === 'single'
+  const canApprove = context.workspaceSelection === 'none' || selectedWorkspaceIds.length > 0
 
   function toggleWorkspace(id: string, checked: boolean) {
     setSubmitError(null)
     setSelectedWorkspaceIds((current) => (checked ? [...current, id] : current.filter((value) => value !== id)))
+  }
+
+  function selectWorkspace(id: string) {
+    setSubmitError(null)
+    setSelectedWorkspaceIds([id])
   }
 
   return (
@@ -109,31 +119,52 @@ export function OAuthConsentPage() {
           </div>
         </div>
 
-        <section className="space-y-3">
-          <div>
-            <h2 className="font-medium">{t('settings.oauthApps.oauthWorkspaceAccess')}</h2>
-            <p className="text-sm text-muted-foreground">{t('settings.oauthApps.oauthWorkspaceHelp')}</p>
-          </div>
-          <div className="space-y-2">
-            {context.workspaces.map((workspace) => (
-              <Label
-                key={workspace.id}
-                htmlFor={`workspace-${workspace.id}`}
-                className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal"
-              >
-                <Checkbox
-                  id={`workspace-${workspace.id}`}
-                  checked={selectedWorkspaceIds.includes(workspace.id)}
-                  disabled={selectionLocked}
-                  onCheckedChange={(checked) => toggleWorkspace(workspace.id, checked === true)}
-                />
-                <span className="min-w-0 flex-1 truncate font-medium">{workspace.name ?? workspace.id}</span>
-              </Label>
-            ))}
-          </div>
-        </section>
+        {context.workspaceSelection === 'none' ? null : (
+          <>
+            <section className="space-y-3">
+              <div>
+                <h2 className="font-medium">{t('settings.oauthApps.oauthWorkspaceAccess')}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {singleWorkspace
+                    ? t('settings.oauthApps.oauthWorkspaceHelpSingle')
+                    : t('settings.oauthApps.oauthWorkspaceHelp')}
+                </p>
+              </div>
+              <div className="space-y-2" role={singleWorkspace ? 'radiogroup' : undefined}>
+                {context.workspaces.map((workspace) => (
+                  <Label
+                    key={workspace.id}
+                    htmlFor={`workspace-${workspace.id}`}
+                    className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal"
+                  >
+                    {singleWorkspace ? (
+                      <input
+                        type="radio"
+                        id={`workspace-${workspace.id}`}
+                        name="oauth-workspace"
+                        value={workspace.id}
+                        checked={selectedWorkspaceIds.includes(workspace.id)}
+                        disabled={selectionLocked}
+                        className="size-4 shrink-0 accent-primary"
+                        onChange={() => selectWorkspace(workspace.id)}
+                      />
+                    ) : (
+                      <Checkbox
+                        id={`workspace-${workspace.id}`}
+                        checked={selectedWorkspaceIds.includes(workspace.id)}
+                        disabled={selectionLocked}
+                        onCheckedChange={(checked) => toggleWorkspace(workspace.id, checked === true)}
+                      />
+                    )}
+                    <span className="min-w-0 flex-1 truncate font-medium">{workspace.name ?? workspace.id}</span>
+                  </Label>
+                ))}
+              </div>
+            </section>
 
-        <Separator />
+            <Separator />
+          </>
+        )}
 
         <section className="space-y-3" aria-labelledby="oauth-consent-permissions">
           <div>
@@ -160,10 +191,7 @@ export function OAuthConsentPage() {
           <X className="size-4" aria-hidden="true" />
           {t('settings.oauthApps.oauthDeny')}
         </Button>
-        <Button
-          disabled={submitMutation.isPending || selectedWorkspaceIds.length === 0}
-          onClick={() => submitMutation.mutate(true)}
-        >
+        <Button disabled={submitMutation.isPending || !canApprove} onClick={() => submitMutation.mutate(true)}>
           <Check className="size-4" aria-hidden="true" />
           {submitMutation.isPending ? t('common.loading') : t('settings.oauthApps.oauthApprove')}
         </Button>

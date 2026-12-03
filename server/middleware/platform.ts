@@ -56,8 +56,9 @@ export type AuthPrincipal =
     }
   | {
       kind: 'oauth'
-      actorIssuer: string
-      actorSubject: string
+      /** Set only for a token from the Agent broker's token exchange. */
+      actorIssuer: string | null
+      actorSubject: string | null
       clientId: string
       orgId: string
       userId: string
@@ -121,7 +122,7 @@ export type AuthzContext =
       userId: string
       workspace: { mode: 'bound'; orgId: string }
       grantedScopes: ReadonlySet<AuthorizationScope>
-      actor: { type: 'oauth'; ref: string; issuer: string }
+      actor: { type: 'oauth'; ref: string; issuer?: string }
       state: { clientId: string; role?: string }
     }
   | {
@@ -162,7 +163,7 @@ export function authzActorIdentity(context: AuthzContext): ActorIdentity | null 
   return {
     type: context.actor.type,
     ref: context.actor.ref,
-    issuer: 'issuer' in context.actor ? context.actor.issuer : null,
+    issuer: 'issuer' in context.actor ? (context.actor.issuer ?? null) : null,
   }
 }
 

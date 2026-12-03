@@ -234,7 +234,7 @@ function objectActor(c: Context<Env>): ObjectActor {
   return {
     kind: 'user',
     userId: c.get('userId') as string,
-    identity: { type: actor.type, ref: actor.ref, issuer: 'issuer' in actor ? actor.issuer : null },
+    identity: { type: actor.type, ref: actor.ref, issuer: 'issuer' in actor ? (actor.issuer ?? null) : null },
   }
 }
 

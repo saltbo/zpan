@@ -25,6 +25,7 @@ export function createOAuthGateway(): OAuthGateway {
           redirectUris: oauthClient.redirectUris,
           responseTypes: oauthClient.responseTypes,
           scopes: oauthClient.scopes,
+          grantTypes: oauthClient.grantTypes,
           referenceId: oauthClient.referenceId,
         })
         .from(oauthClient)
@@ -38,6 +39,7 @@ export function createOAuthGateway(): OAuthGateway {
         redirectUris: parseStringArray(row.redirectUris),
         responseTypes: parseStringArray(row.responseTypes),
         scopes: parseStringArray(row.scopes),
+        grantTypes: parseStringArray(row.grantTypes),
       } satisfies OAuthClient
     },
 
@@ -122,10 +124,15 @@ export function createOAuthGateway(): OAuthGateway {
         .select({
           id: oauthConsent.id,
           authorizationDetails: oauthConsent.authorizationDetails,
+          createdAt: oauthConsent.createdAt,
         })
         .from(oauthConsent)
         .where(and(eq(oauthConsent.clientId, input.clientId), eq(oauthConsent.userId, input.userId)))
+      // A token issued before the grant existed belongs to an earlier grant the user revoked, so a later
+      // consent to the same workspace does not bring it back. Consent times are stored at second precision.
+      const issuedAtSeconds = Math.floor(input.issuedAt.getTime() / 1000)
       const grantIds = grants
+        .filter((grant) => Math.floor(Date.parse(toIso(grant.createdAt)) / 1000) <= issuedAtSeconds)
         .filter((grant) => workspaceIdsFromAuthorizationDetails(grant.authorizationDetails).includes(input.workspaceId))
         .map((grant) => grant.id)
       if (grantIds.length === 0) return false

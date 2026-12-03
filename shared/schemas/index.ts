@@ -222,6 +222,7 @@ export type {
   OAuthGrant,
   OAuthGrantList,
   OAuthGrantStatus,
+  OAuthWorkspaceSelection,
 } from './oauth-grants'
 export {
   oauthConsentContextRequestSchema,
@@ -232,6 +233,7 @@ export {
   oauthGrantListSchema,
   oauthGrantSchema,
   oauthGrantStatusSchema,
+  oauthWorkspaceSelectionSchema,
 } from './oauth-grants'
 export type { OAuthGrantScope, OAuthResourceScope } from './oauth-resource'
 export { oauthGrantScopeSchema, oauthResourceScopeSchema } from './oauth-resource'
