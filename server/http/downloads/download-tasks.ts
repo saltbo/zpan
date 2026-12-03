@@ -344,7 +344,7 @@ const downloadTasksRoute = createRouter()
       await createDownloadTask(c.get('deps'), orgId, c.get('userId') as string, c.req.valid('json'), {
         type: actor.type,
         ref: actor.ref,
-        issuer: 'issuer' in actor ? actor.issuer : null,
+        issuer: 'issuer' in actor ? (actor.issuer ?? null) : null,
       }),
       201,
     )

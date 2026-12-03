@@ -2,6 +2,7 @@ import { z } from '@hono/zod-openapi'
 import { AuthorizationScope } from '@shared/authorization'
 import { WORKSPACE_AUTHORIZATION_DETAIL_TYPE } from '@shared/oauth'
 import {
+  type OAuthWorkspaceSelection,
   oauthConsentContextSchema,
   oauthConsentResultSchema,
   oauthConsentSubmitSchema,
@@ -99,7 +100,7 @@ export const oauthGrants = createRouter()
       oauthQuery,
     })
     const availableWorkspaceIds = new Set(context.workspaces.map((workspace) => workspace.id))
-    if (accept && (workspaceIds.length === 0 || workspaceIds.some((id) => !availableWorkspaceIds.has(id)))) {
+    if (accept && !isValidWorkspaceSelection(context.workspaceSelection, workspaceIds, availableWorkspaceIds)) {
       throw badRequest('Invalid workspace selection')
     }
     const headers = new Headers(c.req.raw.headers)
@@ -112,10 +113,14 @@ export const oauthGrants = createRouter()
         body: JSON.stringify({
           accept,
           oauth_query: oauthQuery,
-          authorization_details: workspaceIds.map((identifier) => ({
-            type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE,
-            identifier,
-          })),
+          ...(context.workspaceSelection === 'none'
+            ? {}
+            : {
+                authorization_details: workspaceIds.map((identifier) => ({
+                  type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE,
+                  identifier,
+                })),
+              }),
         }),
       }),
     )
@@ -135,3 +140,14 @@ export const oauthGrants = createRouter()
     })
     return c.body(null, 204)
   })
+
+function isValidWorkspaceSelection(
+  selection: OAuthWorkspaceSelection,
+  workspaceIds: string[],
+  available: ReadonlySet<string>,
+): boolean {
+  if (workspaceIds.some((id) => !available.has(id)) || new Set(workspaceIds).size !== workspaceIds.length) return false
+  if (selection === 'none') return workspaceIds.length === 0
+  if (selection === 'single') return workspaceIds.length === 1
+  return workspaceIds.length > 0
+}

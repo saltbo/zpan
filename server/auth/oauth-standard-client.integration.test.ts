@@ -1,0 +1,573 @@
+import { createHash } from 'node:crypto'
+import { AuthorizationScope } from '@shared/authorization'
+import { WORKSPACE_AUTHORIZATION_DETAIL_TYPE } from '@shared/oauth'
+import { deriveDpopAth } from 'better-auth/oauth2'
+import { eq, sql } from 'drizzle-orm'
+import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { S3Service } from '../adapters/gateways/s3.js'
+import * as authSchema from '../db/auth-schema.js'
+import { createTestApp } from '../test/setup.js'
+
+type TestCtx = Awaited<ReturnType<typeof createTestApp>>
+
+const ORIGIN = 'http://localhost:3000'
+const API = `${ORIGIN}/api`
+const TOKEN_ENDPOINT = `${ORIGIN}/api/auth/oauth2/token`
+const REDIRECT_URI = 'https://client.example.com/oauth/callback'
+const API_SCOPES = 'objects:read objects:create'
+
+beforeEach(() => {
+  vi.spyOn(S3Service.prototype, 'presignUpload').mockResolvedValue('https://presigned-upload.example.com')
+  vi.spyOn(S3Service.prototype, 'presignDownload').mockResolvedValue('https://presigned-download.example.com')
+  vi.spyOn(S3Service.prototype, 'headObject').mockResolvedValue({ size: 100, contentType: 'text/plain', etag: 'abc' })
+  vi.spyOn(S3Service.prototype, 'completeMultipartUpload').mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+async function insertStorage(ctx: TestCtx) {
+  const now = Date.now()
+  await ctx.db.run(sql`
+    INSERT OR IGNORE INTO storages (id, bucket, endpoint, region, access_key, secret_key, file_path, custom_host, capacity, used, status, created_at, updated_at)
+    VALUES ('St1', 'test-bucket', 'https://s3.amazonaws.com', 'us-east-1', 'AK', 'SK', '', '', 0, 0, 'active', ${now}, ${now})
+  `)
+}
+
+async function signUpUser(ctx: TestCtx, email: string) {
+  const response = await ctx.app.request('/api/auth/sign-up/email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'OAuth User', email, password: 'password123456' }),
+  })
+  const body = (await response.clone().json()) as { user: { id: string } }
+  const cookie = response.headers
+    .getSetCookie()
+    .map((value) => value.split(';', 1)[0])
+    .join('; ')
+  const rows = await ctx.db
+    .select({ id: authSchema.organization.id, metadata: authSchema.organization.metadata })
+    .from(authSchema.member)
+    .innerJoin(authSchema.organization, eq(authSchema.organization.id, authSchema.member.organizationId))
+    .where(eq(authSchema.member.userId, body.user.id))
+  const workspaceId = rows.find((row) => row.metadata?.includes('"personal"'))?.id
+  if (!workspaceId) throw new Error('personal workspace missing')
+  return { userId: body.user.id, cookie, workspaceId }
+}
+
+async function createTeamWorkspace(ctx: TestCtx, cookie: string, name: string): Promise<string> {
+  const response = await ctx.app.request('/api/auth/organization/create', {
+    method: 'POST',
+    headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, slug: `${name.toLowerCase().replace(/\W+/g, '-')}-${Date.now()}` }),
+  })
+  const body = (await response.json()) as { id: string }
+  expect(response.status, JSON.stringify(body)).toBe(200)
+  return body.id
+}
+
+async function register(ctx: TestCtx, metadata: Record<string, unknown>) {
+  const response = await ctx.app.request(`${ORIGIN}/api/auth/oauth2/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'Standard Web Client',
+      redirect_uris: [REDIRECT_URI],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'client_secret_basic',
+      ...metadata,
+    }),
+  })
+  const body = (await response.json()) as { client_id: string; client_secret: string; scope: string }
+  expect(response.status, JSON.stringify(body)).toBe(201)
+  return {
+    ...body,
+    basic: `Basic ${Buffer.from(`${body.client_id}:${body.client_secret}`).toString('base64')}`,
+  }
+}
+
+type Client = Awaited<ReturnType<typeof register>>
+
+async function authorize(ctx: TestCtx, client: Client, cookie: string, params: Record<string, string>) {
+  const verifier = `verifier-${crypto.randomUUID()}-with-sufficient-entropy`
+  const query = new URLSearchParams({
+    client_id: client.client_id,
+    redirect_uri: REDIRECT_URI,
+    response_type: 'code',
+    state: 'standard-client',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    ...params,
+  })
+  const response = await ctx.app.request(`${ORIGIN}/api/auth/oauth2/authorize?${query}`, {
+    headers: { Cookie: cookie, Origin: ORIGIN },
+  })
+  const location = response.headers.get('location') ?? ''
+  expect(response.status, location).toBe(302)
+  return { verifier, location }
+}
+
+async function consent(ctx: TestCtx, cookie: string, location: string, workspaceIds: string[]) {
+  expect(location).toMatch(/^\/oauth\/consent\?/)
+  return ctx.app.request(`${ORIGIN}/api/oauth-consent`, {
+    method: 'POST',
+    headers: { Cookie: cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accept: true, oauthQuery: location.slice(location.indexOf('?') + 1), workspaceIds }),
+  })
+}
+
+async function exchangeCode(ctx: TestCtx, client: Client, callbackUrl: string, verifier: string) {
+  const response = await ctx.app.request(TOKEN_ENDPOINT, {
+    method: 'POST',
+    headers: { Authorization: client.basic, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: new URL(callbackUrl).searchParams.get('code')!,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+    }).toString(),
+  })
+  const body = (await response.json()) as TokenResponse
+  expect(response.status, JSON.stringify(body)).toBe(200)
+  return body
+}
+
+type TokenResponse = {
+  access_token: string
+  refresh_token?: string
+  token_type: string
+  authorization_details?: Array<{ type: string; identifier?: string }>
+}
+
+async function refresh(ctx: TestCtx, client: Client, refreshToken: string) {
+  return ctx.app.request(TOKEN_ENDPOINT, {
+    method: 'POST',
+    headers: { Authorization: client.basic, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken }).toString(),
+  })
+}
+
+// The resource server fetches the issuer's JWKS over HTTP; serve it from this in-memory app.
+function serveJwks(ctx: TestCtx) {
+  const getJwks = ctx.auth.api.getJwks
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = input instanceof Request ? input.url : String(input)
+      if (url === `${ORIGIN}/api/auth/jwks`) return Response.json(await getJwks())
+      throw new Error(`Unexpected fetch: ${url}`)
+    }),
+  )
+}
+
+async function connectStandardClient(ctx: TestCtx, scope = `openid offline_access ${API_SCOPES}`) {
+  serveJwks(ctx)
+  const user = await signUpUser(ctx, `standard-${crypto.randomUUID()}@example.com`)
+  const client = await register(ctx, { scope })
+  const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+  const consented = await consent(ctx, user.cookie, location, [user.workspaceId])
+  const consentBody = (await consented.json()) as { url: string }
+  expect(consented.status, JSON.stringify(consentBody)).toBe(200)
+  const tokens = await exchangeCode(ctx, client, consentBody.url, verifier)
+  return { user, client, tokens }
+}
+
+function workspaceDetails(identifier: string) {
+  return JSON.stringify([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier }])
+}
+
+function bearer(token: string, extra: Record<string, string> = {}) {
+  return { Authorization: `Bearer ${token}`, ...extra }
+}
+
+describe('Standard OAuth clients call the API with Bearer tokens', () => {
+  it('lets an ordinary authorization-code client use the objects API with a Bearer token [spec: oauth-server/standard-client-bearer]', async () => {
+    const ctx = await createTestApp()
+    await insertStorage(ctx)
+    const { user, tokens } = await connectStandardClient(ctx)
+
+    expect(tokens.token_type).toBe('Bearer')
+    expect(tokens.authorization_details).toEqual([
+      { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: user.workspaceId },
+    ])
+    const claims = decodeJwt(tokens.access_token)
+    expect(claims.aud).toEqual(expect.arrayContaining([API]))
+    expect(claims.cnf).toBeUndefined()
+
+    const list = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(list.status, await list.clone().text()).toBe(200)
+
+    const created = await ctx.app.request(`${API}/objects`, {
+      method: 'POST',
+      headers: bearer(tokens.access_token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ name: 'oauth.txt', type: 'text/plain', size: 100, parent: '', dirtype: 0 }),
+    })
+    const draft = (await created.json()) as { id: string; upload: { sessionId: string } }
+    expect(created.status, JSON.stringify(draft)).toBe(201)
+
+    const parts = await ctx.app.request(`${API}/objects/${draft.id}/uploads/${draft.upload.sessionId}/parts`, {
+      method: 'POST',
+      headers: bearer(tokens.access_token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ partNumbers: [1] }),
+    })
+    expect(parts.status, await parts.clone().text()).toBe(200)
+
+    const completed = await ctx.app.request(
+      `${API}/objects/${draft.id}/uploads/${draft.upload.sessionId}/completions`,
+      {
+        method: 'POST',
+        headers: bearer(tokens.access_token, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ parts: [{ partNumber: 1, etag: 'abc' }] }),
+      },
+    )
+    expect(completed.status, await completed.clone().text()).toBe(200)
+
+    const fetched = await ctx.app.request(`${API}/objects/${draft.id}`, { headers: bearer(tokens.access_token) })
+    expect(fetched.status, await fetched.clone().text()).toBe(200)
+    await expect(fetched.json()).resolves.toMatchObject({ id: draft.id, status: 'active' })
+  })
+
+  it('refreshes a standard token, tolerates a concurrent reuse, and accepts the refreshed token [spec: oauth-server/standard-client-refresh]', async () => {
+    const ctx = await createTestApp()
+    const { client, tokens } = await connectStandardClient(ctx)
+    expect(tokens.refresh_token).toBeTruthy()
+
+    const first = await refresh(ctx, client, tokens.refresh_token!)
+    const firstBody = (await first.json()) as TokenResponse
+    expect(first.status, JSON.stringify(firstBody)).toBe(200)
+    const reused = await refresh(ctx, client, tokens.refresh_token!)
+    const reusedBody = (await reused.json()) as TokenResponse
+    expect(reused.status, JSON.stringify(reusedBody)).toBe(200)
+    expect(reusedBody.access_token).toBe(firstBody.access_token)
+
+    expect(decodeJwt(firstBody.access_token).aud).toEqual(expect.arrayContaining([API]))
+    const list = await ctx.app.request(`${API}/objects`, { headers: bearer(firstBody.access_token) })
+    expect(list.status, await list.clone().text()).toBe(200)
+  })
+
+  it('answers two simultaneous refreshes of one token with the same rotated tokens [spec: oauth-server/standard-client-refresh]', async () => {
+    const ctx = await createTestApp()
+    const { client, tokens } = await connectStandardClient(ctx)
+
+    const responses = await Promise.all([
+      refresh(ctx, client, tokens.refresh_token!),
+      refresh(ctx, client, tokens.refresh_token!),
+    ])
+    const bodies = (await Promise.all(responses.map((response) => response.json()))) as TokenResponse[]
+    expect(
+      responses.map((response) => response.status),
+      JSON.stringify(bodies),
+    ).toEqual([200, 200])
+    expect(bodies[1].access_token).toBe(bodies[0].access_token)
+    expect(bodies[1].refresh_token).toBe(bodies[0].refresh_token)
+  })
+
+  it('rejects the Bearer token once the user revokes the grant [spec: oauth-server/standard-client-revoked]', async () => {
+    const ctx = await createTestApp()
+    const { user, tokens } = await connectStandardClient(ctx)
+    const before = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(before.status).toBe(200)
+
+    const grants = await ctx.app.request(`${API}/oauth-grants`, { headers: { Cookie: user.cookie } })
+    const { items } = (await grants.json()) as { items: Array<{ id: string }> }
+    expect(items).toHaveLength(1)
+    const revoked = await ctx.app.request(`${API}/oauth-grants/${items[0].id}`, {
+      method: 'DELETE',
+      headers: { Cookie: user.cookie, Origin: ORIGIN },
+    })
+    expect(revoked.status).toBe(204)
+
+    const after = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(after.status).toBe(401)
+    expect(after.headers.get('www-authenticate')).toMatch(/^Bearer /)
+  })
+
+  it('does not bring back a revoked token when the user consents to the same workspace again [spec: oauth-server/standard-client-revoked]', async () => {
+    const ctx = await createTestApp()
+    const { user, client, tokens } = await connectStandardClient(ctx)
+    const grants = await ctx.app.request(`${API}/oauth-grants`, { headers: { Cookie: user.cookie } })
+    const { items } = (await grants.json()) as { items: Array<{ id: string }> }
+    await ctx.app.request(`${API}/oauth-grants/${items[0].id}`, {
+      method: 'DELETE',
+      headers: { Cookie: user.cookie, Origin: ORIGIN },
+    })
+    // Grant times have second precision; consent again in a later second than the old token was issued.
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+
+    const scope = `openid offline_access ${API_SCOPES}`
+    const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId])
+    const fresh = await exchangeCode(ctx, client, ((await consented.json()) as { url: string }).url, verifier)
+
+    const old = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(old.status).toBe(401)
+    const current = await ctx.app.request(`${API}/objects`, { headers: bearer(fresh.access_token) })
+    expect(current.status, await current.clone().text()).toBe(200)
+  })
+
+  it('keeps one working connection per workspace for the same client [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const ctx = await createTestApp()
+    await insertStorage(ctx)
+    const { user, client, tokens: first } = await connectStandardClient(ctx)
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Second Connection')
+
+    // The client cannot name a workspace, so a second authorization must show the picker again.
+    const scope = `openid offline_access ${API_SCOPES}`
+    const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+    const consented = await consent(ctx, user.cookie, location, [team])
+    const consentBody = (await consented.json()) as { url: string }
+    expect(consented.status, JSON.stringify(consentBody)).toBe(200)
+    const second = await exchangeCode(ctx, client, consentBody.url, verifier)
+    expect(second.authorization_details).toEqual([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: team }])
+
+    for (const [token, workspaceId] of [
+      [first.access_token, user.workspaceId],
+      [second.access_token, team],
+    ]) {
+      const list = await ctx.app.request(`${API}/objects`, { headers: bearer(token) })
+      expect(list.status, `${workspaceId}: ${await list.clone().text()}`).toBe(200)
+    }
+    const refreshed = await refresh(ctx, client, first.refresh_token!)
+    const refreshedBody = (await refreshed.json()) as TokenResponse
+    expect(refreshed.status, JSON.stringify(refreshedBody)).toBe(200)
+    expect(refreshedBody.authorization_details).toEqual([
+      { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: user.workspaceId },
+    ])
+  })
+
+  it('never skips the consent page for an ordinary client, so scopes granted for one workspace stay there [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const ctx = await createTestApp()
+    const readOnly = `openid offline_access ${AuthorizationScope.OBJECTS_READ}`
+    const readDelete = `${readOnly} ${AuthorizationScope.OBJECTS_DELETE}`
+    const user = await signUpUser(ctx, `widen-${crypto.randomUUID()}@example.com`)
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Delete Team')
+    const client = await register(ctx, { scope: readDelete })
+    for (const [scope, workspaceId] of [
+      [readOnly, user.workspaceId],
+      [readDelete, team],
+    ]) {
+      const { location } = await authorize(ctx, client, user.cookie, { scope })
+      expect((await consent(ctx, user.cookie, location, [workspaceId])).status).toBe(200)
+    }
+
+    const named = { scope: readDelete, authorization_details: workspaceDetails(user.workspaceId) }
+    const again = await authorize(ctx, client, user.cookie, named)
+    expect(again.location).toMatch(/^\/oauth\/consent\?/)
+    const withoutScope = await authorize(ctx, client, user.cookie, { resource: API })
+    expect(withoutScope.location).toMatch(/^\/oauth\/consent\?/)
+    const silent = await authorize(ctx, client, user.cookie, { ...named, prompt: 'none' })
+    const callback = new URL(silent.location)
+    expect(callback.searchParams.get('error')).toBe('consent_required')
+    expect(callback.searchParams.get('code')).toBeNull()
+  })
+
+  it('limits an ordinary client to one workspace at consent [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const ctx = await createTestApp()
+    const user = await signUpUser(ctx, 'one-workspace@example.com')
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Second Team')
+    const scope = `openid offline_access ${API_SCOPES}`
+    const client = await register(ctx, { scope })
+    const { location } = await authorize(ctx, client, user.cookie, { scope })
+
+    const context = await ctx.app.request(
+      `${API}/oauth-consent?oauthQuery=${encodeURIComponent(location.slice(location.indexOf('?') + 1))}`,
+      { headers: { Cookie: user.cookie } },
+    )
+    await expect(context.json()).resolves.toMatchObject({ workspaceSelection: 'single' })
+
+    const tooMany = await consent(ctx, user.cookie, location, [user.workspaceId, team])
+    expect(tooMany.status).toBe(400)
+
+    const direct = await ctx.app.request(`${ORIGIN}/api/auth/oauth2/consent`, {
+      method: 'POST',
+      headers: { Cookie: user.cookie, Origin: ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accept: true,
+        oauth_query: location.slice(location.indexOf('?') + 1),
+        authorization_details: [user.workspaceId, team].map((identifier) => ({
+          type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE,
+          identifier,
+        })),
+      }),
+    })
+    expect(direct.status).toBe(400)
+    await expect(direct.json()).resolves.toMatchObject({ error: 'invalid_authorization_details' })
+  })
+
+  it('lets a token-exchange client still select several workspaces [spec: oauth-server/broker-multi-workspace]', async () => {
+    const ctx = await createTestApp()
+    const user = await signUpUser(ctx, 'broker-workspaces@example.com')
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Broker Team')
+    const client = await register(ctx, {
+      grant_types: [
+        'authorization_code',
+        'refresh_token',
+        'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'urn:ietf:params:oauth:grant-type:token-exchange',
+      ],
+      jwks_uri: 'https://client.example.com/jwks',
+    })
+    const { location } = await authorize(ctx, client, user.cookie, {
+      scope: `openid offline_access ${API_SCOPES}`,
+      resource: API,
+      authorization_details: JSON.stringify([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE }]),
+    })
+    const context = await ctx.app.request(
+      `${API}/oauth-consent?oauthQuery=${encodeURIComponent(location.slice(location.indexOf('?') + 1))}`,
+      { headers: { Cookie: user.cookie } },
+    )
+    await expect(context.json()).resolves.toMatchObject({ workspaceSelection: 'multiple' })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId, team])
+    const body = (await consented.json()) as { url: string }
+    expect(consented.status, JSON.stringify(body)).toBe(200)
+    expect(body.url).toContain('code=')
+  })
+
+  it('refuses a broker token without an actor at the API [spec: oauth-server/broker-multi-workspace]', async () => {
+    const ctx = await createTestApp()
+    serveJwks(ctx)
+    const user = await signUpUser(ctx, 'broker-subject@example.com')
+    const client = await register(ctx, {
+      grant_types: [
+        'authorization_code',
+        'refresh_token',
+        'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'urn:ietf:params:oauth:grant-type:token-exchange',
+      ],
+      jwks_uri: 'https://client.example.com/jwks',
+    })
+    const { verifier, location } = await authorize(ctx, client, user.cookie, {
+      scope: `openid offline_access ${API_SCOPES}`,
+      resource: API,
+      authorization_details: JSON.stringify([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE }]),
+    })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId])
+    const subject = await exchangeCode(ctx, client, ((await consented.json()) as { url: string }).url, verifier)
+    expect(decodeJwt(subject.access_token).act).toBeUndefined()
+
+    const response = await ctx.app.request(`${API}/objects`, { headers: bearer(subject.access_token) })
+    expect(response.status).toBe(401)
+  })
+
+  it('keeps an opaque token without API access for a sign-in-only client [spec: oauth-server/sign-in-only-client]', async () => {
+    const ctx = await createTestApp()
+    const user = await signUpUser(ctx, 'sign-in-only@example.com')
+    const scope = 'openid profile email offline_access'
+    const client = await register(ctx, { scope })
+    const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+    const context = await ctx.app.request(
+      `${API}/oauth-consent?oauthQuery=${encodeURIComponent(location.slice(location.indexOf('?') + 1))}`,
+      { headers: { Cookie: user.cookie } },
+    )
+    await expect(context.json()).resolves.toMatchObject({ workspaceSelection: 'none', workspaces: [], scopes: [] })
+    const consented = await consent(ctx, user.cookie, location, [])
+    const consentBody = (await consented.json()) as { url: string }
+    expect(consented.status, JSON.stringify(consentBody)).toBe(200)
+    const tokens = await exchangeCode(ctx, client, consentBody.url, verifier)
+
+    expect(tokens.access_token.split('.')).toHaveLength(1)
+    const list = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(list.status).toBe(401)
+  })
+
+  it('still requires DPoP from a client registered with DPoP-bound tokens [spec: oauth-server/dpop-bound-client]', async () => {
+    const ctx = await createTestApp()
+    const user = await signUpUser(ctx, 'dpop-client@example.com')
+    const scope = `openid offline_access ${API_SCOPES}`
+    serveJwks(ctx)
+    const client = await register(ctx, { scope, dpop_bound_access_tokens: true })
+    const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId])
+    const consentBody = (await consented.json()) as { url: string }
+    expect(consented.status, JSON.stringify(consentBody)).toBe(200)
+    const code = new URL(consentBody.url).searchParams.get('code')!
+
+    const withoutProof = await ctx.app.request(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { Authorization: client.basic, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: verifier,
+      }).toString(),
+    })
+    expect(withoutProof.status).toBe(400)
+
+    const second = await authorize(ctx, client, user.cookie, { scope })
+    const secondConsent = (await (await consent(ctx, user.cookie, second.location, [user.workspaceId])).json()) as {
+      url: string
+    }
+    const secondCode = new URL(secondConsent.url).searchParams.get('code')!
+    const { privateKey, publicKey } = await generateKeyPair('ES256')
+    const jwk = await exportJWK(publicKey)
+    const proof = await new SignJWT({ htm: 'POST', htu: TOKEN_ENDPOINT })
+      .setProtectedHeader({ typ: 'dpop+jwt', alg: 'ES256', jwk })
+      .setIssuedAt()
+      .setJti(crypto.randomUUID())
+      .sign(privateKey)
+    const bound = await ctx.app.request(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { Authorization: client.basic, DPoP: proof, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: secondCode,
+        redirect_uri: REDIRECT_URI,
+        code_verifier: second.verifier,
+      }).toString(),
+    })
+    const tokens = (await bound.json()) as TokenResponse
+    expect(bound.status, JSON.stringify(tokens)).toBe(200)
+    expect(tokens.token_type).toBe('DPoP')
+
+    const asBearer = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(asBearer.status).toBe(401)
+
+    const apiProof = await new SignJWT({
+      htm: 'GET',
+      htu: `${API}/objects`,
+      ath: await deriveDpopAth(tokens.access_token),
+    })
+      .setProtectedHeader({ typ: 'dpop+jwt', alg: 'ES256', jwk })
+      .setIssuedAt()
+      .setJti(crypto.randomUUID())
+      .sign(privateKey)
+    const withProof = await ctx.app.request(`${API}/objects`, {
+      headers: { Authorization: `DPoP ${tokens.access_token}`, DPoP: apiProof },
+    })
+    expect(withProof.status, await withProof.clone().text()).toBe(200)
+  })
+
+  it('rejects a tampered OAuth Bearer token with a Bearer challenge', async () => {
+    const ctx = await createTestApp()
+    const { tokens } = await connectStandardClient(ctx)
+    const tampered = `${tokens.access_token.slice(0, -4)}AAAA`
+    const rejected = await ctx.app.request(`${API}/objects`, { headers: bearer(tampered) })
+    expect(rejected.status).toBe(401)
+    expect(rejected.headers.get('www-authenticate')).toMatch(/^Bearer /)
+  })
+
+  it('grants a standard registration the scopes it asked for, or the sign-in defaults', async () => {
+    const ctx = await createTestApp()
+    const requested = await register(ctx, { scope: `openid offline_access ${API_SCOPES}` })
+    expect(requested.scope).toBe(`openid offline_access ${API_SCOPES}`)
+    const defaulted = await register(ctx, {})
+    expect(defaulted.scope).toBe('openid profile email offline_access')
+
+    const user = await signUpUser(ctx, 'scope-limits@example.com')
+    const { location } = await authorize(ctx, defaulted, user.cookie, { scope: `openid ${API_SCOPES}` })
+    expect(new URL(location, ORIGIN).searchParams.get('error')).toBe('invalid_scope')
+  })
+
+  it('publishes Bearer support without a global DPoP requirement in the protected resource metadata', async () => {
+    const ctx = await createTestApp()
+    const response = await ctx.app.request(`${ORIGIN}/.well-known/oauth-protected-resource/api`)
+    const metadata = (await response.json()) as Record<string, unknown>
+    expect(metadata).toMatchObject({ resource: API, bearer_methods_supported: ['header'] })
+    expect(metadata.dpop_bound_access_tokens_required).toBeUndefined()
+  })
+})

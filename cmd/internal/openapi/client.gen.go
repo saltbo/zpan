@@ -3502,6 +3502,27 @@ func (e GetOAuthConsentContext200JSONResponseBodyScopes) Valid() bool {
 	}
 }
 
+// Defines values for GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection.
+const (
+	GetOAuthConsentContext200JSONResponseBodyWorkspaceSelectionMultiple GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection = "multiple"
+	GetOAuthConsentContext200JSONResponseBodyWorkspaceSelectionNone     GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection = "none"
+	GetOAuthConsentContext200JSONResponseBodyWorkspaceSelectionSingle   GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection = "single"
+)
+
+// Valid indicates whether the value is a known member of the GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection enum.
+func (e GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection) Valid() bool {
+	switch e {
+	case GetOAuthConsentContext200JSONResponseBodyWorkspaceSelectionMultiple:
+		return true
+	case GetOAuthConsentContext200JSONResponseBodyWorkspaceSelectionNone:
+		return true
+	case GetOAuthConsentContext200JSONResponseBodyWorkspaceSelectionSingle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListOAuthGrants200JSONResponseBodyItemsScopes.
 const (
 	ListOAuthGrants200JSONResponseBodyItemsScopesAnnouncementsCreate       ListOAuthGrants200JSONResponseBodyItemsScopes = "announcements:create"
@@ -4158,16 +4179,16 @@ func (e AbortObjectUploadParamsStrictStorageCleanup) Valid() bool {
 
 // Defines values for PresignObjectUploadParts200JSONResponseBodyMode.
 const (
-	PresignObjectUploadParts200JSONResponseBodyModeMultipart PresignObjectUploadParts200JSONResponseBodyMode = "multipart"
-	PresignObjectUploadParts200JSONResponseBodyModeSingle    PresignObjectUploadParts200JSONResponseBodyMode = "single"
+	Multipart PresignObjectUploadParts200JSONResponseBodyMode = "multipart"
+	Single    PresignObjectUploadParts200JSONResponseBodyMode = "single"
 )
 
 // Valid indicates whether the value is a known member of the PresignObjectUploadParts200JSONResponseBodyMode enum.
 func (e PresignObjectUploadParts200JSONResponseBodyMode) Valid() bool {
 	switch e {
-	case PresignObjectUploadParts200JSONResponseBodyModeMultipart:
+	case Multipart:
 		return true
-	case PresignObjectUploadParts200JSONResponseBodyModeSingle:
+	case Single:
 		return true
 	default:
 		return false
@@ -8141,6 +8162,9 @@ type GetOAuthConsentContextParams struct {
 
 // GetOAuthConsentContext200JSONResponseBodyScopes defines parameters for GetOAuthConsentContext.
 type GetOAuthConsentContext200JSONResponseBodyScopes string
+
+// GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection defines parameters for GetOAuthConsentContext.
+type GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection string
 
 // SubmitOAuthConsentJSONBody defines parameters for SubmitOAuthConsent.
 type SubmitOAuthConsentJSONBody struct {
@@ -26872,10 +26896,11 @@ type GetOAuthConsentContextResponse struct {
 			AccessTokenSeconds  *int `json:"accessTokenSeconds,omitempty"`
 			RefreshTokenSeconds *int `json:"refreshTokenSeconds,omitempty"`
 		} `json:"grantLifetime"`
-		RedirectUri           string                                            `json:"redirectUri"`
-		RequestedWorkspaceIds []string                                          `json:"requestedWorkspaceIds"`
-		Scopes                []GetOAuthConsentContext200JSONResponseBodyScopes `json:"scopes"`
-		StandardScopes        []string                                          `json:"standardScopes"`
+		RedirectUri           string                                                      `json:"redirectUri"`
+		RequestedWorkspaceIds []string                                                    `json:"requestedWorkspaceIds"`
+		Scopes                []GetOAuthConsentContext200JSONResponseBodyScopes           `json:"scopes"`
+		StandardScopes        []string                                                    `json:"standardScopes"`
+		WorkspaceSelection    GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection `json:"workspaceSelection"`
 		Workspaces            []struct {
 			Id   string  `json:"id"`
 			Name *string `json:"name"`
@@ -35795,10 +35820,11 @@ func ParseGetOAuthConsentContextResponse(rsp *http.Response) (*GetOAuthConsentCo
 				AccessTokenSeconds  *int `json:"accessTokenSeconds,omitempty"`
 				RefreshTokenSeconds *int `json:"refreshTokenSeconds,omitempty"`
 			} `json:"grantLifetime"`
-			RedirectUri           string                                            `json:"redirectUri"`
-			RequestedWorkspaceIds []string                                          `json:"requestedWorkspaceIds"`
-			Scopes                []GetOAuthConsentContext200JSONResponseBodyScopes `json:"scopes"`
-			StandardScopes        []string                                          `json:"standardScopes"`
+			RedirectUri           string                                                      `json:"redirectUri"`
+			RequestedWorkspaceIds []string                                                    `json:"requestedWorkspaceIds"`
+			Scopes                []GetOAuthConsentContext200JSONResponseBodyScopes           `json:"scopes"`
+			StandardScopes        []string                                                    `json:"standardScopes"`
+			WorkspaceSelection    GetOAuthConsentContext200JSONResponseBodyWorkspaceSelection `json:"workspaceSelection"`
 			Workspaces            []struct {
 				Id   string  `json:"id"`
 				Name *string `json:"name"`

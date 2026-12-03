@@ -288,7 +288,6 @@ describe('global OpenAPI document', () => {
 
     expect(doc.components?.securitySchemes?.oauth2).toMatchObject({
       type: 'oauth2',
-      'x-dpop-required': true,
       flows: {
         authorizationCode: {
           authorizationUrl: '/api/auth/oauth2/authorize',
@@ -352,13 +351,15 @@ describe('global OpenAPI document', () => {
       code_challenge_methods_supported: ['S256'],
     })
     expect(protectedResource.status).toBe(200)
-    expect(await protectedResource.json()).toMatchObject({
-      resource: 'http://localhost/api',
+    const protectedResourceMetadata = (await protectedResource.json()) as Record<string, unknown>
+    // The resource is the token audience, derived from the issuer's origin rather than the request's.
+    expect(protectedResourceMetadata).toMatchObject({
+      resource: 'http://localhost:3000/api',
       authorization_servers: ['http://localhost:3000/api/auth'],
-      bearer_methods_supported: [],
+      bearer_methods_supported: ['header'],
       scopes_supported: expect.arrayContaining([AuthorizationScope.OBJECTS_READ]),
-      dpop_bound_access_tokens_required: true,
     })
+    expect(protectedResourceMetadata).not.toHaveProperty('dpop_bound_access_tokens_required')
 
     const protectedHead = await app.request('/.well-known/oauth-protected-resource/api', { method: 'HEAD' })
     expect(protectedHead.status).toBe(200)
