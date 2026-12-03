@@ -5,7 +5,7 @@ import {
   isAuthorizationScope,
   permissionScopes,
 } from '@shared/authorization'
-import { oauthApiAudience } from '@shared/oauth'
+import { isOAuthBrokerClient, oauthApiAudience } from '@shared/oauth'
 import { parseWorkspaceAuthorizationDetails } from '@shared/schemas'
 import { createDpopReplayStore } from 'better-auth/oauth2'
 import type { Context } from 'hono'
@@ -192,7 +192,9 @@ type OauthAuthMethod = 'bearer' | 'dpop'
  * Authenticates a ZPan OAuth access token for `/api`. A standard client presents it as a Bearer token; a
  * DPoP-bound token (Agent broker, or a client registered with `dpop_bound_access_tokens`) must come with the
  * DPoP scheme and a proof, which the verifier enforces from the token's `cnf` claim. The `act` claim is present
- * only on tokens from the broker's token exchange, and is then required to be complete and audited.
+ * only on tokens from the broker's token exchange, and is then required to be complete and audited. A broker
+ * (a client registered with the token-exchange grant) reaches `/api` only through that exchange, so its own
+ * tokens without `act` are refused.
  */
 async function authenticateOauthAccessToken(c: Context<Env>, authMethod: OauthAuthMethod) {
   const auth = c.get('auth')
@@ -228,11 +230,22 @@ async function authenticateOauthAccessToken(c: Context<Env>, authMethod: OauthAu
     actor = { subject: claims.sub, issuer: claims.iss }
   }
   if (typeof payload.jti !== 'string') throw invalid('OAUTH_TOKEN_ID_MISSING')
+  if (typeof payload.iat !== 'number') throw invalid('OAUTH_TOKEN_ISSUED_AT_MISSING')
   const deps = c.get('deps')
   const db = c.get('platform').db
+  if (!actor) {
+    const client = await deps.oauth.findClient(db, clientId)
+    if (!client || isOAuthBrokerClient(client.grantTypes)) throw invalid('OAUTH_ACTOR_REQUIRED')
+  }
   if (await deps.oauth.isJwtAccessTokenRevoked(db, payload.jti)) throw invalid('OAUTH_TOKEN_REVOKED')
   if (await deps.userAdmin.isBanned(userId)) throw invalid('OAUTH_SUBJECT_BANNED')
-  const grantActive = await deps.oauth.recordGrantUsage(db, { clientId, userId, workspaceId: orgId, now: new Date() })
+  const grantActive = await deps.oauth.recordGrantUsage(db, {
+    clientId,
+    userId,
+    workspaceId: orgId,
+    issuedAt: new Date(payload.iat * 1000),
+    now: new Date(),
+  })
   if (!grantActive) throw invalid('OAUTH_GRANT_INACTIVE')
   const role = (await deps.userAdmin.getSiteRole(userId)) ?? undefined
   const scopes = typeof payload.scope === 'string' ? payload.scope.split(/\s+/).filter(isAuthorizationScope) : []

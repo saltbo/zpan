@@ -4,7 +4,7 @@ import { APIError, type BetterAuthPlugin } from 'better-auth'
 import { createAuthEndpoint } from 'better-auth/api'
 import { z } from 'zod'
 import { generateToken } from '../../shared/ids'
-import { withApiAuthorizationDefaults } from './oauth-request-defaults'
+import { withApiAuthorizationDefaults, withWorkspacePicker } from './oauth-request-defaults'
 
 type OAuthProviderOptions = Parameters<typeof oauthProvider>[0]
 
@@ -47,7 +47,10 @@ export function oauthPushedAuthorizationRequests(
           const authenticated = await provider.authenticateClient({ requireCredentials: !isPublicClient(client) })
           if (authenticated.clientId !== clientId)
             throw oauthError('invalid_client', 'Client credentials do not match client_id')
-          const parameters = withApiAuthorizationDefaults(stripClientCredentials(ctx.body), resourceAudience)
+          const parameters = withWorkspacePicker(
+            withApiAuthorizationDefaults(stripClientCredentials(ctx.body), resourceAudience),
+            client.grantTypes,
+          )
           await validatePushedAuthorizationRequest(parameters, client, options)
 
           const requestUri = `${PAR_REQUEST_URI_PREFIX}${generateToken(33)}`

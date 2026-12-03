@@ -58,6 +58,7 @@ import { createInviteRepo } from './adapters/repos/invite'
 import { createLicenseBindingRepo } from './adapters/repos/license-binding'
 import { createMemberCountRepo } from './adapters/repos/member-count'
 import { createNotificationRepo } from './adapters/repos/notification'
+import { createOAuthGateway } from './adapters/repos/oauth'
 import { createOrgRepo } from './adapters/repos/org'
 import { createSiteInvitationRepo } from './adapters/repos/site-invitations'
 import { initialStorageUsageProjectionQueries } from './adapters/repos/storage-usage-breakdown'
@@ -67,7 +68,7 @@ import { createBetterAuthLogSink, createJwksDecryptMonitor } from './auth/jwks-d
 import { handleOAuthClientRegistrationManagement } from './auth/oauth-client-registration-management'
 import { oauthPushedAuthorizationRequests } from './auth/oauth-par'
 import { createOAuthProviderOptions } from './auth/oauth-provider'
-import { withApiAuthorizationDefaults } from './auth/oauth-request-defaults'
+import { withApiAuthorizationDefaults, withWorkspacePicker } from './auth/oauth-request-defaults'
 import type { AuthSecretConfig } from './auth-secrets'
 import { createDeps } from './composition'
 import * as authSchema from './db/auth-schema'
@@ -475,6 +476,7 @@ export async function createAuth(
   const email = createEmailGateway(systemOptionsRepo)
   const providerConfigs = await loadProviderConfigs(rawDb)
   const resourceAudience = baseURL ? oauthApiAudience(baseURL) : undefined
+  const oauthClients = createOAuthGateway()
   const oauthProviderOptions = createOAuthProviderOptions({ db, resourceAudience })
   const usesNativeWebDavRateLimit = Boolean(authPlatform.getBinding(WEBDAV_RATE_LIMITER_BINDING))
   const imageObjectsOfDeletingOrgs = new Map<string, StoredObjectRef[]>()
@@ -590,13 +592,16 @@ export async function createAuth(
           return
         }
         if (ctx.path === '/oauth2/authorize') {
-          if (ctx.method === 'POST' && ctx.body && typeof ctx.body === 'object') {
-            return {
-              context: { body: withApiAuthorizationDefaults(ctx.body as Record<string, unknown>, resourceAudience) },
-            }
-          }
-          if (ctx.query) return { context: { query: withApiAuthorizationDefaults(ctx.query, resourceAudience) } }
-          return
+          const fromBody = ctx.method === 'POST' && ctx.body && typeof ctx.body === 'object'
+          const params = (fromBody ? ctx.body : ctx.query) as Record<string, unknown> | undefined
+          if (!params) return
+          const clientId = typeof params.client_id === 'string' ? params.client_id : null
+          const client = clientId ? await oauthClients.findClient(db, clientId) : null
+          const resolved = withWorkspacePicker(
+            withApiAuthorizationDefaults(params, resourceAudience),
+            client?.grantTypes,
+          )
+          return { context: fromBody ? { body: resolved } : { query: resolved } }
         }
         if (ctx.path === '/oauth2/consent') {
           const body = ctx.body as Record<string, unknown> | undefined

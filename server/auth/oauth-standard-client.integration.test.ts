@@ -244,6 +244,23 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     expect(list.status, await list.clone().text()).toBe(200)
   })
 
+  it('answers two simultaneous refreshes of one token with the same rotated tokens [spec: oauth-server/standard-client-refresh]', async () => {
+    const ctx = await createTestApp()
+    const { client, tokens } = await connectStandardClient(ctx)
+
+    const responses = await Promise.all([
+      refresh(ctx, client, tokens.refresh_token!),
+      refresh(ctx, client, tokens.refresh_token!),
+    ])
+    const bodies = (await Promise.all(responses.map((response) => response.json()))) as TokenResponse[]
+    expect(
+      responses.map((response) => response.status),
+      JSON.stringify(bodies),
+    ).toEqual([200, 200])
+    expect(bodies[1].access_token).toBe(bodies[0].access_token)
+    expect(bodies[1].refresh_token).toBe(bodies[0].refresh_token)
+  })
+
   it('rejects the Bearer token once the user revokes the grant [spec: oauth-server/standard-client-revoked]', async () => {
     const ctx = await createTestApp()
     const { user, tokens } = await connectStandardClient(ctx)
@@ -262,6 +279,59 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     const after = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
     expect(after.status).toBe(401)
     expect(after.headers.get('www-authenticate')).toMatch(/^Bearer /)
+  })
+
+  it('does not bring back a revoked token when the user consents to the same workspace again [spec: oauth-server/standard-client-revoked]', async () => {
+    const ctx = await createTestApp()
+    const { user, client, tokens } = await connectStandardClient(ctx)
+    const grants = await ctx.app.request(`${API}/oauth-grants`, { headers: { Cookie: user.cookie } })
+    const { items } = (await grants.json()) as { items: Array<{ id: string }> }
+    await ctx.app.request(`${API}/oauth-grants/${items[0].id}`, {
+      method: 'DELETE',
+      headers: { Cookie: user.cookie, Origin: ORIGIN },
+    })
+    // Grant times have second precision; consent again in a later second than the old token was issued.
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+
+    const scope = `openid offline_access ${API_SCOPES}`
+    const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId])
+    const fresh = await exchangeCode(ctx, client, ((await consented.json()) as { url: string }).url, verifier)
+
+    const old = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
+    expect(old.status).toBe(401)
+    const current = await ctx.app.request(`${API}/objects`, { headers: bearer(fresh.access_token) })
+    expect(current.status, await current.clone().text()).toBe(200)
+  })
+
+  it('keeps one working connection per workspace for the same client [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const ctx = await createTestApp()
+    await insertStorage(ctx)
+    const { user, client, tokens: first } = await connectStandardClient(ctx)
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Second Connection')
+
+    // The client cannot name a workspace, so a second authorization must show the picker again.
+    const scope = `openid offline_access ${API_SCOPES}`
+    const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+    const consented = await consent(ctx, user.cookie, location, [team])
+    const consentBody = (await consented.json()) as { url: string }
+    expect(consented.status, JSON.stringify(consentBody)).toBe(200)
+    const second = await exchangeCode(ctx, client, consentBody.url, verifier)
+    expect(second.authorization_details).toEqual([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: team }])
+
+    for (const [token, workspaceId] of [
+      [first.access_token, user.workspaceId],
+      [second.access_token, team],
+    ]) {
+      const list = await ctx.app.request(`${API}/objects`, { headers: bearer(token) })
+      expect(list.status, `${workspaceId}: ${await list.clone().text()}`).toBe(200)
+    }
+    const refreshed = await refresh(ctx, client, first.refresh_token!)
+    const refreshedBody = (await refreshed.json()) as TokenResponse
+    expect(refreshed.status, JSON.stringify(refreshedBody)).toBe(200)
+    expect(refreshedBody.authorization_details).toEqual([
+      { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: user.workspaceId },
+    ])
   })
 
   it('limits an ordinary client to one workspace at consent [spec: oauth-server/standard-client-one-workspace]', async () => {
@@ -326,6 +396,32 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     expect(body.url).toContain('code=')
   })
 
+  it('refuses a broker token without an actor at the API [spec: oauth-server/broker-multi-workspace]', async () => {
+    const ctx = await createTestApp()
+    serveJwks(ctx)
+    const user = await signUpUser(ctx, 'broker-subject@example.com')
+    const client = await register(ctx, {
+      grant_types: [
+        'authorization_code',
+        'refresh_token',
+        'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'urn:ietf:params:oauth:grant-type:token-exchange',
+      ],
+      jwks_uri: 'https://client.example.com/jwks',
+    })
+    const { verifier, location } = await authorize(ctx, client, user.cookie, {
+      scope: `openid offline_access ${API_SCOPES}`,
+      resource: API,
+      authorization_details: JSON.stringify([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE }]),
+    })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId])
+    const subject = await exchangeCode(ctx, client, ((await consented.json()) as { url: string }).url, verifier)
+    expect(decodeJwt(subject.access_token).act).toBeUndefined()
+
+    const response = await ctx.app.request(`${API}/objects`, { headers: bearer(subject.access_token) })
+    expect(response.status).toBe(401)
+  })
+
   it('keeps an opaque token without API access for a sign-in-only client [spec: oauth-server/sign-in-only-client]', async () => {
     const ctx = await createTestApp()
     const user = await signUpUser(ctx, 'sign-in-only@example.com')
@@ -372,7 +468,10 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     expect(withoutProof.status).toBe(400)
 
     const second = await authorize(ctx, client, user.cookie, { scope })
-    const secondCode = new URL(second.location).searchParams.get('code')!
+    const secondConsent = (await (await consent(ctx, user.cookie, second.location, [user.workspaceId])).json()) as {
+      url: string
+    }
+    const secondCode = new URL(secondConsent.url).searchParams.get('code')!
     const { privateKey, publicKey } = await generateKeyPair('ES256')
     const jwk = await exportJWK(publicKey)
     const proof = await new SignJWT({ htm: 'POST', htu: TOKEN_ENDPOINT })

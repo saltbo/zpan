@@ -11,6 +11,7 @@ import { createLocalJWKSet, createRemoteJWKSet, type JSONWebKeySet, jwtVerify } 
 import { isAuthorizationScope } from '../../shared/authorization'
 import {
   AGENT_ACTOR_RESOURCE,
+  isOAuthBrokerClient,
   JWT_BEARER_GRANT_TYPE,
   OAUTH_ACCESS_TOKEN_SECONDS,
   OAUTH_ACCESS_TOKEN_TYPE,
@@ -19,7 +20,6 @@ import {
   OAUTH_RESOURCE_SCOPES,
   OAUTH_SCOPES,
   OAUTH_STANDARD_SCOPES,
-  oauthClientSelectsMultipleWorkspaces,
   TOKEN_EXCHANGE_GRANT_TYPE,
   WORKSPACE_AUTHORIZATION_DETAIL_TYPE,
 } from '../../shared/oauth'
@@ -103,7 +103,7 @@ export function createOAuthProviderOptions(input: {
           assertUniqueWorkspaceIdentifiers(workspaces)
           if (workspaces.length > 1) {
             const client = clientId ? await clients.findClient(input.db, clientId) : null
-            if (!client || !oauthClientSelectsMultipleWorkspaces(client.grantTypes)) {
+            if (!client || !isOAuthBrokerClient(client.grantTypes)) {
               throw oauthError('invalid_authorization_details', 'This application can access exactly one workspace')
             }
           }
@@ -129,6 +129,17 @@ export function createOAuthProviderOptions(input: {
       isSubset: ({ requested, granted }) => workspaceAuthorizationDetailsCovered(requested, granted),
       resolve: ({ requested, granted }) =>
         requested.every((detail) => parseWorkspaceAuthorizationDetail(detail).identifier) ? requested : granted,
+      // A broker's consent is its whole workspace set, so a new consent replaces it. Any other client holds one
+      // connection per workspace, so consenting to another workspace adds it and keeps earlier connections working.
+      persist: async ({ clientId, previous, granted }) => {
+        const client = await clients.findClient(input.db, clientId)
+        if (client && isOAuthBrokerClient(client.grantTypes)) return granted
+        const identifiers = new Set(granted.map((detail) => parseWorkspaceAuthorizationDetail(detail).identifier))
+        return [
+          ...previous.filter((detail) => !identifiers.has(parseWorkspaceAuthorizationDetail(detail).identifier)),
+          ...granted,
+        ]
+      },
     },
     requestUriResolver: resolvePushedAuthorizationRequest,
     customAccessTokenClaims: async ({ user }) => (user?.id ? { zpan_actor: 'oauth' } : {}),

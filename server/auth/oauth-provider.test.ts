@@ -211,6 +211,23 @@ describe('createOAuthProviderOptions', () => {
     ).toEqual([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'org-1' }])
   })
 
+  it('adds a consented workspace to an ordinary client grant and replaces a broker grant [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const workspace = (identifier: string) => ({ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier })
+    const previous = [workspace('org-1'), workspace('org-2')]
+    const granted = [workspace('org-2'), workspace('org-3')]
+
+    await expect(
+      createOptions().authorizationDetails?.persist?.({ clientId: 'client-1', previous, granted }),
+    ).resolves.toEqual([workspace('org-1'), workspace('org-2'), workspace('org-3')])
+    await expect(
+      createOptions({ grantTypes: BROKER_GRANT_TYPES }).authorizationDetails?.persist?.({
+        clientId: 'client-1',
+        previous,
+        granted,
+      }),
+    ).resolves.toEqual(granted)
+  })
+
   it('does not encode workspace selection in custom claims', async () => {
     const options = createOptions()
     await expect(

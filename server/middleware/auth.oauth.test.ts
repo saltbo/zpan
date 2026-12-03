@@ -10,6 +10,7 @@ import type { Env } from './platform'
 const verifyAccessTokenRequest = vi.hoisted(() => vi.fn())
 const isJwtAccessTokenRevoked = vi.fn()
 const recordGrantUsage = vi.fn()
+const findClient = vi.fn()
 const isBanned = vi.fn()
 const getSiteRole = vi.fn()
 const resolveTaskUploadToken = vi.fn()
@@ -38,7 +39,7 @@ function createApp() {
     } as never)
     c.set('platform', { db: {} } as never)
     c.set('deps', {
-      oauth: { isJwtAccessTokenRevoked, recordGrantUsage },
+      oauth: { findClient, isJwtAccessTokenRevoked, recordGrantUsage },
       userAdmin: { isBanned, getSiteRole },
       downloadTokens: { resolveTaskUploadToken, resolveDownloaderToken: vi.fn(async () => null) },
       apiKeys: { verifyApiKey },
@@ -56,6 +57,7 @@ describe('OAuth authentication middleware', () => {
     verifyAccessTokenRequest.mockReset()
     isJwtAccessTokenRevoked.mockReset().mockResolvedValue(false)
     recordGrantUsage.mockReset().mockResolvedValue(true)
+    findClient.mockReset().mockResolvedValue({ clientId: 'client-1', grantTypes: ['authorization_code'] })
     isBanned.mockReset().mockResolvedValue(false)
     getSiteRole.mockReset().mockResolvedValue('user')
     resolveTaskUploadToken.mockReset().mockResolvedValue(null)
@@ -120,6 +122,24 @@ describe('OAuth authentication middleware', () => {
     expect((errors[0] as AppError).meta.diagnostics?.reason).toBe('OAUTH_WORKSPACE_CLAIM_INVALID')
   })
 
+  it('refuses a token without an actor from a client registered with the token-exchange grant', async () => {
+    const { act: _act, ...subjectPayload } = validPayload()
+    verifyAccessTokenRequest.mockResolvedValue(subjectPayload)
+    findClient.mockResolvedValue({
+      clientId: 'client-1',
+      grantTypes: ['authorization_code', 'urn:ietf:params:oauth:grant-type:token-exchange'],
+    })
+
+    const { app, errors } = createApp()
+    const response = await app.request('https://files.example/api/test', {
+      headers: { Authorization: `Bearer ${unsignedJwt({ iss: 'https://files.example' })}` },
+    })
+
+    expect(response.status).toBe(401)
+    expect((errors[0] as AppError).meta.diagnostics?.reason).toBe('OAUTH_ACTOR_REQUIRED')
+    expect(recordGrantUsage).not.toHaveBeenCalled()
+  })
+
   it('requires a complete actor when the token carries one', async () => {
     verifyAccessTokenRequest.mockResolvedValue({ ...validPayload(), act: { sub: 'agent-1' } })
 
@@ -147,6 +167,7 @@ describe('OAuth authentication middleware', () => {
         clientId: 'client-1',
         userId: 'user-1',
         workspaceId: 'workspace-1',
+        issuedAt: new Date(1_790_000_000 * 1000),
         now: expect.any(Date),
       }),
     )
@@ -222,6 +243,7 @@ function validPayload() {
     act: { sub: 'agent-1', iss: 'https://agent.example' },
     authorization_details: [{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'workspace-1' }],
     jti: 'token-1',
+    iat: 1_790_000_000,
     scope: AuthorizationScope.OBJECTS_READ,
   }
 }

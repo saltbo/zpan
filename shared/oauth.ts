@@ -34,6 +34,6 @@ export function requestsOAuthApiScope(scope: string | null | undefined): boolean
  * Only a client registered with the token-exchange grant (an Agent broker) holds a grant over several
  * workspaces and narrows it to one per token. Every other client is granted exactly one workspace.
  */
-export function oauthClientSelectsMultipleWorkspaces(grantTypes: readonly string[]): boolean {
+export function isOAuthBrokerClient(grantTypes: readonly string[]): boolean {
   return grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)
 }

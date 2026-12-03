@@ -24,14 +24,15 @@ Feature: OAuth server
   @oauth-server/standard-client-refresh @api
   Scenario: An ordinary application keeps its connection by refreshing
     Given an ordinary application holds a refresh token
-    When it refreshes, or sends the same refresh token again within 10 seconds
-    Then it receives a working Bearer access token both times
+    When it refreshes, or sends the same refresh token again within 10 seconds, even at the same moment
+    Then it receives the same working Bearer access token each time
 
   @oauth-server/standard-client-revoked @api
   Scenario: Revoking an application's access stops its Bearer token
     Given an ordinary application calls the API with a Bearer token
     When the user revokes that application's access in ZPan
     Then its next API request is rejected
+    And the token stays rejected after the user connects the application to the same workspace again
 
   @oauth-server/standard-client-one-workspace @api @ui
   Scenario: An ordinary application is granted exactly one workspace
@@ -39,7 +40,8 @@ Feature: OAuth server
     When the user reaches the consent page
     Then they pick exactly one workspace
     And a consent naming several workspaces is rejected
-    And the application connects again to reach another workspace
+    And each time the application connects again, the user picks a workspace
+    And every connection the user approved keeps working, one per workspace
 
   @oauth-server/broker-multi-workspace @api
   Scenario: An Agent broker can be granted several workspaces
@@ -47,6 +49,7 @@ Feature: OAuth server
     When the user approves it
     Then they can select several workspaces
     And every access token the broker exchanges for is still bound to one workspace
+    And the API refuses the broker's own token, which names no Agent
 
   @oauth-server/sign-in-only-client @api @ui
   Scenario: A sign-in-only application gets no API access

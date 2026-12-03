@@ -1,9 +1,9 @@
 import { isAuthorizationScope } from '@shared/authorization'
 import {
+  isOAuthBrokerClient,
   OAUTH_ACCESS_TOKEN_SECONDS,
   OAUTH_REFRESH_TOKEN_SECONDS,
   OAUTH_STANDARD_SCOPES,
-  oauthClientSelectsMultipleWorkspaces,
 } from '@shared/oauth'
 import {
   type OAuthConsentContext,
@@ -64,7 +64,7 @@ export async function getOAuthConsentContext(
     if (authorizationDetailsValue) throw badRequest('Invalid OAuth authorization details')
     return { ...base, workspaceSelection: 'none', workspaces: [], requestedWorkspaceIds: [], scopes }
   }
-  const workspaceSelection = oauthClientSelectsMultipleWorkspaces(client.grantTypes) ? 'multiple' : 'single'
+  const workspaceSelection = isOAuthBrokerClient(client.grantTypes) ? 'multiple' : 'single'
 
   let authorizationDetails: ReturnType<typeof parseWorkspaceAuthorizationDetails>
   try {

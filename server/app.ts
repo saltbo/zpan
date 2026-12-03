@@ -7,6 +7,7 @@ import { cors } from 'hono/cors'
 import type { Auth } from './auth'
 import { localizeAuthErrorResponse } from './auth/error-messages'
 import { addOAuthClientRegistrationManagementOpenApi } from './auth/oauth-client-registration-management'
+import { handleTokenRequestWithRefreshReplay } from './auth/oauth-refresh-replay'
 import { cacheServerTiming, runWithCacheEvents } from './cache/context'
 import { createDeps } from './composition'
 import { isPotentialWebDavPublicRequest, isWebDavPublicRequest } from './domain/webdav-public-url'
@@ -161,7 +162,10 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
   app.on(['POST', 'GET', 'HEAD', 'PUT', 'DELETE'], '/api/auth/*', async (c) => {
     const a = c.get('auth')
     const revokeRequest = c.req.path === '/api/auth/oauth2/revoke' ? c.req.raw.clone() : null
-    const response = await a.handler(c.req.raw)
+    const response =
+      c.req.path === '/api/auth/oauth2/token'
+        ? await handleTokenRequestWithRefreshReplay(c.req.raw, (request) => a.handler(request))
+        : await a.handler(c.req.raw)
     if (revokeRequest && response.status === 400) {
       const error = (await response
         .clone()
