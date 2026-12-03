@@ -8,7 +8,7 @@ export const licenseBindingQueryKey = ['licensing', 'binding'] as const
 interface EntitlementState {
   bound: boolean
   active: boolean
-  edition: 'pro' | 'business' | null
+  edition: 'pro' | null
   licenseId: string | null
   cloudDashboardUrl: string | null
   hasFeature: (name: ProFeature) => boolean
@@ -33,7 +33,7 @@ export function useEntitlement(): EntitlementState {
     active: data?.active ?? false,
     edition: data?.edition ?? null,
     licenseId: null,
-    cloudDashboardUrl: null,
+    cloudDashboardUrl: data?.cloud_dashboard_url ?? null,
     hasFeature,
     isLoading,
     isError,

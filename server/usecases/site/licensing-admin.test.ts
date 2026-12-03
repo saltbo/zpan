@@ -97,6 +97,7 @@ function makeBindingRepo(state: Partial<LicenseState> = {}) {
     refreshToken: null,
     cachedCert: null,
     cachedExpiresAt: null,
+    cloudServices: [],
     boundAt: nowSec(),
     disconnectedAt: null,
     lastRefreshAt: null,

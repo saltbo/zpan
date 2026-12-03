@@ -320,6 +320,7 @@ export const ZH_ERROR_MESSAGES = {
   'License unbound locally, but cloud unbind failed': '已在本地解绑授权，但云端解绑失败',
   'This site is not connected to a ZPan Cloud store': '此站点尚未绑定 ZPan Cloud 商店',
   'The license is not active': '授权未激活',
+  'This site needs the Site store subscription on ZPan Cloud': '此站点需要订阅 ZPan Cloud 的「站点商店」',
   'This needs a connection to ZPan Cloud': '需要连接 ZPan Cloud',
   'ZPan Cloud returned an unexpected response': 'ZPan Cloud 返回了无法识别的响应',
   'ZPan Cloud could not complete the request. Try again later.': 'ZPan Cloud 未能完成请求，请稍后再试。',
@@ -362,6 +363,7 @@ export const textMessage = (text: string) => new Message(text)
 const ERROR_CODE_MESSAGES: Record<string, ErrorText> = {
   quota_store_binding_missing: 'This site is not connected to a ZPan Cloud store',
   license_inactive: 'The license is not active',
+  site_store_required: 'This site needs the Site store subscription on ZPan Cloud',
   cloud_required: 'This needs a connection to ZPan Cloud',
   invalid_cloud_response: 'ZPan Cloud returned an unexpected response',
   cloud_request_failed: 'ZPan Cloud could not complete the request. Try again later.',

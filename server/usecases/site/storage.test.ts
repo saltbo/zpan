@@ -24,7 +24,12 @@ vi.mock('./licensing', () => ({ loadBindingState: vi.fn() }))
 
 const COMMUNITY: BindingState = { bound: false }
 const PRO: BindingState = { bound: true, active: true, edition: 'pro' } // has storages_unlimited, not quota_store
-const BUSINESS: BindingState = { bound: true, active: true, edition: 'business' } // has both
+const SITE_STORE: BindingState = {
+  bound: true,
+  active: true,
+  edition: 'pro',
+  services: [{ key: 'site_store', limits: { 'site_store.sites': 1 } }],
+} // Pro with the site_store service: has both
 
 const edition = (state: BindingState) => vi.mocked(loadBindingState).mockResolvedValue(state)
 
@@ -142,7 +147,7 @@ describe('storage usecase', () => {
     })
 
     it('allows egress-credit billing with quota_store (business)', async () => {
-      edition(BUSINESS)
+      edition(SITE_STORE)
       const create = vi.fn(async () => sampleStorage)
       const { deps } = makeDeps({ count: async () => 0, create })
       const out = await createStorage(deps, {
@@ -206,7 +211,7 @@ describe('storage usecase', () => {
 
   describe('updateStorageEgressBilling', () => {
     it('updates egress billing fields', async () => {
-      edition(BUSINESS)
+      edition(SITE_STORE)
       const patch = vi.fn(async () => sampleStorage)
       const { deps } = makeDeps({ get: async () => sampleStorage, patch })
       const out = await updateStorageEgressBilling(deps, {

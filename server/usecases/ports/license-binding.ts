@@ -1,3 +1,5 @@
+import type { CloudService } from '@shared/types'
+
 export type LicenseBindingStatus = 'active' | 'disconnected' | 'revoked'
 
 export interface LicenseState {
@@ -11,6 +13,7 @@ export interface LicenseState {
   refreshToken: string | null
   cachedCert: string | null
   cachedExpiresAt: number | null
+  cloudServices: CloudService[]
   boundAt: number
   disconnectedAt: number | null
   lastRefreshAt: number | null
@@ -26,6 +29,7 @@ export interface CreateLicenseBindingInput {
   refreshToken: string
   cachedCert: string
   cachedExpiresAt: number
+  cloudServices?: CloudService[]
   lastRefreshAt: number
 }
 
@@ -36,6 +40,7 @@ export interface UpdateLicenseBindingInput {
   cachedCert: string
   cachedExpiresAt: number
   cloudAccountEmail?: string | null
+  cloudServices: CloudService[]
   lastRefreshAt: number
 }
 

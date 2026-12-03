@@ -110,7 +110,7 @@ const ADMIN_STORAGES_KEYS = [
   'admin.storages.billingTitle',
   'admin.storages.billingDescription',
   'admin.storages.egressBillingHint',
-  'admin.storages.egressBillingBusinessOnly',
+  'admin.storages.egressBillingNeedsSiteStore',
   'admin.storages.egressBillingUnit',
   'admin.storages.egressBillingUnitPlaceholder',
   'admin.storages.egressBillingCredits',

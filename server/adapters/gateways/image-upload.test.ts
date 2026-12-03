@@ -45,6 +45,7 @@ function activeBinding(refreshToken: string | null = 'refresh-token'): LicenseSt
     refreshToken,
     cachedCert: null,
     cachedExpiresAt: null,
+    cloudServices: [],
     boundAt: 0,
     disconnectedAt: null,
     lastRefreshAt: null,

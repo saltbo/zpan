@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateId } from '../../shared/ids.js'
 import { createTeamInviteRepo } from '../adapters/repos/team-invite.js'
 import * as authSchema from '../db/auth-schema.js'
-import { createTestApp, seedBusinessLicense } from '../test/setup.js'
+import { createTestApp, seedProLicense } from '../test/setup.js'
 
 type TestDb = Awaited<ReturnType<typeof createTestApp>>['db']
 type TestApp = Awaited<ReturnType<typeof createTestApp>>['app']
@@ -661,7 +661,7 @@ const CLOUD_LOGO_URL = 'https://avatars.zpan.cloud/team/logo.png'
 
 // Stub the Cloud avatar service and capture each request so tests can assert the
 // /avatars/team/:id path, the image content type, and the bearer auth that reach
-// Cloud. `seedBusinessLicense` makes the instance Cloud-paired.
+// Cloud. `seedProLicense` makes the instance Cloud-paired.
 function stubCloudAvatarFetch() {
   const calls: { url: string; method: string; contentType: string | null; authorization: string | null }[] = []
   vi.stubGlobal(
@@ -720,7 +720,7 @@ describe('PUT /api/teams/:teamId/logo', () => {
 
   it('returns 400 for an unsupported mime, before any Cloud call', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const { headers, userId } = await signUpAndGetUser(app, `o-${nanoid()}@example.com`)
     const orgId = await insertOrg(db)
     await insertMember(db, orgId, userId, 'owner')
@@ -735,7 +735,7 @@ describe('PUT /api/teams/:teamId/logo', () => {
 
   it('returns 413 when file > 1 MiB, before any Cloud call', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const { headers, userId } = await signUpAndGetUser(app, `o-${nanoid()}@example.com`)
     const orgId = await insertOrg(db)
     await insertMember(db, orgId, userId, 'owner')
@@ -762,7 +762,7 @@ describe('PUT /api/teams/:teamId/logo', () => {
 
   it('hosts the logo on Cloud + writes organization.logo + returns URL (owner)', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const { headers, userId } = await signUpAndGetUser(app, `o-${nanoid()}@example.com`)
     const orgId = await insertOrg(db)
     await insertMember(db, orgId, userId, 'owner')
@@ -786,7 +786,7 @@ describe('PUT /api/teams/:teamId/logo', () => {
 
   it('succeeds for admin role (not just owner)', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const { headers, userId } = await signUpAndGetUser(app, `a-${nanoid()}@example.com`)
     const orgId = await insertOrg(db)
     await insertMember(db, orgId, userId, 'admin')
@@ -823,7 +823,7 @@ describe('DELETE /api/teams/:teamId/logo', () => {
 
   it('clears organization.logo + deletes the Cloud logo', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const { headers, userId } = await signUpAndGetUser(app, `o-${nanoid()}@example.com`)
     const orgId = await insertOrg(db)
     await insertMember(db, orgId, userId, 'owner')

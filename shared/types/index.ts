@@ -734,6 +734,7 @@ export interface ImageHosting {
 export type { ChangelogInfo, InstanceInfo } from './instance'
 export type {
   BindingState,
+  CloudService,
   LicenseAssertion,
   LicenseEdition,
   LicenseEntitlements,

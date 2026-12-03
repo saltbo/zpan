@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateId } from '../../../shared/ids.js'
 import { S3Service } from '../../adapters/gateways/s3.js'
 import { remoteDownloadUsageReports } from '../../db/schema'
-import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense, seedProLicense } from '../../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp, seedProLicense, seedSiteStoreLicense } from '../../test/setup.js'
 import { PROGRESS_CHECKPOINT_MS, recordDownloadProgress } from '../../usecases/downloads/progress.js'
 
 type DownloadTaskList = { items: DownloadTask[] }
@@ -120,7 +120,7 @@ async function activateDownloadTeamWorkspace(
 }
 
 async function seedCloudBinding(db: Awaited<ReturnType<typeof createTestApp>>['db'], issuer?: string) {
-  await seedBusinessLicense(db, issuer)
+  await seedSiteStoreLicense(db, issuer)
 }
 
 async function issueDownloaderBootstrapToken(
@@ -3043,7 +3043,7 @@ describe('Downloaders — free plan limit', () => {
 
   it('updates downloader credit billing through the dedicated route [spec: downloaders/credit-billing]', async () => {
     const { app, db } = await createTestApp({ DOWNLOAD_TOKEN_SECRET: 'test-download-token-secret' })
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const admin = await adminHeaders(app)
     const createRes = await postDownloader(app, admin, 'billable')
     const created = (await createRes.json()) as { downloader: { id: string } }

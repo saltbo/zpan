@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense } from '../../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp, seedProLicense } from '../../test/setup.js'
 
 const publishedAnnouncement = {
   title: 'Maintenance window',
@@ -12,7 +12,7 @@ type TestContext = Awaited<ReturnType<typeof createTestApp>>
 
 async function createPublishedAnnouncement(ctx: TestContext) {
   const headers = await adminHeaders(ctx.app)
-  await seedBusinessLicense(ctx.db)
+  await seedProLicense(ctx.db)
   const res = await ctx.app.request('/api/site/announcements', {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
@@ -31,7 +31,7 @@ describe('Admin Announcements API', () => {
   it('returns 403 for non-admin users [spec: announcements/admin-only]', async () => {
     const { app, db } = await createTestApp()
     await adminHeaders(app)
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const headers = await authedHeaders(app, 'user@example.com')
 
     const res = await app.request('/api/site/announcements?scope=all', { headers })
@@ -52,7 +52,7 @@ describe('Admin Announcements API', () => {
   it('creates, lists, updates, and deletes an announcement [spec: announcements/crud]', async () => {
     const { app, db } = await createTestApp()
     const headers = await adminHeaders(app)
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
 
     const createRes = await app.request('/api/site/announcements', {
       method: 'POST',
@@ -119,7 +119,7 @@ describe('User Announcements API', () => {
   it('keeps archived announcements in history but not active list [spec: announcements/archived-history]', async () => {
     const { app, db } = await createTestApp()
     const admin = await adminHeaders(app)
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const createRes = await app.request('/api/site/announcements', {
       method: 'POST',
       headers: { ...admin, 'Content-Type': 'application/json' },
@@ -148,7 +148,7 @@ describe('User Announcements API', () => {
   it('does not include draft announcements in history [spec: announcements/no-drafts]', async () => {
     const { app, db } = await createTestApp()
     const admin = await adminHeaders(app)
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     await app.request('/api/site/announcements', {
       method: 'POST',
       headers: { ...admin, 'Content-Type': 'application/json' },

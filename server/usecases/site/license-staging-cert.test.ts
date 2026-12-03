@@ -41,7 +41,7 @@ describe('builtin staging license key', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.assertion.issuer).toBe(STAGING_CLOUD_URL)
-    expect(result.assertion.edition).toBe('business')
+    expect(result.assertion.edition).toBe('pro')
   })
 
   it('does not authorize a preview host from the hostPolicy claim', () => {

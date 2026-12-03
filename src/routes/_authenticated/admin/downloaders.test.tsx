@@ -134,7 +134,7 @@ describe('AdminDownloadersPage settings drawer', () => {
     renderDownloadersPage()
 
     fireEvent.click(await screen.findByRole('button', { name: 'admin.downloaders.settingsAction' }))
-    await screen.findByText('admin.downloaders.billingBusinessOnly')
+    await screen.findByText('admin.downloaders.billingNeedsSiteStore')
 
     expect(screen.getByLabelText('admin.downloaders.billingCredits')).toHaveProperty('disabled', true)
     fireEvent.change(screen.getByLabelText('admin.downloaders.displayName'), { target: { value: 'Edge basic' } })

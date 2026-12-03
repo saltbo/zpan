@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLicenseBindingRepo } from '../../adapters/repos/license-binding.js'
 import { cloudTrafficReports, licenseBindings } from '../../db/schema.js'
-import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense, seedProLicense } from '../../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp, seedProLicense, seedSiteStoreLicense } from '../../test/setup.js'
 
 describe('GET /api/site/licensing/binding', () => {
   it('returns { bound: false } when no binding row exists [spec: licensing/state-unbound]', async () => {
@@ -265,7 +265,7 @@ describe('POST /api/internal/licensing/refresh-runs', () => {
       REFRESH_CRON_SECRET: 'traffic-secret',
       ZPAN_CLOUD_URL: 'https://cloud.example',
     })
-    await seedBusinessLicense(db, 'https://cloud.example')
+    await seedSiteStoreLicense(db, 'https://cloud.example')
     await db.insert(cloudTrafficReports).values({
       id: 'report_traffic_cron',
       orgId: 'org_traffic_cron',

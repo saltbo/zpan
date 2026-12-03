@@ -2,7 +2,7 @@ import { FREE_STORAGE_LIMIT } from '@shared/constants'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { createStorageRepo } from '../../adapters/repos/storage.js'
-import { adminHeaders, authedHeaders, createTestApp, seedBusinessLicense, seedProLicense } from '../../test/setup.js'
+import { adminHeaders, authedHeaders, createTestApp, seedProLicense, seedSiteStoreLicense } from '../../test/setup.js'
 
 const validStorage = {
   provider: 'aws-s3',
@@ -281,7 +281,7 @@ describe('Admin Storages API', () => {
 
   it('PUT /:id/egress-billing updates storage credits billing [spec: storages/egress-billing]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedSiteStoreLicense(db)
     const headers = await adminHeaders(app)
 
     const createRes = await app.request('/api/site/storages', {
