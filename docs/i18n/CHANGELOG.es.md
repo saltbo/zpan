@@ -1,3 +1,14 @@
+## v2.10.1 — 2026-12-07
+
+### Correcciones
+- La imagen de Docker guarda la base de datos en `/data` por defecto, así que un contenedor iniciado sin configurar la base de datos ya no se cierra al arrancar.
+- `zpan --version` y el latido del descargador informan la versión y el commit de la release en lugar de un `0.1.0` fijo.
+- La extracción de archivos lee las entradas ZIP por sus registros del directorio central, así que un archivo que contiene un `.docx`, `.jar` o `.zip` sin comprimir se extrae correctamente.
+- Los clientes OAuth estándar con código de autorización pueden llamar a la API con un token Bearer normal.
+- `ws` actualizado a 8.23.0 por GHSA-37g9-w4hg-h9qr.
+
+[Notas completas de la versión ↗](https://github.com/saltbo/zpan/releases/tag/v2.10.1)
+
 ## v2.10.0 — 2026-12-01 · Multimedia y torrents
 
 ### Funcionalidades
