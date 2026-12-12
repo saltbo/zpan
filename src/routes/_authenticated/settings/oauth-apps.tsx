@@ -30,7 +30,7 @@ function formatDate(value: string | null) {
 }
 
 function workspaceNames(grant: OAuthGrant) {
-  return grant.workspaces.map((workspace) => workspace.name ?? workspace.id).join(', ')
+  return grant.workspaces.length ? grant.workspaces.map((workspace) => workspace.name ?? workspace.id).join(', ') : '—'
 }
 
 function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; onClose: () => void }) {
@@ -38,6 +38,7 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
   const [revokeError, setRevokeError] = useState<string | null>(null)
+  const signInOnly = grant?.workspaces.length === 0
   const mutation = useMutation({
     mutationFn: (grantId: string) => revokeOAuthGrant(grantId),
     onSuccess: () => {
@@ -108,10 +109,12 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
                         {t('settings.oauthApps.oauthPermissions')}
                       </h2>
                       <p className="text-sm text-muted-foreground">
-                        {t('settings.oauthApps.permissionCount', { count: grant.scopes.length })}
+                        {signInOnly
+                          ? t('settings.oauthApps.signInOnly')
+                          : t('settings.oauthApps.permissionCount', { count: grant.scopes.length })}
                       </p>
                     </div>
-                    <OAuthScopeList scopes={grant.scopes} />
+                    {!signInOnly && <OAuthScopeList scopes={grant.scopes} />}
                   </section>
                 </div>
               </ScrollArea>
@@ -141,10 +144,12 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
             <DialogTitle>{t('settings.oauthApps.oauthGrantRevokeTitle')}</DialogTitle>
             <DialogDescription>
               {grant
-                ? t('settings.oauthApps.oauthGrantRevokeConfirm', {
-                    client: grant.clientName,
-                    workspace: workspaceNames(grant),
-                  })
+                ? t(
+                    signInOnly
+                      ? 'settings.oauthApps.oauthSignInRevokeConfirm'
+                      : 'settings.oauthApps.oauthGrantRevokeConfirm',
+                    { client: grant.clientName, workspace: workspaceNames(grant) },
+                  )
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -213,10 +218,16 @@ export function OAuthGrants() {
                   <TableCell className="hidden md:table-cell">{workspaceNames(grant)}</TableCell>
                   <TableCell>
                     <Badge variant="secondary">
-                      <span className="sm:hidden">{grant.scopes.length}</span>
-                      <span className="hidden sm:inline">
-                        {t('settings.oauthApps.permissionCount', { count: grant.scopes.length })}
-                      </span>
+                      {grant.workspaces.length === 0 ? (
+                        t('settings.oauthApps.signInOnly')
+                      ) : (
+                        <>
+                          <span className="sm:hidden">{grant.scopes.length}</span>
+                          <span className="hidden sm:inline">
+                            {t('settings.oauthApps.permissionCount', { count: grant.scopes.length })}
+                          </span>
+                        </>
+                      )}
                     </Badge>
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">{formatDate(grant.createdAt)}</TableCell>

@@ -26,9 +26,11 @@ const OAUTH_APPS_UI_KEYS = [
   'settings.oauthApps.clientId',
   'settings.oauthApps.status',
   'settings.oauthApps.statusActive',
+  'settings.oauthApps.signInOnly',
   'settings.oauthApps.revokeAccess',
   'settings.oauthApps.oauthGrantRevokeTitle',
   'settings.oauthApps.oauthGrantRevokeConfirm',
+  'settings.oauthApps.oauthSignInRevokeConfirm',
 ]
 
 describe('OAuth apps locale coverage', () => {
