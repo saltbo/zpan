@@ -41,6 +41,7 @@ import { createMediaLibraryRepo } from './adapters/repos/media-library'
 import { createMemberCountRepo } from './adapters/repos/member-count'
 import { createNotificationRepo } from './adapters/repos/notification'
 import { createOAuthGateway } from './adapters/repos/oauth'
+import { createObjectChangeRepo } from './adapters/repos/object-change'
 import { createObjectUploadSessionRepo } from './adapters/repos/object-upload-session'
 import { createOrgRepo } from './adapters/repos/org'
 import { createProfileRepo } from './adapters/repos/profile'
@@ -131,6 +132,7 @@ export function createDeps(platform: Platform, options: CreateDepsOptions = {}):
     quota: createQuotaRepo(db),
     remoteDownloadUsage: createRemoteDownloadUsageRepo(db),
     resourceChanges: createResourceChangeRepo(db),
+    objectChanges: createObjectChangeRepo(db),
     s3,
     shareNotifications: createShareNotificationRepo(db),
     share: createShareRepo(db),

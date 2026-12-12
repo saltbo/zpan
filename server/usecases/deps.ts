@@ -36,6 +36,7 @@ import type {
   MemberCountRepo,
   NotificationRepo,
   OAuthGateway,
+  ObjectChangeRepo,
   ObjectUploadSessionRepo,
   OrgRepo,
   PieceHasherGateway,
@@ -107,6 +108,7 @@ export interface Deps {
   quota: QuotaRepo
   remoteDownloadUsage: RemoteDownloadUsageRepo
   resourceChanges: ResourceChangeRepo
+  objectChanges: ObjectChangeRepo
   s3: S3Gateway
   shareNotifications: ShareNotificationRepo
   share: ShareRepo

@@ -834,6 +834,13 @@
       "when": 1795992911580,
       "tag": "0119_media-library-index-digest",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "6",
+      "when": 1797048266292,
+      "tag": "0120_object-changes",
+      "breakpoints": true
     }
   ]
 }

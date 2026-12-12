@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { MatterMetadata } from '../../shared/schemas/matter-metadata'
 import { organization } from './auth-schema'
 
@@ -636,6 +636,23 @@ export const resourceChanges = sqliteTable(
     index('resource_changes_resource_sequence_idx').on(t.resourceType, t.resourceId, t.sequence),
     index('resource_changes_occurred_idx').on(t.occurredAt),
   ],
+)
+
+export const objectChangePositions = sqliteTable('object_change_positions', {
+  orgId: text('org_id').primaryKey(),
+  head: integer('head').notNull(),
+  floor: integer('floor').notNull().default(0),
+})
+
+export const objectChanges = sqliteTable(
+  'object_changes',
+  {
+    orgId: text('org_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    objectId: text('object_id').notNull(),
+    occurredAt: integer('occurred_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.sequence] }), index('object_changes_occurred_idx').on(t.occurredAt)],
 )
 
 export const statsRollupsHourly = sqliteTable(
