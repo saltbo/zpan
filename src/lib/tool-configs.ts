@@ -1,6 +1,9 @@
 // Pure functions that build config fields for tool integrations.
 // PicGo and uPic return field lists (for GUI field-by-field entry).
 // ShareX returns a downloadable .sxcu JSON.
+// Field labels come from the locale files (settings.ihost.tools.*), the same
+// way the error messages in api.ts and eplist.ts resolve through i18next.
+import i18next from 'i18next'
 
 export interface ToolConfigParams {
   appHost: string
@@ -16,22 +19,25 @@ export interface ToolConfigField {
 export function buildPicGoFields(params: ToolConfigParams): ToolConfigField[] {
   const { appHost, apiKey } = params
   return [
-    { label: 'API地址 (URL)', value: `${appHost}/api/image-hosting/images` },
-    { label: 'POST参数名 (paramName)', value: 'file' },
-    { label: 'JSON路径 (jsonPath)', value: 'data.url' },
-    { label: '自定义请求头 (customHeader)', value: JSON.stringify({ Authorization: `Bearer ${apiKey}` }) },
+    { label: i18next.t('settings.ihost.tools.picgo.fieldApiUrl'), value: `${appHost}/api/image-hosting/images` },
+    { label: i18next.t('settings.ihost.tools.picgo.fieldParamName'), value: 'file' },
+    { label: i18next.t('settings.ihost.tools.picgo.fieldJsonPath'), value: 'data.url' },
+    {
+      label: i18next.t('settings.ihost.tools.picgo.fieldCustomHeader'),
+      value: JSON.stringify({ Authorization: `Bearer ${apiKey}` }),
+    },
   ]
 }
 
 export function buildUPicFields(params: ToolConfigParams): ToolConfigField[] {
   const { appHost, apiKey } = params
   return [
-    { label: 'API 地址 (URL)', value: `${appHost}/api/image-hosting/images` },
-    { label: '请求方式 (Method)', value: 'POST' },
-    { label: '文件字段名 (File Field)', value: 'file' },
-    { label: '请求头 (Header Name)', value: 'Authorization' },
-    { label: '请求头 (Header Value)', value: `Bearer ${apiKey}` },
-    { label: 'URL 路径 (Response URL Path)', value: '["data", "url"]' },
+    { label: i18next.t('settings.ihost.tools.upic.fieldApiUrl'), value: `${appHost}/api/image-hosting/images` },
+    { label: i18next.t('settings.ihost.tools.upic.fieldMethod'), value: 'POST' },
+    { label: i18next.t('settings.ihost.tools.upic.fieldFileField'), value: 'file' },
+    { label: i18next.t('settings.ihost.tools.upic.fieldHeaderName'), value: 'Authorization' },
+    { label: i18next.t('settings.ihost.tools.upic.fieldHeaderValue'), value: `Bearer ${apiKey}` },
+    { label: i18next.t('settings.ihost.tools.upic.fieldResponseUrlPath'), value: '["data", "url"]' },
   ]
 }
 
