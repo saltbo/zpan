@@ -134,21 +134,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  tests-cf:
-    name: Tests / Cloudflare
-    runs-on: ubuntu-latest
-    if: github.repository == 'saltbo/zpan'
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: mkdir -p dist
-      - run: pnpm test:cf --silent=passed-only
-
   coverage:
     name: Tests / Coverage
     runs-on: ubuntu-latest
@@ -247,7 +232,7 @@ jobs:
         run: docker compose -f docker-compose.yml down -v
 
   deployment:
-    name: Deployment / Cloudflare contract
+    name: Cloudflare / Tests and deployment contract
     runs-on: ubuntu-latest
     if: github.repository == 'saltbo/zpan'
     steps:
@@ -260,6 +245,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Test in Workers
+        run: |
+          mkdir -p dist
+          pnpm test:cf --silent=passed-only
       - name: Detect server packaging changes
         id: packaging
         env:
@@ -343,7 +332,6 @@ jobs:
       - downloader
       - quality
       - tests-node
-      - tests-cf
       - coverage
       - package-smoke
       - deployment
