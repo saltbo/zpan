@@ -1,6 +1,7 @@
 import { hc } from 'hono/client'
 import type { z } from 'zod'
 import { type AppType, type CloudClient, createCloudClient } from 'zpan-cloud-sdk'
+import { parseCloudServices } from '../../domain/licensing'
 import {
   type CloudInstanceInfo,
   CloudInvalidResponseError,
@@ -112,7 +113,9 @@ export async function pollPairing(baseUrl: string, code: string): Promise<Pairin
     throw new Error(`Cloud poll failed: ${res.status} ${text}`)
   }
 
-  return unwrapCloudData<PairingPollResponse>(await res.json())
+  const data = unwrapCloudData<PairingPollResponse>(await res.json())
+  // The SDK's schema does not carry `services` yet, so it is read defensively here.
+  return { ...data, services: parseCloudServices((data as { services?: unknown }).services) }
 }
 
 // Throws CloudUnboundError on 401 (instance was unbound from cloud side).
@@ -138,7 +141,8 @@ export async function refreshEntitlement(
 
   const data = unwrapCloudData<EntitlementRefreshResponse>(await res.json())
   if (!data.certificate) throw new CloudInvalidResponseError()
-  return data
+  // The SDK's schema does not carry `services` yet, so it is read defensively here.
+  return { ...data, services: parseCloudServices((data as { services?: unknown }).services) }
 }
 
 export async function unbindCloudLicense(baseUrl: string, licenseId: string, refreshToken: string): Promise<void> {

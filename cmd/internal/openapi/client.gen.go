@@ -2205,7 +2205,6 @@ func (e ImageHostingConfigDomainStatus) Valid() bool {
 
 // Defines values for LicenseEntitlementsEdition.
 const (
-	LicenseEntitlementsEditionBusiness    LicenseEntitlementsEdition = "business"
 	LicenseEntitlementsEditionLessThannil LicenseEntitlementsEdition = "<nil>"
 	LicenseEntitlementsEditionPro         LicenseEntitlementsEdition = "pro"
 )
@@ -2213,8 +2212,6 @@ const (
 // Valid indicates whether the value is a known member of the LicenseEntitlementsEdition enum.
 func (e LicenseEntitlementsEdition) Valid() bool {
 	switch e {
-	case LicenseEntitlementsEditionBusiness:
-		return true
 	case LicenseEntitlementsEditionLessThannil:
 		return true
 	case LicenseEntitlementsEditionPro:
@@ -6616,25 +6613,34 @@ type InviteCodeRedeemer struct {
 
 // LicenseBindingState defines model for LicenseBindingState.
 type LicenseBindingState struct {
-	AccountEmail         *string   `json:"account_email,omitempty"`
-	Active               *bool     `json:"active,omitempty"`
-	Bound                bool      `json:"bound"`
-	CertificateExpiresAt *int      `json:"certificate_expires_at,omitempty"`
-	CloudDashboardUrl    *string   `json:"cloud_dashboard_url,omitempty"`
-	Edition              *string   `json:"edition,omitempty"`
-	Features             *[]string `json:"features,omitempty"`
-	LastRefreshAt        *int      `json:"last_refresh_at,omitempty"`
-	LastRefreshError     *string   `json:"last_refresh_error,omitempty"`
-	LicenseId            *string   `json:"license_id,omitempty"`
-	LicenseValidUntil    *int      `json:"license_valid_until,omitempty"`
+	AccountEmail         *string                `json:"account_email,omitempty"`
+	Active               *bool                  `json:"active,omitempty"`
+	Bound                bool                   `json:"bound"`
+	CertificateExpiresAt *int                   `json:"certificate_expires_at,omitempty"`
+	CloudDashboardUrl    *string                `json:"cloud_dashboard_url,omitempty"`
+	Edition              *string                `json:"edition,omitempty"`
+	Features             *[]string              `json:"features,omitempty"`
+	LastRefreshAt        *int                   `json:"last_refresh_at,omitempty"`
+	LastRefreshError     *string                `json:"last_refresh_error,omitempty"`
+	LicenseId            *string                `json:"license_id,omitempty"`
+	LicenseValidUntil    *int                   `json:"license_valid_until,omitempty"`
+	Services             *[]LicenseCloudService `json:"services,omitempty"`
+}
+
+// LicenseCloudService defines model for LicenseCloudService.
+type LicenseCloudService struct {
+	Key    string             `json:"key"`
+	Limits map[string]float32 `json:"limits"`
 }
 
 // LicenseEntitlements defines model for LicenseEntitlements.
 type LicenseEntitlements struct {
-	Active   bool                        `json:"active"`
-	Bound    bool                        `json:"bound"`
-	Edition  *LicenseEntitlementsEdition `json:"edition"`
-	Features []string                    `json:"features"`
+	Active            bool                        `json:"active"`
+	Bound             bool                        `json:"bound"`
+	CloudDashboardUrl *string                     `json:"cloud_dashboard_url,omitempty"`
+	Edition           *LicenseEntitlementsEdition `json:"edition"`
+	Features          []string                    `json:"features"`
+	Services          []LicenseCloudService       `json:"services"`
 }
 
 // LicenseEntitlementsEdition defines model for LicenseEntitlements.Edition.

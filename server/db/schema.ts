@@ -302,6 +302,8 @@ export const licenseBindings = sqliteTable(
     refreshToken: text('refresh_token'),
     cachedCertificate: text('cached_certificate'),
     cachedCertificateExpiresAt: integer('cached_certificate_expires_at'),
+    // JSON array of the account's cloud services from the last refresh.
+    cloudServices: text('cloud_services'),
     boundAt: integer('bound_at').notNull(),
     disconnectedAt: integer('disconnected_at'),
     lastRefreshAt: integer('last_refresh_at'),

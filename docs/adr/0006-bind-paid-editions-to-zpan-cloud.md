@@ -1,6 +1,6 @@
 # 6. Bind paid editions to ZPan Cloud with locally verified certificates
 
-Status: accepted (2026-05-10). Delivered with v2.6.0.
+Status: accepted (2026-05-10). Delivered with v2.6.0. The Business edition and the quota store as an edition feature are superseded by [ADR 28](0028-sell-storage-as-a-cloud-service-and-retire-business.md).
 
 ## Decision
 

@@ -12,7 +12,7 @@ export type CellValue = boolean | { i18nKey: string; params?: Record<string, unk
 // ---------------------------------------------------------------------------
 
 // Functional grouping for the comparison table — NOT a tier. Which edition a
-// feature is available in is expressed by its community/pro/business cells.
+// feature is available in is expressed by its community/pro cells.
 export const FEATURE_CATEGORIES = ['core', 'advanced'] as const
 
 export type FeatureCategory = (typeof FEATURE_CATEGORIES)[number]
@@ -36,8 +36,6 @@ export interface FeatureDefinition {
   community: CellValue
   /** What Pro plan gets — true (included), false (not included), or structured value. */
   pro: CellValue
-  /** What Business plan gets — true (included), false (not included), or structured value. */
-  business: CellValue
   /**
    * If present, this feature is a real entitlement gate enforced at runtime.
    * The value must match a key in the PRO_GATE_KEYS tuple.
@@ -58,28 +56,24 @@ export const FEATURE_REGISTRY = [
     category: 'core',
     community: true,
     pro: true,
-    business: true,
   },
   {
     i18nKey: 'features.shareLinks',
     category: 'core',
     community: true,
     pro: true,
-    business: true,
   },
   {
     i18nKey: 'features.imageHosting',
     category: 'core',
     community: true,
     pro: true,
-    business: true,
   },
   {
     i18nKey: 'features.imageCustomDomains',
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'image_custom_domains',
   },
   {
@@ -87,7 +81,6 @@ export const FEATURE_REGISTRY = [
     category: 'core',
     community: { i18nKey: 'features.socialLoginOidc.limit', params: { count: FREE_SOCIAL_LOGIN_LIMIT } },
     pro: { i18nKey: 'features.socialLoginOidc.unlimited' },
-    business: { i18nKey: 'features.socialLoginOidc.unlimited' },
     gateKey: 'social_login_unlimited',
   },
   {
@@ -95,7 +88,6 @@ export const FEATURE_REGISTRY = [
     category: 'core',
     community: true,
     pro: true,
-    business: true,
   },
 
   // ── Advanced capabilities (edition availability shown per-cell) ──────
@@ -104,7 +96,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'white_label',
   },
   {
@@ -112,7 +103,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'open_registration',
   },
   {
@@ -120,7 +110,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: { i18nKey: 'features.teamWorkspaces.limit', params: { count: FREE_EXTRA_TEAM_LIMIT } },
     pro: { i18nKey: 'features.teamWorkspaces.unlimited' },
-    business: { i18nKey: 'features.teamWorkspaces.unlimited' },
     gateKey: 'teams_unlimited',
   },
   {
@@ -128,7 +117,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: { i18nKey: 'features.storageBackends.limit', params: { count: FREE_STORAGE_LIMIT } },
     pro: { i18nKey: 'features.storageBackends.unlimited' },
-    business: { i18nKey: 'features.storageBackends.unlimited' },
     gateKey: 'storages_unlimited',
   },
   {
@@ -136,7 +124,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: { i18nKey: 'features.downloaders.limit', params: { count: FREE_DOWNLOADER_LIMIT } },
     pro: { i18nKey: 'features.downloaders.unlimited' },
-    business: { i18nKey: 'features.downloaders.unlimited' },
     gateKey: 'downloaders_unlimited',
   },
   {
@@ -144,7 +131,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'media_library',
   },
   {
@@ -152,15 +138,14 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'torrents',
   },
   {
     i18nKey: 'features.cloudStore',
     category: 'advanced',
     community: false,
-    pro: false,
-    business: true,
+    // Needs the cloud's Site store subscription on top of a Pro license.
+    pro: { i18nKey: 'features.cloudStore.service' },
     gateKey: 'quota_store',
   },
   {
@@ -168,7 +153,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'audit_log',
   },
   {
@@ -176,31 +160,27 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     comingSoon: true,
   },
   {
     i18nKey: 'features.siteAnnouncements',
     category: 'advanced',
     community: false,
-    pro: false,
-    business: true,
+    pro: true,
     gateKey: 'site_announcements',
   },
   {
     i18nKey: 'features.multiIdpSso',
     category: 'advanced',
     community: false,
-    pro: false,
-    business: true,
+    pro: true,
     comingSoon: true,
   },
   {
     i18nKey: 'features.ldapScim',
     category: 'advanced',
     community: false,
-    pro: false,
-    business: true,
+    pro: true,
     comingSoon: true,
   },
   {
@@ -208,7 +188,6 @@ export const FEATURE_REGISTRY = [
     category: 'advanced',
     community: false,
     pro: true,
-    business: true,
     gateKey: 'analytics',
   },
 ] as const satisfies readonly FeatureDefinition[]

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { authedHeaders, createTestApp, seedBusinessLicense } from '../test/setup.js'
+import { authedHeaders, createTestApp, seedProLicense } from '../test/setup.js'
 
 async function adminHeaders(app: ReturnType<typeof import('../app')['createApp']>) {
   // Sign up first user (gets promoted to admin via hook)
@@ -372,7 +372,7 @@ const CLOUD_AVATAR_URL = 'https://avatars.zpan.cloud/user/u1.webp'
 
 // Stub the Cloud avatar service and capture each avatar request so tests can
 // assert the /avatars/:scope/:id path, the image content type, and the bearer
-// auth that reach Cloud. `seedBusinessLicense` makes the instance Cloud-paired
+// auth that reach Cloud. `seedProLicense` makes the instance Cloud-paired
 // (active license binding, refresh token 'test-refresh-token').
 function stubCloudAvatarFetch() {
   const calls: { url: string; method: string; contentType: string | null; authorization: string | null }[] = []
@@ -440,7 +440,7 @@ describe('PUT /api/users/me/avatar', () => {
 
   it('returns 400 for an unsupported mime, before any Cloud call [spec: avatar/mime-validated]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const headers = await authedHeaders(app)
     const calls = stubCloudAvatarFetch()
     const form = new FormData()
@@ -452,7 +452,7 @@ describe('PUT /api/users/me/avatar', () => {
 
   it('returns 413 when the file exceeds 1 MiB, before any Cloud call [spec: avatar/size-limit]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const headers = await authedHeaders(app)
     const calls = stubCloudAvatarFetch()
     const form = new FormData()
@@ -475,7 +475,7 @@ describe('PUT /api/users/me/avatar', () => {
     async function upload(cloud: Response | null, language: string) {
       const { app, db } = await createTestApp()
       if (cloud) {
-        await seedBusinessLicense(db)
+        await seedProLicense(db)
         vi.stubGlobal(
           'fetch',
           vi.fn(async () => cloud.clone()),
@@ -535,7 +535,7 @@ describe('PUT /api/users/me/avatar', () => {
 
   it('hosts the avatar on Cloud, writes user.image, returns the URL [spec: avatar/upload]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const headers = await authedHeaders(app)
     const calls = stubCloudAvatarFetch()
     const form = new FormData()
@@ -570,7 +570,7 @@ describe('DELETE /api/users/me/avatar', () => {
 
   it('clears user.image and deletes the Cloud avatar [spec: avatar/delete]', async () => {
     const { app, db } = await createTestApp()
-    await seedBusinessLicense(db)
+    await seedProLicense(db)
     const headers = await authedHeaders(app)
     await db.run(sql`UPDATE user SET image = 'https://example.com/old.png'`)
     const calls = stubCloudAvatarFetch()

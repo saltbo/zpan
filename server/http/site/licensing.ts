@@ -31,6 +31,10 @@ function cloudDashboardUrl(cloudBaseUrl: string): string {
   return `${cloudBaseUrl.replace(/\/$/, '')}/dashboard`
 }
 
+const cloudServiceSchema = z
+  .object({ key: z.string(), limits: z.record(z.string(), z.number()) })
+  .openapi('LicenseCloudService')
+
 const bindingStateSchema = z
   .object({
     bound: z.boolean(),
@@ -38,6 +42,7 @@ const bindingStateSchema = z
     account_email: z.string().optional(),
     edition: z.string().optional(),
     features: z.array(z.string()).optional(),
+    services: z.array(cloudServiceSchema).optional(),
     license_id: z.string().optional(),
     license_valid_until: z.number().int().optional(),
     certificate_expires_at: z.number().int().optional(),
@@ -51,8 +56,10 @@ const licenseEntitlementsSchema = z
   .object({
     bound: z.boolean(),
     active: z.boolean(),
-    edition: z.enum(['pro', 'business']).nullable(),
+    edition: z.enum(['pro']).nullable(),
     features: z.array(z.string()),
+    services: z.array(cloudServiceSchema),
+    cloud_dashboard_url: z.string().optional(),
   })
   .openapi('LicenseEntitlements')
 
@@ -161,6 +168,8 @@ export const licensing = createRouter().openapi(entitlementsRoute, async (c) => 
       active: state.active ?? false,
       edition: state.edition ?? null,
       features: state.features ?? [],
+      services: state.services ?? [],
+      cloud_dashboard_url: state.cloud_dashboard_url,
     },
     200,
   )

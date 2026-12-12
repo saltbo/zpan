@@ -1,5 +1,6 @@
 Feature: Quota Store
-  Pro instances bound to Cloud sell storage/traffic packages and subscriptions.
+  Instances with a bound Pro license whose Cloud account subscribes to the Site
+  store service sell storage/traffic packages and subscriptions.
   Checkout and credit calls proxy to Cloud; a signed quota-change webhook delivers
   entitlements back, adjusting org quota idempotently with an audit trail.
 
@@ -9,9 +10,16 @@ Feature: Quota Store
     When the self-service store endpoints are called
     Then they are hidden
 
+  @quota-store/requires-site-store-service @domain
+  Scenario: The store needs the Site store service on top of Pro
+    Given a bound Pro license
+    When the account's cloud services do not include site_store with at least one site
+    Then the quota_store feature is off
+    And it turns on when the refresh reports the service
+
   @quota-store/feature-gated @api
   Scenario: The quota webhook requires the quota_store feature
-    Given an instance without Pro quota_store
+    Given an instance without the quota_store feature
     When a quota-change webhook arrives
     Then the API responds 402
 

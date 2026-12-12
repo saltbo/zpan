@@ -6,7 +6,7 @@ import { createShareRepo } from '../../adapters/repos/share'
 import { cloudTrafficReports } from '../../db/schema'
 import { currentTrafficPeriod } from '../../domain/quota'
 import type { Database } from '../../platform/interface'
-import { authedHeaders, createTestApp, seedBusinessLicense } from '../../test/setup'
+import { authedHeaders, createTestApp, seedSiteStoreLicense } from '../../test/setup'
 import { encodeChildRef } from '../share-utils'
 
 const STORAGE_ID = 'StCloudTrafficTest'
@@ -36,7 +36,7 @@ function acceptedUsageResponse(_url: string, init?: RequestInit): Response {
 }
 
 async function seedTrafficBinding(db: Awaited<ReturnType<typeof createTestApp>>['db'], issuer?: string) {
-  await seedBusinessLicense(db, issuer)
+  await seedSiteStoreLicense(db, issuer)
 }
 
 async function insertStorage(db: Database) {

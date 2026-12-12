@@ -14,7 +14,7 @@ import {
   type EntitlementRefreshResponse,
   type LicensingCloudGateway,
 } from '../ports'
-import { performRefresh, runLicensingRefresh } from './licensing'
+import { loadBindingState, performRefresh, runLicensingRefresh } from './licensing'
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS license_bindings (
@@ -28,6 +28,7 @@ const SCHEMA_SQL = `
     refresh_token TEXT,
     cached_certificate TEXT,
     cached_certificate_expires_at INTEGER,
+    cloud_services TEXT,
     bound_at INTEGER NOT NULL,
     disconnected_at INTEGER,
     last_refresh_at INTEGER,
@@ -151,6 +152,56 @@ describe('performRefresh', () => {
     expect(state.lastRefreshError).toBeNull()
   })
 
+  describe('cloud services', () => {
+    const SERVICES = [{ key: 'site_store', limits: { 'site_store.sites': 1 } }]
+
+    async function refreshWith(db: DB, extra: Record<string, unknown>) {
+      const cloudPayload = {
+        refreshToken: 'new-rt',
+        certificate: signAssertion({ expiresAt: nowSec() + 86400 }),
+        binding: { id: 'bind-1', storeId: 'store-new', instanceId: 'inst-abc', authorizedHosts: [] },
+        account: { id: 'acct-1', email: 'acct@example.com' },
+        ...extra,
+      }
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => cloudPayload,
+        text: async () => '',
+      } as unknown as Response)
+      await performRefresh(
+        { licensingCloud: createLicensingCloudGateway(), licenseBinding: createLicenseBindingRepo(db) },
+        'https://cloud.zpan.space',
+      )
+    }
+
+    it('stores the services from the refresh response and enables the quota store', async () => {
+      const db = makeDb()
+      await seedBinding(db)
+
+      await refreshWith(db, { services: SERVICES })
+
+      const repo = createLicenseBindingRepo(db)
+      expect((await repo.loadLicenseState()).cloudServices).toEqual(SERVICES)
+      const state = await loadBindingState({ licenseBinding: repo }, { cloudBaseUrl: 'https://cloud.zpan.space' })
+      expect(state.services).toEqual(SERVICES)
+      expect(state.features).toContain('quota_store')
+    })
+
+    it('treats a response without services (older cloud) as no services and drops the store', async () => {
+      const db = makeDb()
+      await seedBinding(db, { cloudServices: SERVICES })
+
+      await refreshWith(db, {})
+
+      const repo = createLicenseBindingRepo(db)
+      expect((await repo.loadLicenseState()).cloudServices).toEqual([])
+      const state = await loadBindingState({ licenseBinding: repo }, { cloudBaseUrl: 'https://cloud.zpan.space' })
+      expect(state.features).not.toContain('quota_store')
+      expect(state.features).toContain('site_announcements')
+    })
+  })
+
   it('stores raw PASETO cert and extracts expiresAt metadata', async () => {
     const db = makeDb()
     await seedBinding(db)
@@ -217,6 +268,7 @@ describe('performRefresh', () => {
         refreshToken: 'winner-rt',
         cachedCert: signAssertion(),
         cachedExpiresAt: nowSec() + 3600,
+        cloudServices: [],
         lastRefreshAt: nowSec(),
       })
       return { ok: false, status: 401, json: async () => ({}), text: async () => '' } as unknown as Response

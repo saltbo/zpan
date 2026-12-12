@@ -13,7 +13,7 @@ import {
   licenseKeyAllowsIssuer,
   type TrustedLicenseKey,
 } from '../../domain/license-keys'
-import { effectiveFeatures, hasFeature } from '../../domain/licensing'
+import { effectiveFeatures, hasFeature, parseCloudServices } from '../../domain/licensing'
 import {
   AppError,
   type CloudInstanceInfo,
@@ -102,9 +102,9 @@ export function verifyCertificateResult(cert: string, options: VerifyCertificate
 }
 
 function tryVerify(cert: string, key: TrustedLicenseKey, options: VerifyCertificateOptions): VerifyCertificateResult {
-  let payload: LicenseAssertion
+  let payload: Omit<LicenseAssertion, 'edition'> & { edition: string }
   try {
-    ;({ payload } = verify<LicenseAssertion>(key.publicKey, cert, { validatePayload: false }))
+    ;({ payload } = verify<typeof payload>(key.publicKey, cert, { validatePayload: false }))
   } catch {
     return { ok: false, reason: 'signature' }
   }
@@ -149,7 +149,8 @@ function tryVerify(cert: string, key: TrustedLicenseKey, options: VerifyCertific
     return { ok: false, reason: 'host' }
   }
 
-  return { ok: true, assertion: { ...payload, authorizedHosts } }
+  // 'business' is a retired edition; certificates that still say it count as Pro.
+  return { ok: true, assertion: { ...payload, edition: 'pro', authorizedHosts } }
 }
 
 const CLOUD_EVENT_TOKEN_MAX_TTL_SECONDS = 5 * 60
@@ -248,7 +249,8 @@ export async function loadBindingState(
     if (assertion) {
       result.active = true
       result.edition = assertion.edition
-      result.features = effectiveFeatures(assertion.edition)
+      result.services = state.cloudServices
+      result.features = effectiveFeatures(assertion.edition, state.cloudServices)
       result.license_id = assertion.licenseId
       result.license_valid_until = assertion.licenseValidUntil
       result.certificate_expires_at = assertion.expiresAt
@@ -332,6 +334,7 @@ export async function performRefresh(
       cachedCert: cert,
       cachedExpiresAt: certificateExpiresAt,
       cloudAccountEmail: data.account.email,
+      cloudServices: parseCloudServices(data.services),
       lastRefreshAt: Math.floor(Date.now() / 1000),
     })
     return { status: 'ok', certificateExpiresAt }
@@ -564,6 +567,7 @@ export async function pollPairing(deps: PollPairingDeps, params: PollPairingPara
     refreshToken: result.refreshToken,
     cachedCert: result.certificate!,
     cachedExpiresAt: assertion.expiresAt,
+    cloudServices: parseCloudServices(result.services),
     lastRefreshAt: Math.floor(Date.now() / 1000),
   })
 

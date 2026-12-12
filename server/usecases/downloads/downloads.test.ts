@@ -16,7 +16,12 @@ import {
 vi.mock('../site/licensing', () => ({ loadBindingState: vi.fn() }))
 
 const PRO: BindingState = { bound: true, active: true, edition: 'pro' }
-const BUSINESS: BindingState = { bound: true, active: true, edition: 'business' }
+const SITE_STORE: BindingState = {
+  bound: true,
+  active: true,
+  edition: 'pro',
+  services: [{ key: 'site_store', limits: { 'site_store.sites': 1 } }],
+} // Pro with the site_store service: has both
 
 const downloader: Downloader = {
   id: 'downloader-1',
@@ -131,7 +136,7 @@ describe('downloaderHeartbeatPersistence', () => {
 
 describe('updateDownloaderCreditBilling', () => {
   it('updates credit billing fields through the downloader repo', async () => {
-    vi.mocked(loadBindingState).mockResolvedValue(BUSINESS)
+    vi.mocked(loadBindingState).mockResolvedValue(SITE_STORE)
     const { deps, update } = makeDeps()
 
     const out = await updateDownloaderCreditBilling(deps, 'downloader-1', {

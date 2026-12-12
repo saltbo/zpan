@@ -17,7 +17,7 @@ A minor version is released on the 1st of each month with what trunk holds by th
 | v2.3 · Released | **Sharing** | Share links, direct links, passwords, expiry and download limits |
 | v2.4 · Released | **Image Hosting** | Image upload API, PicGo / uPic / ShareX / Flameshot integration, custom domains |
 | v2.5 · Released | **Deploy Anywhere** | Seven deployment targets, avatar upload |
-| v2.6 · Released | **Pro & Business** | Paid editions, white-label, audit log, quota store, site announcements |
+| v2.6 · Released | **Pro** | Paid edition, white-label, audit log, quota store, site announcements |
 | v2.7 · Released | **WebDAV & File Processing** | WebDAV access, zip compression and extraction, remote downloads through your own downloader |
 | v2.8 · Released | **Admin Analytics** | Admin dashboard with usage, traffic, sharing and reliability metrics |
 | v2.9 · Released | **External Apps & Agents** | Third-party apps and agents can act on a user's files with delegated, revocable access |
@@ -41,7 +41,7 @@ The same features run on every target, and you bring any S3-compatible bucket.
 
 ## Editions
 
-One open-source codebase, three editions. The rule of thumb: **features that help you *use* ZPan are free; features that help you *operate* ZPan for others start in Pro; selling storage and enterprise identity start in Business.** The in-app comparison is the authority for an installed release.
+One open-source codebase, two editions (Community and Pro) and one cloud service. The rule of thumb: **features that help you *use* ZPan are free; features that help you *operate* ZPan for others start in Pro; selling storage to your users is a ZPan Cloud service on top of Pro.** The in-app comparison is the authority for an installed release.
 
 ### Community (free, open source)
 
@@ -71,13 +71,13 @@ For running ZPan as a service for others, internally or publicly:
 - Torrents and Stremio playback, on self-hosted instances
 - Admin analytics dashboard
 - Webhooks, when they ship
-
-### Business
-
-For selling or centrally operating ZPan:
-
-- Quota store, plans, gift cards and credit-backed traffic billing
 - Site announcements
 - Multiple SSO providers, LDAP / SCIM and advanced governance, when they ship
 
-Paid editions can be self-hosted with a license, or run for you as Managed. Contributors and stargazers can also [earn Pro for free](https://zpan.space/docs/reference/earn-pro/).
+### Site store (ZPan Cloud service)
+
+For selling storage to your own users. It is a subscription on your ZPan Cloud account, not an edition: the site needs an active Pro license bound to that account, and the account needs the Site store service.
+
+- Quota store, plans, gift cards and credit-backed traffic billing
+
+Pro can be self-hosted with a license, or run for you as Managed. Contributors and stargazers can also [earn Pro for free](https://zpan.space/docs/reference/earn-pro/).

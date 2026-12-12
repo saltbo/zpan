@@ -392,7 +392,7 @@ describe('StoragesPage connection test action', () => {
     fireEvent.pointerDown(await view.findByRole('button', { name: 'admin.storages.cardActions' }), { button: 0 })
     fireEvent.click(await view.findByRole('menuitem', { name: 'admin.storages.capacityBilling' }))
 
-    await view.findByText('admin.storages.egressBillingBusinessOnly')
+    await view.findByText('admin.storages.egressBillingNeedsSiteStore')
     expect(screen.getByLabelText('admin.storages.egressBillingUnit')).toHaveProperty('disabled', true)
     expect(screen.getByLabelText('admin.storages.egressBillingCredits')).toHaveProperty('disabled', true)
     fireEvent.change(screen.getByLabelText('admin.storages.fieldCapacity'), { target: { value: '3' } })
