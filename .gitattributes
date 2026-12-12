@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+*.png binary
+*.mkv binary
+*.tar.gz binary
