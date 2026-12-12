@@ -120,6 +120,12 @@ jobs:
           go-version-file: cmd/go.mod
           cache-dependency-path: cmd/go.sum
 
+      - name: Build CLI release archives
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.2
+          args: release --config cmd/.goreleaser.yaml --clean --skip=publish
+
       - name: Generate changelog
         id: changelog
         uses: requarks/changelog-action@v1
@@ -131,8 +137,16 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
+          files: |
+            cmd/dist/zpan_*.tar.gz
+            cmd/dist/zpan_*.zip
+            cmd/dist/checksums.txt
+          fail_on_unmatched_files: true
           body: |
             ${{ steps.changelog.outputs.changes }}
+
+            ### CLI
+            Download the archive for your operating system and architecture and verify its SHA-256 against `checksums.txt`.
 
             ### Docker
             ```bash
