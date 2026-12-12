@@ -33,6 +33,7 @@ async function setupPreviewMocks(page: Page, file: { name: string; type: string;
   // Mock file list to include our fake file
   await page.route('**/api/objects?*', async (route) => {
     const resp = await route.fetch()
+    await expect(resp).toBeOK()
     const body = await resp.json()
     body.items = [mock, ...(body.items ?? [])]
     body.total = body.items.length
@@ -57,6 +58,10 @@ async function setupPreviewMocks(page: Page, file: { name: string; type: string;
 // Preview per file type: mobile drawer vs desktop dialog
 // ---------------------------------------------------------------------------
 test.describe('Preview with mocked files', () => {
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'wait' })
+  })
+
   test('mobile: text file renders in full-screen drawer @mobile', async ({ page }) => {
     await signUpAndGoToFiles(page)
 
