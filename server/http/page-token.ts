@@ -54,13 +54,13 @@ export async function pageQueryFingerprint(value: unknown): Promise<string> {
 
 export async function encodePageToken(
   platform: Platform,
-  input: { boundary: PageBoundary; query: string; now?: number },
+  input: { boundary: PageBoundary; query: string; now?: number; ttlMs?: number },
 ): Promise<string> {
   const payload: PageTokenPayload = {
     v: TOKEN_VERSION,
     boundary: input.boundary,
     query: input.query,
-    expiresAt: (input.now ?? Date.now()) + TOKEN_TTL_MS,
+    expiresAt: (input.now ?? Date.now()) + (input.ttlMs ?? TOKEN_TTL_MS),
   }
   const body = encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)))
   const signature = await crypto.subtle.sign('HMAC', await signingKey(platform), new TextEncoder().encode(body))
@@ -70,7 +70,7 @@ export async function encodePageToken(
 export async function decodePageToken(
   platform: Platform,
   token: string,
-  input: { query: string; now?: number },
+  input: { query: string; now?: number; onExpired?: () => never },
 ): Promise<PageBoundary> {
   const [body, signature, extra] = token.split('.')
   if (!body || !signature || extra) invalidPageToken()
@@ -97,11 +97,11 @@ export async function decodePageToken(
     typeof payload.boundary !== 'object' ||
     payload.boundary === null ||
     payload.query !== input.query ||
-    !Number.isFinite(payload.expiresAt) ||
-    payload.expiresAt <= (input.now ?? Date.now())
+    !Number.isFinite(payload.expiresAt)
   ) {
     invalidPageToken()
   }
+  if (payload.expiresAt <= (input.now ?? Date.now())) (input.onExpired ?? invalidPageToken)()
   return payload.boundary
 }
 

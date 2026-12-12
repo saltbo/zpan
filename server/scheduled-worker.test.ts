@@ -19,6 +19,7 @@ const refreshHourlyRollups = vi.fn()
 const purgeExpiredLocks = vi.fn()
 const reconcileFreePlanBaselines = vi.fn()
 const purgeResourceChanges = vi.fn()
+const purgeObjectChanges = vi.fn()
 const fakeDeps = {
   instance: 'instance',
   systemOptions: 'system-options',
@@ -26,6 +27,7 @@ const fakeDeps = {
   webdavState: { purgeExpiredLocks },
   quota: { reconcileFreePlanBaselines },
   resourceChanges: { purgeBefore: purgeResourceChanges },
+  objectChanges: { purgeBefore: purgeObjectChanges },
 }
 vi.mock('../server/composition', () => ({
   createDeps: vi.fn(() => fakeDeps),
@@ -86,6 +88,7 @@ describe('handleScheduled', () => {
     purgeExpiredLocks.mockReset()
     reconcileFreePlanBaselines.mockReset()
     purgeResourceChanges.mockReset()
+    purgeObjectChanges.mockReset()
   })
 
   it('syncs usage reports on the traffic cron only', async () => {
@@ -118,6 +121,7 @@ describe('handleScheduled', () => {
     expect(evictTorrents).not.toHaveBeenCalled()
     expect(purgeExpiredLocks).toHaveBeenCalledOnce()
     expect(purgeResourceChanges).toHaveBeenCalledOnce()
+    expect(purgeObjectChanges).toHaveBeenCalledWith(purgeResourceChanges.mock.calls[0]?.[0])
     expect(reconcileImageDomains).toHaveBeenCalledWith(fakeDeps)
     expect(reconcileFreePlanBaselines).not.toHaveBeenCalled()
     expect(syncPendingCloudTrafficReports).not.toHaveBeenCalled()

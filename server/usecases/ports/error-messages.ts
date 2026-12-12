@@ -27,6 +27,8 @@ export const ZH_ERROR_MESSAGES = {
   'Invalid JSON body': '请求体不是有效的 JSON',
   'Invalid base64 in file field': 'file 字段的 base64 内容无效',
   'Invalid page token': '分页标记无效',
+  'Object change cursor expired. Take a new checkpoint and rescan the workspace.':
+    '对象变更游标已过期。请获取新的检查点并重新扫描工作空间。',
   'Invalid payload': '请求内容无效',
   'Invalid reference': '引用无效',
   'Unsupported Content-Type. Use multipart/form-data or application/json with base64.':

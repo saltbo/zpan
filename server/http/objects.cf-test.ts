@@ -168,8 +168,21 @@ describe('[CF] Objects upload + trash lifecycle (D1)', () => {
 
   it('creates a file draft, finalizes it via completions, then soft-deletes, restores, and purges', async () => {
     const { app, db } = await buildAppWithDb()
-    const { headers } = await signUp(app, db)
+    const { headers, orgId } = await signUp(app, db)
     await insertStorage(db, `st-cf-life-${Date.now()}`)
+
+    // Start before the upload and resume from every final checkpoint.
+    async function changes(pageToken?: string) {
+      const query = pageToken ? `?pageToken=${encodeURIComponent(pageToken)}&pageSize=1` : ''
+      const res = await app.request(`/api/object-changes${query}`, { headers })
+      expect(res.status).toBe(200)
+      return (await res.json()) as {
+        nextCheckpoint: string
+        items: Array<{ id: string; revision: string; object: { name: string } | null }>
+      }
+    }
+    const start = await changes()
+    expect(start.items).toEqual([])
 
     // Create draft → single-PUT upload instructions.
     const createRes = await app.request('/api/objects', {
@@ -185,6 +198,7 @@ describe('[CF] Objects upload + trash lifecycle (D1)', () => {
     }
     expect(created.status).toBe('draft')
     expect(created.upload.parts.map((part) => part.url)).toEqual(['https://cf-presigned-upload.example.com'])
+    expect((await changes(start.nextCheckpoint)).items).toEqual([])
 
     // Finalize via completions (HEAD etag matches).
     const completeRes = await app.request(
@@ -198,12 +212,28 @@ describe('[CF] Objects upload + trash lifecycle (D1)', () => {
     expect(completeRes.status).toBe(200)
     expect(((await completeRes.json()) as { status: string }).status).toBe('active')
 
+    const live = await changes(start.nextCheckpoint)
+    expect(live.items).toEqual([
+      { id: created.id, revision: expect.any(String), object: { parent: '', name: 'cf-upload.txt', kind: 'file' } },
+    ])
+
+    await expect(
+      env.DB.batch([
+        env.DB.prepare('UPDATE matters SET name = ? WHERE id = ?').bind('Rolled back', created.id),
+        env.DB.prepare('UPDATE matters SET name = NULL WHERE id = ?').bind(created.id),
+      ]),
+    ).rejects.toThrow()
+    expect((await changes(live.nextCheckpoint)).items).toEqual([])
+
     // Soft delete → 204, then it appears in the trash listing.
     const trashRes = await app.request(`/api/objects/${created.id}`, { method: 'DELETE', headers })
     expect(trashRes.status).toBe(204)
     const trashList = await app.request('/api/trash/objects', { headers })
     const trashBody = (await trashList.json()) as { items: Array<{ id: string }> }
     expect(trashBody.items.some((m) => m.id === created.id)).toBe(true)
+
+    const removed = await changes(live.nextCheckpoint)
+    expect(removed.items).toEqual([{ id: created.id, revision: expect.any(String), object: null }])
 
     // Restore → live again.
     const restoreRes = await app.request(`/api/trash/objects/${created.id}/restorations`, {
@@ -214,10 +244,22 @@ describe('[CF] Objects upload + trash lifecycle (D1)', () => {
     expect(restoreRes.status).toBe(200)
     expect(((await restoreRes.json()) as { trashedAt: number | null }).trashedAt).toBeNull()
 
+    const restored = await changes(removed.nextCheckpoint)
+    expect(restored.items[0]).toMatchObject({ id: created.id, object: { name: 'cf-upload.txt' } })
+    expect(restored.items[0]?.revision).not.toBe(live.items[0]?.revision)
+
     // Soft delete again, then permanently purge → 204.
     await app.request(`/api/objects/${created.id}`, { method: 'DELETE', headers })
+    const trashedAgain = await changes(restored.nextCheckpoint)
     const purgeRes = await app.request(`/api/trash/objects/${created.id}`, { method: 'DELETE', headers })
     expect(purgeRes.status).toBe(204)
+    const purged = await changes(trashedAgain.nextCheckpoint)
+    expect(purged.items).toEqual([{ id: created.id, revision: expect.any(String), object: null }])
+    expect(purged.items[0]?.revision).not.toBe(trashedAgain.items[0]?.revision)
+    await env.DB.prepare('DELETE FROM object_changes WHERE org_id = ?').bind(orgId).run()
+    const expired = await app.request(`/api/object-changes?pageToken=${start.nextCheckpoint}`, { headers })
+    expect(expired.status).toBe(410)
+    expect((await changes(purged.nextCheckpoint)).items).toEqual([])
     const gone = await app.request(`/api/objects/${created.id}`, { headers })
     expect(gone.status).toBe(404)
   })

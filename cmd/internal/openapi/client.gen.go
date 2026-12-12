@@ -2269,6 +2269,24 @@ func (e MovieMediaMetadataTmdbType) Valid() bool {
 	}
 }
 
+// Defines values for ObjectChangeObjectKind.
+const (
+	File   ObjectChangeObjectKind = "file"
+	Folder ObjectChangeObjectKind = "folder"
+)
+
+// Valid indicates whether the value is a known member of the ObjectChangeObjectKind enum.
+func (e ObjectChangeObjectKind) Valid() bool {
+	switch e {
+	case File:
+		return true
+	case Folder:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublicAuthProviderType.
 const (
 	PublicAuthProviderTypeBuiltin PublicAuthProviderType = "builtin"
@@ -6782,6 +6800,32 @@ type NotificationPage struct {
 	NextPageToken *string        `json:"nextPageToken"`
 }
 
+// ObjectChange defines model for ObjectChange.
+type ObjectChange struct {
+	Id string `json:"id"`
+
+	// Object Current live object metadata. Null is a tombstone for this ID.
+	Object *struct {
+		Kind ObjectChangeObjectKind `json:"kind"`
+		Name string                 `json:"name"`
+
+		// Parent Workspace-relative parent path, empty at the root.
+		Parent string `json:"parent"`
+	} `json:"object"`
+
+	// Revision Opaque revision of this recorded change.
+	Revision string `json:"revision"`
+}
+
+// ObjectChangeObjectKind defines model for ObjectChange.Object.Kind.
+type ObjectChangeObjectKind string
+
+// ObjectChangePage defines model for ObjectChangePage.
+type ObjectChangePage struct {
+	Items         []ObjectChange `json:"items"`
+	NextPageToken *string        `json:"nextPageToken"`
+}
+
 // ObjectListItem defines model for ObjectListItem.
 type ObjectListItem struct {
 	Alias     string         `json:"alias"`
@@ -8178,6 +8222,14 @@ type ListOAuthGrants200JSONResponseBodyItemsScopes string
 
 // ListOAuthGrants200JSONResponseBodyItemsStatus defines parameters for ListOAuthGrants.
 type ListOAuthGrants200JSONResponseBodyItemsStatus string
+
+// ListObjectChangesParams defines parameters for ListObjectChanges.
+type ListObjectChangesParams struct {
+	PageSize *int `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken Checkpoint or continuation. Omit to take a checkpoint.
+	PageToken *string `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
 
 // ListObjectsParams defines parameters for ListObjects.
 type ListObjectsParams struct {
@@ -12448,6 +12500,9 @@ type ClientInterface interface {
 	// RevokeOAuthGrant request
 	RevokeOAuthGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListObjectChanges request
+	ListObjectChanges(ctx context.Context, params *ListObjectChangesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListObjects request
 	ListObjects(ctx context.Context, params *ListObjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -13841,6 +13896,18 @@ func (c *Client) ListOAuthGrants(ctx context.Context, reqEditors ...RequestEdito
 
 func (c *Client) RevokeOAuthGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeOAuthGrantRequest(c.Server, grantId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListObjectChanges(ctx context.Context, params *ListObjectChangesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListObjectChangesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -18514,6 +18581,72 @@ func NewRevokeOAuthGrantRequest(server string, grantId string) (*http.Request, e
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListObjectChangesRequest generates requests for ListObjectChanges
+func NewListObjectChangesRequest(server string, params *ListObjectChangesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/object-changes")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.PageSize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "pageSize", *params.PageSize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PageToken != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "pageToken", *params.PageToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -24583,6 +24716,9 @@ type ClientWithResponsesInterface interface {
 	// RevokeOAuthGrantWithResponse request
 	RevokeOAuthGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeOAuthGrantResponse, error)
 
+	// ListObjectChangesWithResponse request
+	ListObjectChangesWithResponse(ctx context.Context, params *ListObjectChangesParams, reqEditors ...RequestEditorFn) (*ListObjectChangesResponse, error)
+
 	// ListObjectsWithResponse request
 	ListObjectsWithResponse(ctx context.Context, params *ListObjectsParams, reqEditors ...RequestEditorFn) (*ListObjectsResponse, error)
 
@@ -27037,6 +27173,48 @@ func (r RevokeOAuthGrantResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeOAuthGrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListObjectChangesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Items []ObjectChange `json:"items"`
+
+		// NextCheckpoint Save for the next poll, or take before the initial full walk.
+		NextCheckpoint *string `json:"nextCheckpoint"`
+
+		// NextPageToken Continue this bounded replay window with pageToken.
+		NextPageToken *string `json:"nextPageToken"`
+	}
+	JSON400 *Error
+	JSON401 *Error
+	JSON403 *Error
+	JSON410 *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListObjectChangesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListObjectChangesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListObjectChangesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -31991,6 +32169,15 @@ func (c *ClientWithResponses) RevokeOAuthGrantWithResponse(ctx context.Context, 
 	return ParseRevokeOAuthGrantResponse(rsp)
 }
 
+// ListObjectChangesWithResponse request returning *ListObjectChangesResponse
+func (c *ClientWithResponses) ListObjectChangesWithResponse(ctx context.Context, params *ListObjectChangesParams, reqEditors ...RequestEditorFn) (*ListObjectChangesResponse, error) {
+	rsp, err := c.ListObjectChanges(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListObjectChangesResponse(rsp)
+}
+
 // ListObjectsWithResponse request returning *ListObjectsResponse
 func (c *ClientWithResponses) ListObjectsWithResponse(ctx context.Context, params *ListObjectsParams, reqEditors ...RequestEditorFn) (*ListObjectsResponse, error) {
 	rsp, err := c.ListObjects(ctx, params, reqEditors...)
@@ -35957,6 +36144,68 @@ func ParseRevokeOAuthGrantResponse(rsp *http.Response) (*RevokeOAuthGrantRespons
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListObjectChangesResponse parses an HTTP response from a ListObjectChangesWithResponse call
+func ParseListObjectChangesResponse(rsp *http.Response) (*ListObjectChangesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListObjectChangesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Items []ObjectChange `json:"items"`
+
+			// NextCheckpoint Save for the next poll, or take before the initial full walk.
+			NextCheckpoint *string `json:"nextCheckpoint"`
+
+			// NextPageToken Continue this bounded replay window with pageToken.
+			NextPageToken *string `json:"nextPageToken"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON410 = &dest
 
 	}
 

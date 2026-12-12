@@ -71,7 +71,7 @@ export const storageNotFound = (message: ErrorMessage = 'Storage not found') => 
 export const forbidden = (message: ErrorMessage = 'Forbidden') => new AppError(403, message)
 export const unauthorized = (message: ErrorMessage = 'Unauthorized') => new AppError(401, message)
 export const passwordRequired = (message: ErrorMessage = 'Password required') => new AppError(401, message)
-export const expired = (message: ErrorMessage = 'Expired') => new AppError(410, message)
+export const expired = (message: ErrorMessage = 'Expired', reason?: string) => new AppError(410, message, { reason })
 export const conflict = (message: ErrorMessage, reason?: string) => new AppError(409, message, { reason })
 export const badRequest = (message: ErrorMessage, reason?: string) => new AppError(400, message, { reason })
 export const badGateway = (message: ErrorMessage, reason?: string) => new AppError(502, message, { reason })

@@ -29,6 +29,7 @@ import { mediaLibraries } from './http/media-libraries'
 import { notifications } from './http/notifications'
 import { oauthAuthorizationDetails } from './http/oauth-authorization-details'
 import { oauthGrants } from './http/oauth-grants'
+import objectChanges from './http/object-changes'
 import objects from './http/objects'
 import { addRequestIdOpenApi } from './http/openapi'
 import { adminQuotas, userQuotas } from './http/quotas'
@@ -374,6 +375,7 @@ export function createApp(platform: Platform, auth: Auth, deps: Deps = createDep
   // Authorization comes from each authRoute declaration, so a single resource
   // path can serve public, user, and admin callers.
   app.route('/api/objects', objects)
+  app.route('/api/object-changes', objectChanges)
   app.route('/api/shares', authedShares)
   app.route('/api/trash', trash)
   app.route('/api', oauthGrants)

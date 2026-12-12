@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { generateKeys, sign } from 'paseto-ts/v4'
@@ -982,6 +983,11 @@ const APP_SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS license_bindings_instance_idx ON license_bindings(instance_id);
 `
 
+const OBJECT_CHANGE_SCHEMA_SQL = readFileSync(
+  new URL('../../migrations/0120_object-changes.sql', import.meta.url),
+  'utf8',
+)
+
 export async function createTestApp(
   envOverrides: Record<string, string> = {},
   bindingOverrides: Record<string, unknown> = {},
@@ -994,6 +1000,7 @@ export async function createTestApp(
   const sqlite = new Database(':memory:')
   sqlite.exec(AUTH_SCHEMA_SQL)
   sqlite.exec(APP_SCHEMA_SQL)
+  sqlite.exec(OBJECT_CHANGE_SCHEMA_SQL)
 
   const db = drizzle(sqlite, { schema: { ...schema, ...authSchema } })
   const platform: Platform = {

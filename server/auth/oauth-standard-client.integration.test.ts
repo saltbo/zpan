@@ -186,6 +186,31 @@ function bearer(token: string, extra: Record<string, string> = {}) {
 }
 
 describe('Standard OAuth clients call the API with Bearer tokens', () => {
+  it('reads the object feed with a workspace-bound read-only OAuth grant', async () => {
+    const ctx = await createTestApp()
+    const { user, tokens } = await connectStandardClient(ctx, AuthorizationScope.OBJECTS_READ)
+    const headers = bearer(tokens.access_token)
+    const first = await ctx.app.request(`${API}/object-changes`, { headers })
+    expect(first.status).toBe(200)
+    const { nextCheckpoint } = (await first.json()) as { nextCheckpoint: string }
+    const folder = await ctx.deps.matter.create({
+      orgId: user.workspaceId,
+      name: 'Indexed folder',
+      type: 'folder',
+      dirtype: 1,
+      status: 'active',
+      storageId: 'St1',
+      object: '',
+    })
+    const poll = await ctx.app.request(`${API}/object-changes?pageToken=${encodeURIComponent(nextCheckpoint)}`, {
+      headers,
+    })
+    expect(poll.status).toBe(200)
+    expect(await poll.json()).toMatchObject({ items: [{ id: folder.id, object: { name: folder.name } }] })
+    const write = await ctx.app.request(`${API}/objects/${folder.id}`, { method: 'DELETE', headers })
+    expect(write.status).toBe(403)
+  })
+
   it('lets an ordinary authorization-code client use the objects API with a Bearer token [spec: oauth-server/standard-client-bearer]', async () => {
     const ctx = await createTestApp()
     await insertStorage(ctx)
