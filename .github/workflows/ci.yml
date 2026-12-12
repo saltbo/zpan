@@ -29,16 +29,9 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: cmd/go.mod
-          cache-dependency-path: cmd/go.sum
-      - name: Check formatting
-        run: |
-          files="$(gofmt -l .)"
-          if [ -n "$files" ]; then
-            echo "$files"
-            exit 1
-          fi
-      - name: Check go fix
-        run: go fix -diff ./...
+          cache-dependency-path: |
+            cmd/go.mod
+            cmd/go.sum
       - name: Install downloader engines
         run: sudo apt-get update && sudo apt-get install -y aria2 qbittorrent-nox
         working-directory: .
@@ -61,7 +54,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: cmd/go.mod
-          cache-dependency-path: cmd/go.sum
+          cache-dependency-path: |
+            cmd/go.mod
+            cmd/go.sum
+            scripts/openapi-client.ts
       - run: pnpm install --frozen-lockfile
       - name: Audit dependencies
         run: pnpm audit --audit-level high --ignore-registry-errors
@@ -71,6 +67,17 @@ jobs:
       - run: pnpm lint:spec
       - run: pnpm typecheck
       - run: pnpm openapi:client:check
+      - name: Check Go formatting
+        working-directory: cmd
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "$files"
+            exit 1
+          fi
+      - name: Check go fix
+        working-directory: cmd
+        run: go fix -diff ./...
 
   tests-node:
     name: Tests / ${{ matrix.label }}
@@ -81,21 +88,29 @@ jobs:
       matrix:
         include:
           - label: Backend unit
-            projects: --project backend-unit
+            args: --project backend-unit
             scope: backend
             report: backend-unit
-          - label: Backend HTTP integration
-            projects: --project backend-integration-http
+          - label: Backend HTTP integration (1/2)
+            args: --project backend-integration-http --shard=1/2
             scope: backend
-            report: backend-integration-http
+            report: backend-integration-http-1
+          - label: Backend HTTP integration (2/2)
+            args: --project backend-integration-http --shard=2/2
+            scope: backend
+            report: backend-integration-http-2
           - label: Backend data integration
-            projects: --project backend-integration-data
+            args: --project backend-integration-data
             scope: backend
             report: backend-integration-data
-          - label: Frontend
-            projects: --project frontend-unit
+          - label: Frontend (1/2)
+            args: --project frontend-unit --shard=1/2
             scope: frontend
-            report: frontend
+            report: frontend-1
+          - label: Frontend (2/2)
+            args: --project frontend-unit --shard=2/2
+            scope: frontend
+            report: frontend-2
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -109,7 +124,7 @@ jobs:
         # Keep captured output for failures without paying to stream every success.
         env:
           COVERAGE_SCOPE: ${{ matrix.scope }}
-        run: pnpm exec vitest run ${{ matrix.projects }} --silent=passed-only --coverage --coverage.reportsDirectory=coverage/${{ matrix.report }} --reporter=default --reporter=blob --outputFile.blob=.vitest-reports/${{ matrix.report }}.blob
+        run: pnpm exec vitest run ${{ matrix.args }} --silent=passed-only --coverage --coverage.reportsDirectory=coverage/${{ matrix.report }} --reporter=default --reporter=blob --outputFile.blob=.vitest-reports/${{ matrix.report }}.blob
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -118,21 +133,6 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-
-  tests-cf:
-    name: Tests / Cloudflare
-    runs-on: ubuntu-latest
-    if: github.repository == 'saltbo/zpan'
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: mkdir -p dist
-      - run: pnpm test:cf --silent=passed-only
 
   coverage:
     name: Tests / Coverage
@@ -155,10 +155,12 @@ jobs:
       - name: Verify every coverage report is present
         run: |
           test -f .vitest-reports/backend-unit.blob
-          test -f .vitest-reports/backend-integration-http.blob
+          test -f .vitest-reports/backend-integration-http-1.blob
+          test -f .vitest-reports/backend-integration-http-2.blob
           test -f .vitest-reports/backend-integration-data.blob
-          test -f .vitest-reports/frontend.blob
-          test "$(find .vitest-reports -type f -name '*.blob' | wc -l)" -eq 4
+          test -f .vitest-reports/frontend-1.blob
+          test -f .vitest-reports/frontend-2.blob
+          test "$(find .vitest-reports -type f -name '*.blob' | wc -l)" -eq 6
       - name: Merge coverage and enforce thresholds
         env:
           COVERAGE_ENFORCE: '1'
@@ -178,10 +180,6 @@ jobs:
     if: github.repository == 'saltbo/zpan'
     strategy:
       fail-fast: false
-      # Package proofs are independent but not latency-critical. Running one at
-      # a time prevents two image builds from competing with the test layers;
-      # warm builds still finish before the slowest test gate.
-      max-parallel: 1
       matrix:
         include:
           - label: Server image
@@ -215,7 +213,6 @@ jobs:
           load: true
           tags: ${{ matrix.tag }}
           cache-from: type=gha,scope=${{ matrix.cache }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
       # Downloader engines and protocol behavior have their own live local job.
       # This smoke gate only needs to prove the current production server image boots.
       - name: Start server image
@@ -235,7 +232,7 @@ jobs:
         run: docker compose -f docker-compose.yml down -v
 
   deployment:
-    name: Deployment / Cloudflare contract
+    name: Cloudflare / Tests and deployment contract
     runs-on: ubuntu-latest
     if: github.repository == 'saltbo/zpan'
     steps:
@@ -248,6 +245,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Test in Workers
+        run: |
+          mkdir -p dist
+          pnpm test:cf --silent=passed-only
       - name: Detect server packaging changes
         id: packaging
         env:
@@ -285,25 +286,13 @@ jobs:
           fi
 
   e2e:
-    name: E2E / ${{ matrix.label }}
+    name: E2E / Cloudflare desktop shards ${{ matrix.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: Cloudflare desktop (1/4)
-            shard: 1
-            artifact: cf-1
-          - label: Cloudflare desktop (2/4)
-            shard: 2
-            artifact: cf-2
-          - label: Cloudflare desktop (3/4)
-            shard: 3
-            artifact: cf-3
-          - label: Cloudflare desktop (4/4)
-            shard: 4
-            artifact: cf-4
+        shards: ['1/8', '2/8', '3/8 7/8', '4/8 8/8', '5/8', '6/8']
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -315,14 +304,20 @@ jobs:
       # Every PR runs the whole desktop suite, so a PR that breaks the spec of a
       # flow it changes cannot merge green. Tablet and mobile run nightly.
       - name: Run Cloudflare desktop suite
+        shell: bash
+        env:
+          E2E_RUNTIME: cf
+          SHARDS: ${{ matrix.shards }}
         run: |
           # A developer's Cloud URL must never override the E2E service.
           printf '%s\n' 'ZPAN_CLOUD_URL=http://127.0.0.1:0' > .dev.vars
-          E2E_RUNTIME=cf pnpm e2e --project=desktop --shard=${{ matrix.shard }}/4
+          read -r -a shards <<< "$SHARDS"
+          printf '%s\n' "${shards[@]}" |
+            xargs -P 2 -I '{}' pnpm e2e --project=desktop --shard={}
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: playwright-report-${{ matrix.artifact }}
+          name: playwright-report-cf-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/
@@ -337,7 +332,6 @@ jobs:
       - downloader
       - quality
       - tests-node
-      - tests-cf
       - coverage
       - package-smoke
       - deployment
