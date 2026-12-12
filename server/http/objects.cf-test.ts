@@ -95,8 +95,9 @@ describe('[CF] Objects API', () => {
 // user (its own personal org) and a unique storage id to stay isolated.
 
 async function buildAppWithDb() {
-  const platform = createCloudflarePlatform(env)
-  const auth = await createAuth(platform.db, env.BETTER_AUTH_SECRET, 'http://localhost')
+  const secret = env.BETTER_AUTH_SECRET || 'ci-test-secret-that-is-at-least-32-chars'
+  const platform = createCloudflarePlatform({ ...env, BETTER_AUTH_SECRET: secret })
+  const auth = await createAuth(platform.db, secret, 'http://localhost')
   return { app: createApp(platform, auth), db: platform.db }
 }
 
