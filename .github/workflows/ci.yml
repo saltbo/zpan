@@ -54,7 +54,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: cmd/go.mod
-          cache-dependency-path: cmd/go.sum
+          cache-dependency-path: |
+            cmd/go.mod
+            cmd/go.sum
+            scripts/openapi-client.ts
       - run: pnpm install --frozen-lockfile
       - name: Audit dependencies
         run: pnpm audit --audit-level high --ignore-registry-errors
@@ -285,13 +288,13 @@ jobs:
           fi
 
   e2e:
-    name: E2E / Cloudflare desktop (${{ matrix.shard }}/${{ strategy.job-total }})
+    name: E2E / Cloudflare desktop runner ${{ matrix.runner }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        runner: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -303,14 +306,20 @@ jobs:
       # Every PR runs the whole desktop suite, so a PR that breaks the spec of a
       # flow it changes cannot merge green. Tablet and mobile run nightly.
       - name: Run Cloudflare desktop suite
+        env:
+          E2E_RUNTIME: cf
+          FIRST_SHARD: ${{ matrix.runner }}
+          RUNNER_COUNT: ${{ strategy.job-total }}
         run: |
           # A developer's Cloud URL must never override the E2E service.
           printf '%s\n' 'ZPAN_CLOUD_URL=http://127.0.0.1:0' > .dev.vars
-          E2E_RUNTIME=cf pnpm e2e --project=desktop --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          total=$((2 * RUNNER_COUNT))
+          printf '%s\n' "$FIRST_SHARD/$total" "$((FIRST_SHARD + RUNNER_COUNT))/$total" |
+            xargs -P 2 -I '{}' pnpm e2e --project=desktop --shard={}
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: playwright-report-cf-${{ matrix.shard }}
+          name: playwright-report-cf-${{ matrix.runner }}
           path: |
             playwright-report/
             test-results/

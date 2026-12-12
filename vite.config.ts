@@ -32,6 +32,7 @@ const e2eWorkerVars =
     : undefined
 
 export default defineConfig(({ command, mode }) => ({
+  cacheDir: e2eStateDir ? path.join(e2eStateDir, 'vite') : undefined,
   define: {
     'globalThis.__ZPAN_APP_VERSION__': JSON.stringify(appVersion),
     'globalThis.__ZPAN_APP_COMMIT__': JSON.stringify(appCommit),
