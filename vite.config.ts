@@ -8,6 +8,7 @@ import { resolveAppCommit, resolveAppVersion } from './scripts/app-version.mjs'
 
 const appPort = Number(process.env.E2E_APP_PORT ?? 5185)
 const apiPort = Number(process.env.E2E_API_PORT ?? 8222)
+const e2eStateDir = process.env.E2E_STATE_DIR
 const nodeApiProxy = { target: `http://localhost:${apiPort}`, changeOrigin: false }
 const appVersion = resolveAppVersion()
 const appCommit = resolveAppCommit()
@@ -65,13 +66,18 @@ export default defineConfig(({ command, mode }) => ({
       ? []
       : [
           cloudflare({
-            persistState: process.env.E2E_STATE_DIR ? { path: process.env.E2E_STATE_DIR } : undefined,
+            persistState: e2eStateDir ? { path: e2eStateDir } : undefined,
             inspectorPort: process.env.E2E_RUNTIME === 'cf' ? false : undefined,
             // E2E dev servers run a test-only entry that trusts the fake Cloud's
             // signing key; builds always use the wrangler.toml entry.
             config: e2eWorkerVars
               ? (config) => ({
                   ...(command === 'serve' ? { main: './e2e/server/worker-entry.ts' } : {}),
+                  // Wrangler loads .dev.vars beside userConfigPath after applying vars.
+                  // Use the run's private directory for that lookup and keep the real Worker config.
+                  ...(command === 'serve' && e2eStateDir
+                    ? { userConfigPath: path.join(e2eStateDir, 'wrangler.toml') }
+                    : {}),
                   vars: { ...config.vars, ...e2eWorkerVars },
                 })
               : undefined,
