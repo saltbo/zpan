@@ -29,16 +29,9 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: cmd/go.mod
-          cache-dependency-path: cmd/go.sum
-      - name: Check formatting
-        run: |
-          files="$(gofmt -l .)"
-          if [ -n "$files" ]; then
-            echo "$files"
-            exit 1
-          fi
-      - name: Check go fix
-        run: go fix -diff ./...
+          cache-dependency-path: |
+            cmd/go.mod
+            cmd/go.sum
       - name: Install downloader engines
         run: sudo apt-get update && sudo apt-get install -y aria2 qbittorrent-nox
         working-directory: .
@@ -71,6 +64,17 @@ jobs:
       - run: pnpm lint:spec
       - run: pnpm typecheck
       - run: pnpm openapi:client:check
+      - name: Check Go formatting
+        working-directory: cmd
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "$files"
+            exit 1
+          fi
+      - name: Check go fix
+        working-directory: cmd
+        run: go fix -diff ./...
 
   tests-node:
     name: Tests / ${{ matrix.label }}
@@ -178,10 +182,6 @@ jobs:
     if: github.repository == 'saltbo/zpan'
     strategy:
       fail-fast: false
-      # Package proofs are independent but not latency-critical. Running one at
-      # a time prevents two image builds from competing with the test layers;
-      # warm builds still finish before the slowest test gate.
-      max-parallel: 1
       matrix:
         include:
           - label: Server image
@@ -285,25 +285,13 @@ jobs:
           fi
 
   e2e:
-    name: E2E / ${{ matrix.label }}
+    name: E2E / Cloudflare desktop (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: Cloudflare desktop (1/4)
-            shard: 1
-            artifact: cf-1
-          - label: Cloudflare desktop (2/4)
-            shard: 2
-            artifact: cf-2
-          - label: Cloudflare desktop (3/4)
-            shard: 3
-            artifact: cf-3
-          - label: Cloudflare desktop (4/4)
-            shard: 4
-            artifact: cf-4
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -318,11 +306,11 @@ jobs:
         run: |
           # A developer's Cloud URL must never override the E2E service.
           printf '%s\n' 'ZPAN_CLOUD_URL=http://127.0.0.1:0' > .dev.vars
-          E2E_RUNTIME=cf pnpm e2e --project=desktop --shard=${{ matrix.shard }}/4
+          E2E_RUNTIME=cf pnpm e2e --project=desktop --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@v6
         if: failure()
         with:
-          name: playwright-report-${{ matrix.artifact }}
+          name: playwright-report-cf-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

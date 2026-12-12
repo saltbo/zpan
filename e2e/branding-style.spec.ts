@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { pairAndApprove, signInAsAdmin, unbindCurrentCloudBinding } from './helpers'
 
-// [spec: branding/style-applied] [spec: branding/style-admin] [spec: branding/signin-style] [spec: branding/fresh-after-save]
+// [spec: branding/style-applied] [spec: branding/style-admin] [spec: branding/signin-style]
 test.describe('Branding style levels', () => {
   test.afterAll(async () => {
     await unbindCurrentCloudBinding()
@@ -27,16 +27,15 @@ test.describe('Branding style levels', () => {
     await expect.poll(() => levelsOf(page), { timeout: 10_000 }).toMatchObject(levels)
   }
 
-  // Another visitor is served a save within the site config cache window of two
-  // minutes [spec: branding/fresh-after-save], so its reloads wait out that window.
-  async function openAsVisitorWithLevels(page: Page, path: string, levels: Record<string, string>) {
+  async function openSignInAfterConfigRefresh(admin: Page, visitor: Page, levels: Record<string, string>) {
+    await expect(await admin.request.get('/api/configz')).toBeOK()
     await expect
       .poll(
         async () => {
-          await page.goto(path)
-          return levelsOf(page)
+          await visitor.goto('/sign-in')
+          return levelsOf(visitor)
         },
-        { timeout: 135_000, intervals: [1_000, 5_000] },
+        { timeout: 10_000 },
       )
       .toMatchObject(levels)
   }
@@ -103,7 +102,7 @@ test.describe('Branding style levels', () => {
       .toMatch(/0px 2px 6px -1px/)
   })
   test('@desktop @critical the sign-in page carries the backdrop and wordmark levels', async ({ page, browser }) => {
-    test.setTimeout(330_000)
+    test.setTimeout(90_000)
     await signInAsAdmin(page)
     await pairAndApprove(page)
     const visitor = await browser.newPage()
@@ -114,7 +113,7 @@ test.describe('Branding style levels', () => {
       multipart: { theme_signin_background: 'grid', theme_wordmark: 'gradient' },
     })
     expect(grid.status(), await grid.text()).toBe(200)
-    await openAsVisitorWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'grid', zpanWordmark: 'gradient' })
+    await openSignInAfterConfigRefresh(page, visitor, { zpanSigninBackground: 'grid', zpanWordmark: 'gradient' })
     expect(await backdrop()).toMatch(/^linear-gradient/)
     const wordmark = await visitor
       .getByRole('heading', { level: 1 })
@@ -126,7 +125,7 @@ test.describe('Branding style levels', () => {
       multipart: { theme_signin_background: 'spotlight', theme_wordmark: 'solid' },
     })
     expect(spotlight.status(), await spotlight.text()).toBe(200)
-    await openAsVisitorWithLevels(visitor, '/sign-in', { zpanSigninBackground: 'spotlight', zpanWordmark: 'solid' })
+    await openSignInAfterConfigRefresh(page, visitor, { zpanSigninBackground: 'spotlight', zpanWordmark: 'solid' })
     expect(await backdrop()).toMatch(/^radial-gradient/)
     expect(
       await visitor

@@ -66,6 +66,7 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI
     ? [
+        ['list'],
         ['github'],
         ['html', { open: 'never', outputFolder: `playwright-report/${artifactSuffix}` }],
         ['junit', { outputFile: `test-results/${artifactSuffix}/e2e-junit.xml` }],
