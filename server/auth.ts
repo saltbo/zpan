@@ -33,7 +33,13 @@ import {
 } from '../shared/api-key-templates'
 import { DEFAULT_ORG_QUOTA, DEFAULT_ORG_TRAFFIC_QUOTA, SignupMode } from '../shared/constants'
 import { BASE62_PATTERN, generateId, generateToken } from '../shared/ids'
-import { JWT_BEARER_GRANT_TYPE, OAUTH_SCOPES, TOKEN_EXCHANGE_GRANT_TYPE } from '../shared/oauth'
+import {
+  JWT_BEARER_GRANT_TYPE,
+  OAUTH_SCOPES,
+  OAUTH_STANDARD_SCOPES,
+  oauthApiAudience,
+  TOKEN_EXCHANGE_GRANT_TYPE,
+} from '../shared/oauth'
 import {
   BUILTIN_PROVIDER_IDS,
   OAUTH_PROVIDER_KEY_PATTERN,
@@ -52,6 +58,7 @@ import { createInviteRepo } from './adapters/repos/invite'
 import { createLicenseBindingRepo } from './adapters/repos/license-binding'
 import { createMemberCountRepo } from './adapters/repos/member-count'
 import { createNotificationRepo } from './adapters/repos/notification'
+import { createOAuthGateway } from './adapters/repos/oauth'
 import { createOrgRepo } from './adapters/repos/org'
 import { createSiteInvitationRepo } from './adapters/repos/site-invitations'
 import { initialStorageUsageProjectionQueries } from './adapters/repos/storage-usage-breakdown'
@@ -61,6 +68,7 @@ import { createBetterAuthLogSink, createJwksDecryptMonitor } from './auth/jwks-d
 import { handleOAuthClientRegistrationManagement } from './auth/oauth-client-registration-management'
 import { oauthPushedAuthorizationRequests } from './auth/oauth-par'
 import { createOAuthProviderOptions } from './auth/oauth-provider'
+import { withApiAuthorizationDefaults, withWorkspaceConsent } from './auth/oauth-request-defaults'
 import type { AuthSecretConfig } from './auth-secrets'
 import { createDeps } from './composition'
 import * as authSchema from './db/auth-schema'
@@ -337,6 +345,12 @@ async function recordOrganizationAuthAudit(
   )
 }
 
+/** The scopes a dynamic registration asked for, or the sign-in defaults when it asked for none. */
+function registeredClientScopes(body: Record<string, unknown> | undefined): string[] {
+  const requested = typeof body?.scope === 'string' ? body.scope.split(/\s+/).filter(Boolean) : []
+  return requested.length > 0 ? [...new Set(requested)] : [...OAUTH_STANDARD_SCOPES]
+}
+
 function recordValue(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
@@ -461,7 +475,8 @@ export async function createAuth(
   const systemOptionsRepo = createSystemOptionsRepo(db)
   const email = createEmailGateway(systemOptionsRepo)
   const providerConfigs = await loadProviderConfigs(rawDb)
-  const resourceAudience = baseURL ? `${new URL(baseURL).origin}/api` : undefined
+  const resourceAudience = baseURL ? oauthApiAudience(baseURL) : undefined
+  const oauthClients = createOAuthGateway()
   const oauthProviderOptions = createOAuthProviderOptions({ db, resourceAudience })
   const usesNativeWebDavRateLimit = Boolean(authPlatform.getBinding(WEBDAV_RATE_LIMITER_BINDING))
   const imageObjectsOfDeletingOrgs = new Map<string, StoredObjectRef[]>()
@@ -576,6 +591,35 @@ export async function createAuth(
           }
           return
         }
+        if (ctx.path === '/oauth2/authorize') {
+          const fromBody = ctx.method === 'POST' && ctx.body && typeof ctx.body === 'object'
+          const params = (fromBody ? ctx.body : ctx.query) as Record<string, unknown> | undefined
+          if (!params) return
+          const clientId = typeof params.client_id === 'string' ? params.client_id : null
+          const client = clientId ? await oauthClients.findClient(db, clientId) : null
+          // Better Auth fills a missing scope with the client's registered scopes, so judge the request by those.
+          const scoped = params.scope === undefined && client ? { ...params, scope: client.scopes.join(' ') } : params
+          const { params: resolved, consentRequired } = withWorkspaceConsent(
+            withApiAuthorizationDefaults(scoped, resourceAudience),
+            client?.grantTypes,
+          )
+          const redirectUri = typeof params.redirect_uri === 'string' ? params.redirect_uri : null
+          if (consentRequired) {
+            if (!redirectUri || !client?.redirectUris.includes(redirectUri)) {
+              throw new APIError('BAD_REQUEST', {
+                error: 'consent_required',
+                error_description: 'This application must show the consent page',
+              })
+            }
+            const callback = new URL(redirectUri)
+            callback.searchParams.set('error', 'consent_required')
+            callback.searchParams.set('error_description', 'This application must show the consent page')
+            if (typeof params.state === 'string') callback.searchParams.set('state', params.state)
+            callback.searchParams.set('iss', ctx.context.baseURL)
+            throw ctx.redirect(callback.toString())
+          }
+          return { context: fromBody ? { body: resolved } : { query: resolved } }
+        }
         if (ctx.path === '/oauth2/consent') {
           const body = ctx.body as Record<string, unknown> | undefined
           if (body?.scope !== undefined) {
@@ -634,6 +678,19 @@ export async function createAuth(
       // failed, so it skips anything that returned an APIError.
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.context.returned instanceof APIError) return
+        if (ctx.path === '/oauth2/register') {
+          // Better Auth stores every dynamic client with all allowed scopes; keep only what it registered for.
+          const returned = recordValue(ctx.context.returned)
+          const clientId = stringValue(returned?.client_id)
+          if (!returned || !clientId) return
+          const scopes = registeredClientScopes(ctx.body as Record<string, unknown> | undefined)
+          await db
+            .update(authSchema.oauthClient)
+            .set({ scopes: JSON.stringify(scopes) })
+            .where(eq(authSchema.oauthClient.clientId, clientId))
+          returned.scope = scopes.join(' ')
+          return
+        }
         if (ctx.path === '/device/token') {
           const accessToken = returnedAccessToken(ctx.context.returned)
           const returned = recordValue(ctx.context.returned)
@@ -812,7 +869,7 @@ export async function createAuth(
       // OAuth clients obtain tokens from /oauth2/token. Signing another JWT on
       // every session read is unused work and couples login to the JWKS secret.
       jwt({ disableSettingJwtHeader: true }),
-      oauthPushedAuthorizationRequests(oauthProviderOptions),
+      oauthPushedAuthorizationRequests(oauthProviderOptions, resourceAudience),
       oauthProvider(oauthProviderOptions),
       apiKey([
         {

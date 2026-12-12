@@ -1,3 +1,18 @@
+## v2.10.1 — 2026-12-07
+
+### Fixes
+- The Docker image keeps its database in `/data` by default, so a container
+  started without a database setting no longer exits at boot.
+- `zpan --version` and the downloader heartbeat report the release version and
+  commit instead of a hard-coded `0.1.0`.
+- Archive extraction reads ZIP entries by their central directory records, so
+  an archive containing a stored `.docx`, `.jar` or `.zip` extracts correctly.
+- Standard OAuth authorization-code clients can call the API with a plain
+  Bearer token.
+- Updated `ws` to 8.23.0 for GHSA-37g9-w4hg-h9qr.
+
+[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.10.1)
+
 ## v2.10.0 — 2026-12-01 · Media & Torrents
 
 ### Features

@@ -102,6 +102,7 @@ describe('OAuth gateway', () => {
         clientId: CLIENT_ID,
         userId,
         workspaceId: 'workspace-a',
+        issuedAt: new Date('2026-08-30T11:30:00.000Z'),
         now: new Date('2026-08-30T12:00:00.000Z'),
       }),
     ).resolves.toBe(true)
@@ -109,6 +110,7 @@ describe('OAuth gateway', () => {
       clientId: CLIENT_ID,
       userId,
       workspaceId: 'workspace-a',
+      issuedAt: new Date('2026-08-30T11:30:00.000Z'),
       now: new Date('2026-08-30T12:01:00.000Z'),
     })
 
@@ -124,6 +126,7 @@ describe('OAuth gateway', () => {
       clientId: CLIENT_ID,
       userId,
       workspaceId: 'workspace-a',
+      issuedAt: new Date('2026-08-30T11:30:00.000Z'),
       now: new Date('2026-08-30T12:06:00.000Z'),
     })
     rows = await db
@@ -138,9 +141,38 @@ describe('OAuth gateway', () => {
         clientId: CLIENT_ID,
         userId,
         workspaceId: 'workspace-missing',
+        issuedAt: new Date('2026-08-30T11:30:00.000Z'),
         now: new Date('2026-08-30T12:10:00.000Z'),
       }),
     ).resolves.toBe(false)
+  })
+
+  it('does not count a grant created after the token was issued', async () => {
+    const { db } = await createTestApp()
+    await insertClient(db, CLIENT_ID, 'FlareAuth')
+    const userId = 'oauth-user'
+    await insertUserAndOrg(db, userId, 'workspace-a')
+    await db.insert(authSchema.oauthConsent).values({
+      id: 'grant-a',
+      clientId: CLIENT_ID,
+      userId,
+      authorizationDetails: [{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'workspace-a' }],
+      scopes: JSON.stringify([AuthorizationScope.OBJECTS_READ]),
+      createdAt: new Date('2026-08-30T11:00:00.000Z'),
+      updatedAt: new Date('2026-08-30T11:00:00.000Z'),
+    })
+    const gateway = createOAuthGateway()
+    const usage = (issuedAt: string) =>
+      gateway.recordGrantUsage(db, {
+        clientId: CLIENT_ID,
+        userId,
+        workspaceId: 'workspace-a',
+        issuedAt: new Date(issuedAt),
+        now: new Date('2026-08-30T11:30:00.000Z'),
+      })
+
+    await expect(usage('2026-08-30T10:59:59.000Z')).resolves.toBe(false)
+    await expect(usage('2026-08-30T11:00:00.000Z')).resolves.toBe(true)
   })
 
   it('resolves only live account access tokens from enabled clients', async () => {

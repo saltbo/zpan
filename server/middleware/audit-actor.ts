@@ -15,7 +15,7 @@ export function auditActor(principal: AuthPrincipal | null): AuditActor {
     return {
       userId: principal.userId,
       actorType: 'oauth',
-      actorRef: principal.actorSubject,
+      actorRef: principal.actorSubject ?? principal.clientId,
       actorIssuer: principal.actorIssuer,
     }
   }

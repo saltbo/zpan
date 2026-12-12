@@ -1482,6 +1482,7 @@
   "settings.oauthApps.oauthAccessDurationValue": "Up to {{days}} days",
   "settings.oauthApps.oauthWorkspaceAccess": "Workspace access",
   "settings.oauthApps.oauthWorkspaceHelp": "Choose which workspaces this application may use.",
+  "settings.oauthApps.oauthWorkspaceHelpSingle": "Choose the one workspace this application may use. To connect another workspace, connect the application again.",
   "settings.oauthApps.oauthPermissions": "Permissions",
   "settings.oauthApps.permissionCount_one": "{{count}} permission",
   "settings.oauthApps.permissionCount_other": "{{count}} permissions",

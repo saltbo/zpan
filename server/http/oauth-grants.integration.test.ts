@@ -118,6 +118,7 @@ describe('OAuth grants API integration', () => {
       clientId: CLIENT_ID,
       clientName: CLIENT_NAME,
       clientOrigin: new URL(REDIRECT_URI).origin,
+      workspaceSelection: 'single',
       workspaces: [{ id: orgId, name: expect.any(String) }],
       requestedWorkspaceIds: [],
       scopes: [AuthorizationScope.OBJECTS_READ, AuthorizationScope.QUOTA_READ],

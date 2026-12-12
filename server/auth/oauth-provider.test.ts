@@ -12,15 +12,29 @@ import { createOAuthProviderOptions } from './oauth-provider'
 
 const db = {} as never
 
+const BROKER_GRANT_TYPES = ['authorization_code', 'refresh_token', JWT_BEARER_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE]
+
 function createOptions(input?: {
   canReadOrg?: (userId: string, orgId: string) => Promise<boolean>
   resourceAudience?: string
+  grantTypes?: string[]
 }) {
   return createOAuthProviderOptions({
     db,
     resourceAudience: input?.resourceAudience,
     orgs: {
       canReadOrg: input?.canReadOrg ?? vi.fn(async () => true),
+    },
+    clients: {
+      findClient: vi.fn(async (_db, clientId: string) => ({
+        clientId,
+        clientName: clientId,
+        disabled: false,
+        redirectUris: [],
+        responseTypes: ['code'],
+        scopes: [...OAUTH_SCOPES],
+        grantTypes: input?.grantTypes ?? ['authorization_code', 'refresh_token'],
+      })),
     },
   })
 }
@@ -43,12 +57,13 @@ describe('createOAuthProviderOptions', () => {
     expect(options.allowUnauthenticatedClientRegistration).toBe(true)
   })
 
-  it('accepts one or more explicit workspaces during consent', async () => {
-    const options = createOptions()
+  it('accepts one or more explicit workspaces during consent for a token-exchange client', async () => {
+    const options = createOptions({ grantTypes: BROKER_GRANT_TYPES })
     await expect(
       options.authorizationDetails?.validate?.({
         ctx: {} as never,
         phase: 'consent',
+        clientId: 'broker',
         details: [
           { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'org-1' },
           { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'org-2' },
@@ -57,6 +72,47 @@ describe('createOAuthProviderOptions', () => {
         user: { id: 'user-1' },
       } as never),
     ).resolves.toHaveLength(2)
+  })
+
+  it('accepts exactly one workspace during consent for an ordinary client [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const options = createOptions()
+    const consent = (identifiers: string[]) =>
+      options.authorizationDetails?.validate?.({
+        ctx: {} as never,
+        phase: 'consent',
+        clientId: 'web-app',
+        details: identifiers.map((identifier) => ({ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier })),
+        requested: [{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE }],
+        user: { id: 'user-1' },
+      } as never)
+    await expect(consent(['org-1'])).resolves.toHaveLength(1)
+    await expect(consent(['org-1', 'org-2'])).rejects.toMatchObject({
+      body: expect.objectContaining({
+        error: 'invalid_authorization_details',
+        error_description: 'This application can access exactly one workspace',
+      }),
+    })
+  })
+
+  it('lets a sign-in-only request through without workspace details [spec: oauth-server/sign-in-only-client]', async () => {
+    const options = createOptions()
+    await expect(
+      options.authorizationDetails?.validate?.({ ctx: {} as never, phase: 'request', details: [] } as never),
+    ).resolves.toEqual([])
+    await expect(
+      options.authorizationDetails?.validate?.({
+        ctx: {} as never,
+        phase: 'consent',
+        clientId: 'web-app',
+        details: [],
+        requested: [],
+        user: { id: 'user-1' },
+      } as never),
+    ).resolves.toEqual([])
+  })
+
+  it('keeps a 10 second refresh token reuse window for concurrent refreshes', () => {
+    expect(createOptions().refreshTokenReuseInterval).toBe(10)
   })
 
   it('rejects inaccessible workspaces during consent', async () => {
@@ -153,6 +209,23 @@ describe('createOAuthProviderOptions', () => {
         granted,
       }),
     ).toEqual([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: 'org-1' }])
+  })
+
+  it('adds a consented workspace to an ordinary client grant and replaces a broker grant [spec: oauth-server/standard-client-one-workspace]', async () => {
+    const workspace = (identifier: string) => ({ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier })
+    const previous = [workspace('org-1'), workspace('org-2')]
+    const granted = [workspace('org-2'), workspace('org-3')]
+
+    await expect(
+      createOptions().authorizationDetails?.persist?.({ clientId: 'client-1', previous, granted }),
+    ).resolves.toEqual([workspace('org-1'), workspace('org-2'), workspace('org-3')])
+    await expect(
+      createOptions({ grantTypes: BROKER_GRANT_TYPES }).authorizationDetails?.persist?.({
+        clientId: 'client-1',
+        previous,
+        granted,
+      }),
+    ).resolves.toEqual(granted)
   })
 
   it('does not encode workspace selection in custom claims', async () => {
