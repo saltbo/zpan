@@ -223,7 +223,6 @@ jobs:
           load: true
           tags: ${{ matrix.tag }}
           cache-from: type=gha,scope=${{ matrix.cache }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
       # Downloader engines and protocol behavior have their own live local job.
       # This smoke gate only needs to prove the current production server image boots.
       - name: Start server image
