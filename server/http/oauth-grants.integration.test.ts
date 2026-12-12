@@ -234,4 +234,22 @@ describe('OAuth grants API integration', () => {
     expect(revoke.status).toBe(404)
     await expect(revoke.json()).resolves.toMatchObject({ error: { message: 'OAuth grant not found' } })
   })
+
+  it('does not list a workspace grant missing its workspace as sign-in only', async () => {
+    const { app, db } = await createTestApp()
+    await insertClient(db)
+    const email = 'legacy-grant@example.com'
+    const headers = await authedHeaders(app, email)
+    const { userId } = await getUserAndPersonalOrg(db, email)
+    await db.insert(authSchema.oauthConsent).values({
+      id: 'LegacyGrant',
+      clientId: CLIENT_ID,
+      userId,
+      scopes: JSON.stringify(['openid', AuthorizationScope.OBJECTS_READ]),
+    })
+
+    const list = await app.request('/api/oauth-grants', { headers })
+    expect(list.status).toBe(200)
+    await expect(list.json()).resolves.toEqual({ items: [] })
+  })
 })

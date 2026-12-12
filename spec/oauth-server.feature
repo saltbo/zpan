@@ -57,6 +57,16 @@ Feature: OAuth server
     When the user approves it without choosing a workspace
     Then it receives an opaque access token that the API rejects
 
+  @oauth-server/revoke-sign-in-only-grant @api @ui
+  Scenario: A user can review and revoke a sign-in-only application
+    Given the user approved an application to sign them in
+    When the user opens OAuth Apps in Settings
+    Then the application is listed as sign-in only and names no workspace
+    When the user confirms revocation
+    Then the application is removed from the list and its access and refresh tokens stop working
+    And the user's other applications and other users' grants keep working
+    And other users can neither see nor revoke this grant
+
   @oauth-server/dpop-bound-client @api
   Scenario: An application registered for DPoP must use DPoP
     Given an application registered with DPoP-bound access tokens
