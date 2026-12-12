@@ -1,4 +1,5 @@
 import { type AuthorizationScope, isAuthorizationScope } from '@shared/authorization'
+import { OAUTH_STANDARD_SCOPES } from '@shared/oauth'
 import { parseWorkspaceAuthorizationDetails } from '@shared/schemas'
 import { and, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm'
 import { decodeJwt } from 'jose'
@@ -13,6 +14,7 @@ import { executeWriteTransaction } from '../../db/transaction'
 import type { OAuthClient, OAuthGateway } from '../../usecases/ports'
 
 const GRANT_USAGE_WRITE_INTERVAL_MS = 5 * 60 * 1000
+const standardScopes: ReadonlySet<string> = new Set(OAUTH_STANDARD_SCOPES)
 
 export function createOAuthGateway(): OAuthGateway {
   return {
@@ -168,7 +170,10 @@ export function createOAuthGateway(): OAuthGateway {
       return rows.flatMap((row) => {
         if (!row.userId) return []
         const workspaceIds = workspaceIdsFromAuthorizationDetails(row.authorizationDetails)
-        if (workspaceIds.length === 0) return []
+        const scopes = parseStringArray(row.scopes)
+        if (workspaceIds.length === 0 && (scopes.length === 0 || !scopes.every((scope) => standardScopes.has(scope)))) {
+          return []
+        }
         return [
           {
             id: row.id,
@@ -176,7 +181,7 @@ export function createOAuthGateway(): OAuthGateway {
             clientName: row.clientName || row.clientId,
             userId: row.userId,
             workspaceIds,
-            scopes: parseScopes(row.scopes),
+            scopes: scopes.filter(isAuthorizationScope),
             createdAt: toIso(row.createdAt),
             lastUsedAt: row.lastUsedAt ? toIso(row.lastUsedAt) : null,
           },

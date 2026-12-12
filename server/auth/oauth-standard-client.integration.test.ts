@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { AuthorizationScope } from '@shared/authorization'
 import { WORKSPACE_AUTHORIZATION_DETAIL_TYPE } from '@shared/oauth'
+import { oauthGrantListSchema } from '@shared/schemas'
 import { deriveDpopAth } from 'better-auth/oauth2'
 import { eq, sql } from 'drizzle-orm'
 import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose'
@@ -472,6 +473,60 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     expect(tokens.access_token.split('.')).toHaveLength(1)
     const list = await ctx.app.request(`${API}/objects`, { headers: bearer(tokens.access_token) })
     expect(list.status).toBe(401)
+  })
+
+  it('lists and revokes sign-in-only access for its owner [spec: oauth-server/revoke-sign-in-only-grant]', async () => {
+    const ctx = await createTestApp()
+    const { user, client: workspaceClient, tokens: workspaceTokens } = await connectStandardClient(ctx)
+    const otherUser = await signUpUser(ctx, 'other-sign-in-grant@example.com')
+    const scope = 'openid profile email offline_access'
+    const client = await register(ctx, { scope })
+    const signIn = async (cookie: string) => {
+      const { verifier, location } = await authorize(ctx, client, cookie, { scope })
+      const approval = await consent(ctx, cookie, location, [])
+      expect(approval.status).toBe(200)
+      return exchangeCode(ctx, client, ((await approval.json()) as { url: string }).url, verifier)
+    }
+    const tokens = await signIn(user.cookie)
+    const otherTokens = await signIn(otherUser.cookie)
+    const listGrants = async (cookie: string) => {
+      const response = await ctx.app.request(`${API}/oauth-grants`, { headers: { Cookie: cookie } })
+      expect(response.status).toBe(200)
+      return oauthGrantListSchema.parse(await response.json()).items
+    }
+    const userinfo = (token: string) => ctx.app.request(`${API}/auth/oauth2/userinfo`, { headers: bearer(token) })
+
+    const grants = await listGrants(user.cookie)
+    const grant = grants.find((item) => item.clientId === client.client_id)
+    const workspaceGrant = grants.find((item) => item.clientId === workspaceClient.client_id)
+    expect(grant).toMatchObject({ userId: user.userId, workspaces: [], scopes: [] })
+    expect(workspaceGrant).toMatchObject({ workspaces: [{ id: user.workspaceId }], scopes: API_SCOPES.split(' ') })
+    const otherGrants = await listGrants(otherUser.cookie)
+    expect(otherGrants).toEqual([expect.objectContaining({ clientId: client.client_id, userId: otherUser.userId })])
+    expect(otherGrants[0].id).not.toBe(grant!.id)
+
+    const revoke = (cookie: string) =>
+      ctx.app.request(`${API}/oauth-grants/${grant!.id}`, {
+        method: 'DELETE',
+        headers: { Cookie: cookie, Origin: ORIGIN },
+      })
+    expect((await revoke(otherUser.cookie)).status).toBe(404)
+    expect((await userinfo(tokens.access_token)).status).toBe(200)
+    expect((await revoke(user.cookie)).status).toBe(204)
+
+    expect(await listGrants(user.cookie)).toEqual([workspaceGrant])
+    expect(await listGrants(otherUser.cookie)).toEqual(otherGrants)
+    expect((await userinfo(tokens.access_token)).status).toBe(401)
+    expect(tokens.refresh_token).toBeTruthy()
+    const revokedRefresh = await refresh(ctx, client, tokens.refresh_token!)
+    expect(revokedRefresh.status).toBe(400)
+    await expect(revokedRefresh.json()).resolves.toMatchObject({ error: 'invalid_grant' })
+    expect((await userinfo(otherTokens.access_token)).status).toBe(200)
+    expect((await refresh(ctx, client, otherTokens.refresh_token!)).status).toBe(200)
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(workspaceTokens.access_token) })).status).toBe(
+      200,
+    )
+    expect((await refresh(ctx, workspaceClient, workspaceTokens.refresh_token!)).status).toBe(200)
   })
 
   it('still requires DPoP from a client registered with DPoP-bound tokens [spec: oauth-server/dpop-bound-client]', async () => {
