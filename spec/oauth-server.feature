@@ -34,6 +34,14 @@ Feature: OAuth server
     Then its next API request is rejected
     And the token stays rejected after the user connects the application to the same workspace again
 
+  @oauth-server/revoke-pending-codes @api
+  Scenario: Revocation invalidates an application's pending authorization codes
+    Given an approved application has pending authorization codes for a user
+    When the user revokes that application's access
+    Then those codes become invalid and stay invalid if the user approves the application again
+    And pending codes for other applications or users remain valid
+    And the application can receive new codes after the user approves it again
+
   @oauth-server/standard-client-one-workspace @api @ui
   Scenario: An ordinary application is granted exactly one workspace
     Given an application without the token-exchange grant asks for API access
