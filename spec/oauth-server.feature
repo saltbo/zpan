@@ -81,3 +81,11 @@ Feature: OAuth server
     When it presents its access token as a plain Bearer token
     Then the API rejects it
     And the same token with a DPoP proof is accepted
+
+  @oauth-server/immutable-client-grant-types @api
+  Scenario: A registered application cannot change its grant types
+    Given an Agent broker registered with the token-exchange grant and approved for several workspaces
+    When the broker updates its registration to drop the token-exchange grant
+    Then the update is rejected as invalid client metadata
+    And the broker's own access tokens without an Agent are still rejected by the API
+    And updating other metadata while keeping the same grant types still succeeds
