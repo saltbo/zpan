@@ -83,7 +83,13 @@ async function register(ctx: TestCtx, metadata: Record<string, unknown>) {
       ...metadata,
     }),
   })
-  const body = (await response.json()) as { client_id: string; client_secret: string; scope: string }
+  const body = (await response.json()) as {
+    client_id: string
+    client_secret: string
+    scope: string
+    registration_access_token: string
+    registration_client_uri: string
+  }
   expect(response.status, JSON.stringify(body)).toBe(201)
   return {
     ...body,
@@ -529,6 +535,172 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
 
     const response = await ctx.app.request(`${API}/objects`, { headers: bearer(subject.access_token) })
     expect(response.status).toBe(401)
+  })
+
+  it('refuses RFC 7592 updates that change grant_types so a broker cannot drop token exchange to call /api without an actor [spec: oauth-server/immutable-client-grant-types]', async () => {
+    const ctx = await createTestApp()
+    serveJwks(ctx)
+    const user = await signUpUser(ctx, 'broker-downgrade@example.com')
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Broker Downgrade Team')
+    const brokerGrants = [
+      'authorization_code',
+      'refresh_token',
+      'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      'urn:ietf:params:oauth:grant-type:token-exchange',
+    ]
+    const client = await register(ctx, {
+      client_name: 'Broker Client',
+      scope: `openid offline_access ${API_SCOPES}`,
+      grant_types: brokerGrants,
+      jwks_uri: 'https://client.example.com/jwks',
+    })
+    const { verifier, location } = await authorize(ctx, client, user.cookie, {
+      scope: `openid offline_access ${API_SCOPES}`,
+      resource: API,
+      authorization_details: JSON.stringify([{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE }]),
+    })
+    const consented = await consent(ctx, user.cookie, location, [user.workspaceId, team])
+    expect(consented.status).toBe(200)
+    const subject = await exchangeCode(ctx, client, ((await consented.json()) as { url: string }).url, verifier)
+    expect(decodeJwt(subject.access_token).act).toBeUndefined()
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(subject.access_token) })).status).toBe(401)
+
+    const managementAuth = {
+      Authorization: `Bearer ${client.registration_access_token}`,
+      'Content-Type': 'application/json',
+    }
+    const baseUpdate = {
+      client_id: client.client_id,
+      client_secret: client.client_secret,
+      client_name: 'Broker Client',
+      redirect_uris: [REDIRECT_URI],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'client_secret_basic',
+      scope: `openid offline_access ${API_SCOPES}`,
+      jwks_uri: 'https://client.example.com/jwks',
+    }
+
+    // Attempt to drop token-exchange and jwt-bearer to become an ordinary client.
+    const dropGrant = await ctx.app.request(client.registration_client_uri, {
+      method: 'PUT',
+      headers: managementAuth,
+      body: JSON.stringify({
+        ...baseUpdate,
+        grant_types: ['authorization_code', 'refresh_token'],
+      }),
+    })
+    expect(dropGrant.status).toBe(400)
+    await expect(dropGrant.json()).resolves.toMatchObject({ error: 'invalid_client_metadata' })
+
+    // Omitting grant_types defaults to ['authorization_code'], which also changes a broker's grant_types.
+    const omitGrant = await ctx.app.request(client.registration_client_uri, {
+      method: 'PUT',
+      headers: managementAuth,
+      body: JSON.stringify(baseUpdate),
+    })
+    expect(omitGrant.status).toBe(400)
+    await expect(omitGrant.json()).resolves.toMatchObject({ error: 'invalid_client_metadata' })
+
+    // Re-authorizing with an explicit workspace from the existing consent must still produce a broker token refused at /api without act.
+    const reauth = await authorize(ctx, client, user.cookie, {
+      scope: `openid offline_access ${API_SCOPES}`,
+      resource: API,
+      authorization_details: workspaceDetails(user.workspaceId),
+    })
+    const callbackUrl = reauth.location.startsWith('/oauth/consent?')
+      ? ((await (await consent(ctx, user.cookie, reauth.location, [user.workspaceId])).json()) as { url: string }).url
+      : reauth.location
+    const reissued = await exchangeCode(ctx, client, callbackUrl, reauth.verifier)
+    expect(decodeJwt(reissued.access_token).act).toBeUndefined()
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(reissued.access_token) })).status).toBe(401)
+
+    // Keeping the same grant_types set (even in a different order) still allows updating other metadata.
+    const keepGrants = await ctx.app.request(client.registration_client_uri, {
+      method: 'PUT',
+      headers: managementAuth,
+      body: JSON.stringify({
+        ...baseUpdate,
+        client_name: 'Broker Client Renamed',
+        grant_types: [...brokerGrants].reverse(),
+      }),
+    })
+    expect(keepGrants.status, await keepGrants.clone().text()).toBe(200)
+    await expect(keepGrants.json()).resolves.toMatchObject({
+      client_name: 'Broker Client Renamed',
+      grant_types: expect.arrayContaining(brokerGrants),
+    })
+  })
+
+  it('refuses RFC 7592 updates that add or remove grant_types on an ordinary client, while allowing omitted defaults', async () => {
+    const ctx = await createTestApp()
+    const client = await register(ctx, {
+      client_name: 'Ordinary App',
+      scope: `openid offline_access ${API_SCOPES}`,
+    })
+    const authHeaders = {
+      Authorization: `Bearer ${client.registration_access_token}`,
+      'Content-Type': 'application/json',
+    }
+    const base = {
+      client_id: client.client_id,
+      client_secret: client.client_secret,
+      client_name: 'Ordinary App',
+      redirect_uris: [REDIRECT_URI],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'client_secret_basic',
+      scope: `openid offline_access ${API_SCOPES}`,
+    }
+
+    const escalate = await ctx.app.request(client.registration_client_uri, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({
+        ...base,
+        grant_types: [
+          'authorization_code',
+          'refresh_token',
+          'urn:ietf:params:oauth:grant-type:jwt-bearer',
+          'urn:ietf:params:oauth:grant-type:token-exchange',
+        ],
+      }),
+    })
+    expect(escalate.status).toBe(400)
+    await expect(escalate.json()).resolves.toMatchObject({ error: 'invalid_client_metadata' })
+
+    const dropRefresh = await ctx.app.request(client.registration_client_uri, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ ...base, grant_types: ['authorization_code'] }),
+    })
+    expect(dropRefresh.status).toBe(400)
+    await expect(dropRefresh.json()).resolves.toMatchObject({ error: 'invalid_client_metadata' })
+
+    const codeOnly = await register(ctx, {
+      client_name: 'Code Only App',
+      grant_types: ['authorization_code'],
+      scope: `openid ${API_SCOPES}`,
+    })
+    const omittedDefault = await ctx.app.request(codeOnly.registration_client_uri, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${codeOnly.registration_access_token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_id: codeOnly.client_id,
+        client_secret: codeOnly.client_secret,
+        client_name: 'Code Only App v2',
+        redirect_uris: [REDIRECT_URI],
+        response_types: ['code'],
+        token_endpoint_auth_method: 'client_secret_basic',
+        scope: `openid ${API_SCOPES}`,
+      }),
+    })
+    expect(omittedDefault.status, await omittedDefault.clone().text()).toBe(200)
+    await expect(omittedDefault.json()).resolves.toMatchObject({
+      client_name: 'Code Only App v2',
+      grant_types: ['authorization_code'],
+    })
   })
 
   it('keeps an opaque token without API access for a sign-in-only client [spec: oauth-server/sign-in-only-client]', async () => {
