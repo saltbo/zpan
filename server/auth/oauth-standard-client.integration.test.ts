@@ -365,6 +365,83 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     ])
   })
 
+  describe('reuse of a spent refresh token', () => {
+    async function connectTwoWorkspaces(ctx: TestCtx) {
+      await insertStorage(ctx)
+      const { user, client, tokens: first } = await connectStandardClient(ctx)
+      const team = await createTeamWorkspace(ctx, user.cookie, 'Other Connection')
+      const scope = `openid offline_access ${API_SCOPES}`
+      const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+      const consented = await consent(ctx, user.cookie, location, [team])
+      const second = await exchangeCode(ctx, client, ((await consented.json()) as { url: string }).url, verifier)
+      return { client, first, second }
+    }
+
+    async function rotate(ctx: TestCtx, client: Client, refreshToken: string) {
+      const response = await refresh(ctx, client, refreshToken)
+      const body = (await response.json()) as TokenResponse
+      expect(response.status, JSON.stringify(body)).toBe(200)
+      return body
+    }
+
+    function passReuseWindow() {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11_000 })
+    }
+
+    async function expectRefreshRejected(ctx: TestCtx, client: Client, refreshToken: string) {
+      const response = await refresh(ctx, client, refreshToken)
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({ error: 'invalid_grant' })
+    }
+
+    async function expectConnectionWorks(ctx: TestCtx, client: Client, refreshToken: string) {
+      const refreshed = await rotate(ctx, client, refreshToken)
+      const list = await ctx.app.request(`${API}/objects`, { headers: bearer(refreshed.access_token) })
+      expect(list.status, await list.clone().text()).toBe(200)
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('revokes only the connection that refreshed with it [spec: oauth-server/refresh-reuse-revokes-one-connection]', async () => {
+      const ctx = await createTestApp()
+      const { client, first, second } = await connectTwoWorkspaces(ctx)
+      const current = await rotate(ctx, client, first.refresh_token!)
+      passReuseWindow()
+
+      await expectRefreshRejected(ctx, client, first.refresh_token!)
+      await expectRefreshRejected(ctx, client, current.refresh_token!)
+      await expectConnectionWorks(ctx, client, second.refresh_token!)
+    })
+
+    it('revokes only the connection that presented it for revocation [spec: oauth-server/refresh-reuse-revokes-one-connection]', async () => {
+      const ctx = await createTestApp()
+      const { client, first, second } = await connectTwoWorkspaces(ctx)
+      const current = await rotate(ctx, client, first.refresh_token!)
+      passReuseWindow()
+
+      const revoked = await ctx.app.request(`${ORIGIN}/api/auth/oauth2/revoke`, {
+        method: 'POST',
+        headers: { Authorization: client.basic, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token: first.refresh_token!, token_type_hint: 'refresh_token' }).toString(),
+      })
+      expect(revoked.status).toBe(200)
+      await expectRefreshRejected(ctx, client, current.refresh_token!)
+      await expectConnectionWorks(ctx, client, second.refresh_token!)
+    })
+
+    it('still revokes a single connection that refreshed with it [spec: oauth-server/refresh-reuse-revokes-one-connection]', async () => {
+      const ctx = await createTestApp()
+      const { client, tokens } = await connectStandardClient(ctx)
+      const current = await rotate(ctx, client, tokens.refresh_token!)
+      passReuseWindow()
+
+      await expectRefreshRejected(ctx, client, tokens.refresh_token!)
+      await expectRefreshRejected(ctx, client, current.refresh_token!)
+    })
+  })
+
   it('never skips the consent page for an ordinary client, so scopes granted for one workspace stay there [spec: oauth-server/standard-client-one-workspace]', async () => {
     const ctx = await createTestApp()
     const readOnly = `openid offline_access ${AuthorizationScope.OBJECTS_READ}`

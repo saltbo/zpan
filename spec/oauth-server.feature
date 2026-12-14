@@ -43,6 +43,14 @@ Feature: OAuth server
     And every authorization from the application shows the consent page, where the user picks a workspace
     And every connection the user approved keeps working, one per workspace
 
+  @oauth-server/refresh-reuse-revokes-one-connection @api
+  Scenario: Reusing a refresh token on one connection disconnects only that connection
+    Given an ordinary application is connected to two of the user's workspaces
+    When one connection sends a refresh token it exchanged more than 10 seconds earlier, to refresh or to revoke it
+    Then that connection's refresh tokens stop working
+    And the application's connection to the other workspace keeps refreshing and calling the API
+    And an application with a single connection still loses that connection when it reuses a spent refresh token
+
   @oauth-server/broker-multi-workspace @api
   Scenario: An Agent broker can be granted several workspaces
     Given an application registered with the token-exchange grant asks for API access
