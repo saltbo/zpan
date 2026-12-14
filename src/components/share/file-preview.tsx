@@ -1,8 +1,8 @@
 import type { ShareView } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
-import { File } from 'lucide-react'
+import { AlertCircle, File } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { LoadErrorAlert } from '@/components/errors/load-error-alert'
+import { loadErrorMessage } from '@/components/errors/load-error-alert'
 import { FilePreviewContent, type PreviewFile } from '@/components/preview/file-preview-content'
 import { buildShareObjectUrl, resolveSharePreviewUrl } from '@/lib/api'
 import { getPreviewType } from '@/lib/file-types'
@@ -46,8 +46,11 @@ export function FilePreview({ token, share }: FilePreviewProps) {
     body = <p className="p-4 text-center text-muted-foreground">{t('common.loading')}</p>
   } else if (previewable && grant.isError) {
     body = (
-      <div className="p-4">
-        <LoadErrorAlert error={grant.error} onRetry={() => grant.refetch()} retrying={grant.isFetching} />
+      <div className="flex h-full min-h-64 flex-col items-center justify-center gap-3 p-8 text-center">
+        <AlertCircle className="size-8 text-muted-foreground" aria-hidden="true" />
+        <p className="max-w-sm text-sm text-muted-foreground">
+          {loadErrorMessage(grant.error, t('preview.loadError'))}
+        </p>
       </div>
     )
   }
