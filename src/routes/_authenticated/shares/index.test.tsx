@@ -238,3 +238,46 @@ describe('authenticated Shares while a new filter loads', () => {
     expect(screen.queryByTestId('shares-toolbar')).toBeNull()
   })
 })
+
+describe('authenticated Shares status filter', () => {
+  afterEach(() => {
+    router.search = { status: 'all', box: 'sent' }
+  })
+
+  it('shows an exhausted share as Limit reached and filters it apart from active shares [spec: shares/exhausted-status]', async () => {
+    const active = share({
+      token: 'active-token',
+      downloads: 0,
+      downloadLimit: 2,
+      matter: { name: 'Active.pdf', type: 'application/pdf', dirtype: 0 },
+    })
+    const exhausted = share({
+      token: 'exhausted-token',
+      downloads: 1,
+      downloadLimit: 1,
+      matter: { name: 'Exhausted.pdf', type: 'application/pdf', dirtype: 0 },
+    })
+    vi.mocked(listShares).mockResolvedValue({ items: [active, exhausted], nextPageToken: null })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page = () => (
+      <QueryClientProvider client={queryClient}>
+        <SharesPage />
+      </QueryClientProvider>
+    )
+    const view = render(page())
+
+    const exhaustedRow = (await screen.findByText('Exhausted.pdf')).closest('tr')
+    expect(exhaustedRow?.textContent).toContain('shares.statusExhausted')
+    expect(exhaustedRow?.textContent).not.toContain('shares.statusActive')
+
+    router.search = { status: 'active', box: 'sent' }
+    view.rerender(page())
+    await waitFor(() => expect(screen.queryByText('Exhausted.pdf')).toBeNull())
+    expect(screen.getByText('Active.pdf')).toBeTruthy()
+
+    router.search = { status: 'exhausted', box: 'sent' }
+    view.rerender(page())
+    await waitFor(() => expect(screen.queryByText('Active.pdf')).toBeNull())
+    expect(screen.getByText('Exhausted.pdf')).toBeTruthy()
+  })
+})
