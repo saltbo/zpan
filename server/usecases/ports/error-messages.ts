@@ -155,6 +155,8 @@ export const ZH_ERROR_MESSAGES = {
   'Share target has been deleted': '分享的文件已被删除',
   'File no longer available': '文件已不可用',
   'Download limit exceeded': '已超过下载次数上限',
+  'Preview limit reached. Download the file to view it.': '预览次数已达上限，请下载文件查看。',
+  'Invalid purpose': '无效的用途参数',
   'Not a folder share': '不是文件夹分享',
   'Authentication required for password-protected share': '访问受密码保护的分享需要验证',
   'Invalid password': '密码错误',

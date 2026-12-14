@@ -158,6 +158,57 @@ describe('[CF] incrementDownloadsAtomic — race conditions on D1', () => {
   })
 })
 
+describe('[CF] incrementPreviewsAtomic on D1', () => {
+  it('caps previews at the allowance per download under concurrent calls', async () => {
+    const db = buildDb()
+    const orgId = generateId()
+    const matter = await seedMatter(db, orgId)
+    const repo = createShareRepo(db)
+    const share = await createShare(db, {
+      matterId: matter.id,
+      orgId,
+      creatorId: 'cf-user-p1',
+      kind: 'landing',
+      downloadLimit: 2,
+    })
+
+    const results = await Promise.all(Array.from({ length: 30 }, () => repo.incrementPreviewsAtomic(share.id, 10)))
+
+    expect(results.filter(Boolean)).toHaveLength(20)
+    expect((await repo.incrementDownloadsAtomic(share.id)).ok).toBe(true)
+  })
+
+  it('serves no preview once the downloads are used up', async () => {
+    const db = buildDb()
+    const orgId = generateId()
+    const matter = await seedMatter(db, orgId)
+    const repo = createShareRepo(db)
+    const share = await createShare(db, {
+      matterId: matter.id,
+      orgId,
+      creatorId: 'cf-user-p2',
+      kind: 'landing',
+      downloadLimit: 1,
+    })
+    expect(await repo.incrementPreviewsAtomic(share.id, 10)).toBe(true)
+    expect((await repo.incrementDownloadsAtomic(share.id)).ok).toBe(true)
+
+    expect(await repo.incrementPreviewsAtomic(share.id, 10)).toBe(false)
+  })
+
+  it('does not cap previews of a share without a download limit', async () => {
+    const db = buildDb()
+    const orgId = generateId()
+    const matter = await seedMatter(db, orgId)
+    const repo = createShareRepo(db)
+    const share = await createShare(db, { matterId: matter.id, orgId, creatorId: 'cf-user-p3', kind: 'landing' })
+
+    const results = await Promise.all(Array.from({ length: 15 }, () => repo.incrementPreviewsAtomic(share.id, 1)))
+
+    expect(results.every(Boolean)).toBe(true)
+  })
+})
+
 // ─── revokeByMatter on D1 ────────────────────────────────────────────────────
 
 describe('[CF] revokeByMatter on D1', () => {

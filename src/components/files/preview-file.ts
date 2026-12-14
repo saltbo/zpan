@@ -1,6 +1,6 @@
 import { DirType } from '@shared/constants'
 import type { StorageObject } from '@shared/types'
-import type { PreviewFile } from '@/components/preview/file-preview-content'
+import { type PreviewFile, previewSource } from '@/components/preview/file-preview-content'
 import { getObject } from '@/lib/api'
 import { getPreviewType } from '@/lib/file-types'
 import type { SidecarSubtitle } from '@/lib/subtitles'
@@ -65,7 +65,7 @@ export async function resolveSidecarSubtitles(search: SidecarSearch): Promise<Si
       console.error(`Failed to resolve subtitle ${name}`, result.reason)
       return []
     }
-    return result.value ? [{ name, url: result.value.downloadUrl, format, tag }] : []
+    return result.value ? [{ name, url: previewSource(result.value), format, tag }] : []
   })
 }
 

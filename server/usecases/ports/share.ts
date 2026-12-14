@@ -78,6 +78,11 @@ export interface ShareRepo {
   hasDownloadsAvailable(shareId: string): Promise<boolean>
   incrementDownloadsAtomic(shareId: string): Promise<{ ok: boolean; downloads: number }>
   decrementDownloads(shareId: string): Promise<void>
+  // Reserves one inline preview of a landing share. Refused once the share is
+  // inactive, expired or out of downloads, or once a share with a download limit
+  // has served `previewsPerDownload` previews for each download it allows.
+  incrementPreviewsAtomic(shareId: string, previewsPerDownload: number): Promise<boolean>
+  decrementPreviews(shareId: string): Promise<void>
   listRecipientUserIds(shareId: string): Promise<string[]>
   revokeByMatter(matterId: string): Promise<void>
   revokeByToken(token: string, creatorId: string): Promise<boolean>

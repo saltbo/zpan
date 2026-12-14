@@ -165,6 +165,36 @@ export function createShareRepo(db: Database): ShareRepo {
         .where(eq(shares.id, shareId))
     },
 
+    async incrementPreviewsAtomic(shareId: string, previewsPerDownload: number): Promise<boolean> {
+      const nowSecs = Math.floor(Date.now() / 1000)
+      const result = await db
+        .update(shares)
+        .set({ previews: sql`${shares.previews} + 1` })
+        .where(
+          and(
+            eq(shares.id, shareId),
+            eq(shares.status, 'active'),
+            or(
+              isNull(shares.downloadLimit),
+              and(
+                sql`${shares.downloads} < ${shares.downloadLimit}`,
+                sql`${shares.previews} < ${shares.downloadLimit} * ${previewsPerDownload}`,
+              ),
+            ),
+            or(isNull(shares.expiresAt), sql`${shares.expiresAt} > ${nowSecs}`),
+          ),
+        )
+        .returning({ previews: shares.previews })
+      return result.length === 1
+    },
+
+    async decrementPreviews(shareId: string): Promise<void> {
+      await db
+        .update(shares)
+        .set({ previews: sql`CASE WHEN ${shares.previews} > 0 THEN ${shares.previews} - 1 ELSE 0 END` })
+        .where(eq(shares.id, shareId))
+    },
+
     async listRecipientUserIds(shareId: string): Promise<string[]> {
       const rows = await db
         .select({ userId: shareRecipients.recipientUserId })

@@ -9,10 +9,10 @@ import { useTranslation } from 'react-i18next'
 import { MarkdownContent } from '@/components/announcements/markdown-content'
 import { FileManager } from '@/components/files/file-manager'
 import { Button } from '@/components/ui/button'
-import { ApiError, buildShareObjectUrl, getShareReadme, listShareObjects } from '@/lib/api'
+import { ApiError, buildShareObjectUrl, getShareReadme, listShareObjects, resolveSharePreviewUrl } from '@/lib/api'
 import { useSession } from '@/lib/auth-client'
 import { formatSize } from '@/lib/format'
-import { FilePreview } from './file-preview'
+import { FilePreview, isPreviewable } from './file-preview'
 import { SaveToDriveDialog } from './save-to-drive-dialog'
 
 interface ShareLandingProps {
@@ -230,6 +230,9 @@ export function ShareLanding({ token, share, onPasswordRequired }: ShareLandingP
                       type: item.type,
                       size: item.size,
                       downloadUrl: buildShareObjectUrl(token, item.id),
+                      previewUrl: isPreviewable(item.name, item.type)
+                        ? await resolveSharePreviewUrl(token, item.id)
+                        : undefined,
                     }
                   : null,
               download: async (item) => {

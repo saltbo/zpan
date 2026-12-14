@@ -27,6 +27,7 @@ import {
   downloadShareObject,
   listShareObjects,
   listShares,
+  PREVIEWS_PER_DOWNLOAD,
   readShareReadme,
   revokeShare,
   type ShareDeps,
@@ -139,6 +140,8 @@ function makeShareRepo(over: Partial<ShareRepo> = {}): ShareRepo {
     hasDownloadsAvailable: async () => true,
     incrementDownloadsAtomic: async () => ({ ok: true, downloads: 3 }),
     decrementDownloads: async () => {},
+    incrementPreviewsAtomic: async () => true,
+    decrementPreviews: async () => {},
     revokeByToken: async () => true,
     listForApi: async () => ({ items: [], nextBoundary: null }),
     listReceivedForApi: async () => ({ items: [], nextBoundary: null }),
@@ -171,6 +174,7 @@ function makeDeps(
   const record = vi.fn(async () => {})
   const incrementViews = vi.fn(async () => {})
   const decrementDownloads = vi.fn(async () => {})
+  const decrementPreviews = vi.fn(async () => {})
   const refundTraffic = vi.fn(async () => {})
   const presignDownload = vi.fn(async () => PRESIGNED_URL)
   // dispatchShareCreated now lives in this module, so its call cannot be mocked
@@ -181,7 +185,7 @@ function makeDeps(
   const isEmailConfigured = vi.fn(async () => true)
 
   const deps = {
-    share: makeShareRepo({ incrementViews, decrementDownloads, ...over.share }),
+    share: makeShareRepo({ incrementViews, decrementDownloads, decrementPreviews, ...over.share }),
     matter: { list: async () => emptyMatterList, ...over.matter } as MatterRepo,
     storages: { get: async () => sampleStorage, ...over.storages } as StorageRepo,
     s3: { presignDownload, ...over.s3 } as S3Gateway,
@@ -203,6 +207,7 @@ function makeDeps(
     record,
     incrementViews,
     decrementDownloads,
+    decrementPreviews,
     refundTraffic,
     presignDownload,
     createNotification,
@@ -648,6 +653,7 @@ describe('readShareReadme', () => {
 describe('downloadShareObject', () => {
   const baseParams = {
     token: 'sk_token1',
+    purpose: 'download' as const,
     matterId: 'm-1',
     viewerId: null as string | null,
     accessCookie: 'ok' as string | undefined,
@@ -662,7 +668,7 @@ describe('downloadShareObject', () => {
       url: PRESIGNED_URL,
       receipt: { orgId: 'o-1', shareId: 's-1', matterId: 'm-1', bytes: 1024 },
     })
-    expect(presignDownload).toHaveBeenCalledWith(sampleStorage, 'some/key.bin', 'file.bin', expect.any(Number))
+    expect(presignDownload).toHaveBeenCalledWith(sampleStorage, 'some/key.bin', 'file.bin', 300)
   })
 
   it('passes cloudBaseUrl, source landing_share/sourceId, and a decrement onRejected to the meter', async () => {
@@ -827,6 +833,70 @@ describe('downloadShareObject', () => {
     await expect(downloadShareObject(deps, baseParams)).rejects.toThrow('sign failed')
     expect(refundTraffic).toHaveBeenCalledWith('o-1', 1024)
     expect(decrementDownloads).toHaveBeenCalledWith('s-1')
+  })
+
+  describe('preview', () => {
+    const previewParams = { ...baseParams, purpose: 'preview' as const }
+
+    it('reserves a preview instead of a download', async () => {
+      const incrementDownloadsAtomic = vi.fn(async () => ({ ok: true, downloads: 1 }))
+      const incrementPreviewsAtomic = vi.fn(async () => true)
+      const { deps, presignDownload } = makeDeps({ share: { incrementDownloadsAtomic, incrementPreviewsAtomic } })
+      const out = await downloadShareObject(deps, previewParams)
+      expect(out).toMatchObject({ ok: true, url: PRESIGNED_URL, receipt: { purpose: 'preview' } })
+      expect(incrementPreviewsAtomic).toHaveBeenCalledWith('s-1', PREVIEWS_PER_DOWNLOAD)
+      expect(presignDownload).toHaveBeenCalledWith(sampleStorage, 'some/key.bin', 'file.bin', 3600)
+      expect(incrementDownloadsAtomic).not.toHaveBeenCalled()
+    })
+
+    it('refuses a preview once the share is out of downloads, reserving nothing', async () => {
+      const incrementPreviewsAtomic = vi.fn(async () => true)
+      const { deps, presignDownload } = makeDeps({
+        share: { hasDownloadsAvailable: async () => false, incrementPreviewsAtomic },
+      })
+      expectError(await downloadShareObject(deps, previewParams), 410, undefined, 'Download limit exceeded')
+      expect(incrementPreviewsAtomic).not.toHaveBeenCalled()
+      expect(presignDownload).not.toHaveBeenCalled()
+    })
+
+    it('refuses a preview past the allowance without metering', async () => {
+      const { deps, presignDownload } = makeDeps({ share: { incrementPreviewsAtomic: async () => false } })
+      expectError(
+        await downloadShareObject(deps, previewParams),
+        429,
+        'PREVIEW_LIMIT_REACHED',
+        'Preview limit reached. Download the file to view it.',
+      )
+      expect(meter).not.toHaveBeenCalled()
+      expect(presignDownload).not.toHaveBeenCalled()
+    })
+
+    it('releases the preview, not a download, when metering rejects', async () => {
+      const { deps, decrementPreviews, decrementDownloads } = makeDeps()
+      await downloadShareObject(deps, previewParams)
+      await meter.mock.calls[0][1].onRejected!()
+      expect(decrementPreviews).toHaveBeenCalledWith('s-1')
+      expect(decrementDownloads).not.toHaveBeenCalled()
+    })
+
+    it('refunds traffic and the preview when presign fails', async () => {
+      const presignDownload = vi.fn(async () => {
+        throw new Error('sign failed')
+      })
+      const { deps, refundTraffic, decrementPreviews, decrementDownloads } = makeDeps({ s3: { presignDownload } })
+      await expect(downloadShareObject(deps, previewParams)).rejects.toThrow('sign failed')
+      expect(refundTraffic).toHaveBeenCalledWith('o-1', 1024)
+      expect(decrementPreviews).toHaveBeenCalledWith('s-1')
+      expect(decrementDownloads).not.toHaveBeenCalled()
+    })
+
+    it('refunds traffic and the preview when confirming the traffic fails', async () => {
+      confirmDownload.mockRejectedValueOnce(new Error('confirm failed'))
+      const { deps, refundTraffic, decrementPreviews } = makeDeps()
+      await expect(downloadShareObject(deps, previewParams)).rejects.toThrow('confirm failed')
+      expect(refundTraffic).toHaveBeenCalledWith('o-1', 1024)
+      expect(decrementPreviews).toHaveBeenCalledWith('s-1')
+    })
   })
 
   it('meters bytes=0 when the matter has no size', async () => {
