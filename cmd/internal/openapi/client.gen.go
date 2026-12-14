@@ -12448,6 +12448,9 @@ type ClientInterface interface {
 	// RevokeOAuthGrant request
 	RevokeOAuthGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteOAuthGrantWorkspace request
+	DeleteOAuthGrantWorkspace(ctx context.Context, grantId string, workspaceId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListObjects request
 	ListObjects(ctx context.Context, params *ListObjectsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -13841,6 +13844,18 @@ func (c *Client) ListOAuthGrants(ctx context.Context, reqEditors ...RequestEdito
 
 func (c *Client) RevokeOAuthGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeOAuthGrantRequest(c.Server, grantId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteOAuthGrantWorkspace(ctx context.Context, grantId string, workspaceId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOAuthGrantWorkspaceRequest(c.Server, grantId, workspaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -18504,6 +18519,47 @@ func NewRevokeOAuthGrantRequest(server string, grantId string) (*http.Request, e
 	}
 
 	operationPath := fmt.Sprintf("/api/oauth-grants/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteOAuthGrantWorkspaceRequest generates requests for DeleteOAuthGrantWorkspace
+func NewDeleteOAuthGrantWorkspaceRequest(server string, grantId string, workspaceId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "grantId", grantId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "workspaceId", workspaceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/oauth-grants/%s/workspaces/%s", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -24583,6 +24639,9 @@ type ClientWithResponsesInterface interface {
 	// RevokeOAuthGrantWithResponse request
 	RevokeOAuthGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeOAuthGrantResponse, error)
 
+	// DeleteOAuthGrantWorkspaceWithResponse request
+	DeleteOAuthGrantWorkspaceWithResponse(ctx context.Context, grantId string, workspaceId string, reqEditors ...RequestEditorFn) (*DeleteOAuthGrantWorkspaceResponse, error)
+
 	// ListObjectsWithResponse request
 	ListObjectsWithResponse(ctx context.Context, params *ListObjectsParams, reqEditors ...RequestEditorFn) (*ListObjectsResponse, error)
 
@@ -26973,15 +27032,16 @@ type ListOAuthGrantsResponse struct {
 	HTTPResponse *http.Response
 	JSON200      *struct {
 		Items []struct {
-			ClientId   string                                          `json:"clientId"`
-			ClientName string                                          `json:"clientName"`
-			CreatedAt  string                                          `json:"createdAt"`
-			Id         string                                          `json:"id"`
-			LastUsedAt *string                                         `json:"lastUsedAt"`
-			Scopes     []ListOAuthGrants200JSONResponseBodyItemsScopes `json:"scopes"`
-			Status     ListOAuthGrants200JSONResponseBodyItemsStatus   `json:"status"`
-			UserId     string                                          `json:"userId"`
-			Workspaces []struct {
+			CanRevokeWorkspaces *bool                                           `json:"canRevokeWorkspaces,omitempty"`
+			ClientId            string                                          `json:"clientId"`
+			ClientName          string                                          `json:"clientName"`
+			CreatedAt           string                                          `json:"createdAt"`
+			Id                  string                                          `json:"id"`
+			LastUsedAt          *string                                         `json:"lastUsedAt"`
+			Scopes              []ListOAuthGrants200JSONResponseBodyItemsScopes `json:"scopes"`
+			Status              ListOAuthGrants200JSONResponseBodyItemsStatus   `json:"status"`
+			UserId              string                                          `json:"userId"`
+			Workspaces          []struct {
 				Id   string  `json:"id"`
 				Name *string `json:"name"`
 			} `json:"workspaces"`
@@ -27037,6 +27097,36 @@ func (r RevokeOAuthGrantResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeOAuthGrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOAuthGrantWorkspaceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON404      *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOAuthGrantWorkspaceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOAuthGrantWorkspaceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOAuthGrantWorkspaceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -31991,6 +32081,15 @@ func (c *ClientWithResponses) RevokeOAuthGrantWithResponse(ctx context.Context, 
 	return ParseRevokeOAuthGrantResponse(rsp)
 }
 
+// DeleteOAuthGrantWorkspaceWithResponse request returning *DeleteOAuthGrantWorkspaceResponse
+func (c *ClientWithResponses) DeleteOAuthGrantWorkspaceWithResponse(ctx context.Context, grantId string, workspaceId string, reqEditors ...RequestEditorFn) (*DeleteOAuthGrantWorkspaceResponse, error) {
+	rsp, err := c.DeleteOAuthGrantWorkspace(ctx, grantId, workspaceId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOAuthGrantWorkspaceResponse(rsp)
+}
+
 // ListObjectsWithResponse request returning *ListObjectsResponse
 func (c *ClientWithResponses) ListObjectsWithResponse(ctx context.Context, params *ListObjectsParams, reqEditors ...RequestEditorFn) (*ListObjectsResponse, error) {
 	rsp, err := c.ListObjects(ctx, params, reqEditors...)
@@ -35913,15 +36012,16 @@ func ParseListOAuthGrantsResponse(rsp *http.Response) (*ListOAuthGrantsResponse,
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
 			Items []struct {
-				ClientId   string                                          `json:"clientId"`
-				ClientName string                                          `json:"clientName"`
-				CreatedAt  string                                          `json:"createdAt"`
-				Id         string                                          `json:"id"`
-				LastUsedAt *string                                         `json:"lastUsedAt"`
-				Scopes     []ListOAuthGrants200JSONResponseBodyItemsScopes `json:"scopes"`
-				Status     ListOAuthGrants200JSONResponseBodyItemsStatus   `json:"status"`
-				UserId     string                                          `json:"userId"`
-				Workspaces []struct {
+				CanRevokeWorkspaces *bool                                           `json:"canRevokeWorkspaces,omitempty"`
+				ClientId            string                                          `json:"clientId"`
+				ClientName          string                                          `json:"clientName"`
+				CreatedAt           string                                          `json:"createdAt"`
+				Id                  string                                          `json:"id"`
+				LastUsedAt          *string                                         `json:"lastUsedAt"`
+				Scopes              []ListOAuthGrants200JSONResponseBodyItemsScopes `json:"scopes"`
+				Status              ListOAuthGrants200JSONResponseBodyItemsStatus   `json:"status"`
+				UserId              string                                          `json:"userId"`
+				Workspaces          []struct {
 					Id   string  `json:"id"`
 					Name *string `json:"name"`
 				} `json:"workspaces"`
@@ -35946,6 +36046,32 @@ func ParseRevokeOAuthGrantResponse(rsp *http.Response) (*RevokeOAuthGrantRespons
 	}
 
 	response := &RevokeOAuthGrantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOAuthGrantWorkspaceResponse parses an HTTP response from a DeleteOAuthGrantWorkspaceWithResponse call
+func ParseDeleteOAuthGrantWorkspaceResponse(rsp *http.Response) (*DeleteOAuthGrantWorkspaceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOAuthGrantWorkspaceResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

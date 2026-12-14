@@ -19,7 +19,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { listOAuthGrants, type OAuthGrant, revokeOAuthGrant } from '@/lib/api'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { listOAuthGrants, type OAuthGrant, revokeOAuthGrant, revokeOAuthGrantWorkspace } from '@/lib/api'
 
 export const Route = createFileRoute('/_authenticated/settings/oauth-apps')({
   component: OAuthAppsSettingsPage,
@@ -36,25 +37,37 @@ function workspaceNames(grant: OAuthGrant) {
 function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; onClose: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<'app' | OAuthGrant['workspaces'][number] | null>(null)
   const [revokeError, setRevokeError] = useState<string | null>(null)
   const signInOnly = grant?.workspaces.length === 0
+  const revokeAppLabel =
+    grant && grant.workspaces.length > 1
+      ? t('settings.oauthApps.revokeAppAccess')
+      : t('settings.oauthApps.revokeAccess')
   const mutation = useMutation({
-    mutationFn: (grantId: string) => revokeOAuthGrant(grantId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['oauth-grants'] })
-      setConfirming(false)
-      onClose()
+    mutationFn: ({ grantId, workspaceId }: { grantId: string; workspaceId?: string }) =>
+      workspaceId ? revokeOAuthGrantWorkspace(grantId, workspaceId) : revokeOAuthGrant(grantId),
+    onSuccess: async (_, { workspaceId }) => {
+      await queryClient.invalidateQueries({ queryKey: ['oauth-grants'] })
+      setConfirming(null)
+      if (!workspaceId) onClose()
     },
     onError: (error) => setRevokeError(error.message),
   })
 
   function closeSheet() {
     if (mutation.isPending) return
-    setConfirming(false)
+    setConfirming(null)
     setRevokeError(null)
     onClose()
   }
+
+  function confirm(target: NonNullable<typeof confirming>) {
+    setRevokeError(null)
+    setConfirming(target)
+  }
+
+  const workspaceToRevoke = confirming && confirming !== 'app' ? confirming : null
 
   return (
     <>
@@ -81,10 +94,12 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
                       <dt className="text-muted-foreground">{t('settings.oauthApps.clientId')}</dt>
                       <dd className="break-all font-mono text-xs">{grant.clientId}</dd>
                     </div>
-                    <div className="space-y-1">
-                      <dt className="text-muted-foreground">{t('settings.oauthApps.colWorkspace')}</dt>
-                      <dd className="font-medium">{workspaceNames(grant)}</dd>
-                    </div>
+                    {!grant.canRevokeWorkspaces && (
+                      <div className="space-y-1">
+                        <dt className="text-muted-foreground">{t('settings.oauthApps.colWorkspace')}</dt>
+                        <dd className="font-medium">{workspaceNames(grant)}</dd>
+                      </div>
+                    )}
                     <div className="space-y-1">
                       <dt className="text-muted-foreground">{t('settings.oauthApps.status')}</dt>
                       <dd>
@@ -100,6 +115,40 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
                       <dd>{formatDate(grant.lastUsedAt) ?? t('settings.oauthApps.never')}</dd>
                     </div>
                   </dl>
+
+                  {grant.canRevokeWorkspaces && (
+                    <section className="space-y-3" aria-labelledby="oauth-grant-workspaces">
+                      <h2 id="oauth-grant-workspaces" className="font-semibold">
+                        {t('settings.oauthApps.colWorkspace')}
+                      </h2>
+                      <ul className="divide-y rounded-lg border">
+                        {grant.workspaces.map((workspace) => {
+                          const name = workspace.name ?? workspace.id
+                          const label = t('settings.oauthApps.revokeWorkspaceNamed', { workspace: name })
+                          return (
+                            <li key={workspace.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                              <span className="min-w-0 break-words text-sm font-medium">{name}</span>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={mutation.isPending}
+                                    onClick={() => confirm(workspace)}
+                                    aria-label={label}
+                                  >
+                                    <Trash2 className="size-4" aria-hidden="true" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>{label}</TooltipContent>
+                              </Tooltip>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  )}
 
                   <Separator />
 
@@ -124,13 +173,10 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
                   type="button"
                   variant="destructive"
                   disabled={mutation.isPending}
-                  onClick={() => {
-                    setRevokeError(null)
-                    setConfirming(true)
-                  }}
+                  onClick={() => confirm('app')}
                 >
                   <Trash2 className="size-4" aria-hidden="true" />
-                  {t('settings.oauthApps.revokeAccess')}
+                  {revokeAppLabel}
                 </Button>
               </SheetFooter>
             </>
@@ -138,33 +184,53 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
         </SheetContent>
       </Sheet>
 
-      <Dialog open={confirming} onOpenChange={(open) => !mutation.isPending && setConfirming(open)}>
+      <Dialog
+        open={confirming !== null && grant !== null}
+        onOpenChange={(open) => !open && !mutation.isPending && setConfirming(null)}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('settings.oauthApps.oauthGrantRevokeTitle')}</DialogTitle>
+            <DialogTitle>
+              {workspaceToRevoke
+                ? t('settings.oauthApps.revokeWorkspaceNamed', {
+                    workspace: workspaceToRevoke.name ?? workspaceToRevoke.id,
+                  })
+                : t('settings.oauthApps.oauthGrantRevokeTitle', { client: grant?.clientName })}
+            </DialogTitle>
             <DialogDescription>
               {grant
                 ? t(
-                    signInOnly
-                      ? 'settings.oauthApps.oauthSignInRevokeConfirm'
-                      : 'settings.oauthApps.oauthGrantRevokeConfirm',
-                    { client: grant.clientName, workspace: workspaceNames(grant) },
+                    workspaceToRevoke
+                      ? 'settings.oauthApps.oauthWorkspaceRevokeConfirm'
+                      : signInOnly
+                        ? 'settings.oauthApps.oauthSignInRevokeConfirm'
+                        : 'settings.oauthApps.oauthGrantRevokeConfirm',
+                    {
+                      client: grant.clientName,
+                      workspace: workspaceToRevoke
+                        ? (workspaceToRevoke.name ?? workspaceToRevoke.id)
+                        : workspaceNames(grant),
+                    },
                   )
                 : null}
             </DialogDescription>
           </DialogHeader>
           {revokeError ? <p className="text-sm text-destructive">{revokeError}</p> : null}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => setConfirming(false)}>
+            <Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => setConfirming(null)}>
               {t('common.cancel')}
             </Button>
             <Button
               type="button"
               variant="destructive"
               disabled={mutation.isPending}
-              onClick={() => mutation.mutate(grant!.id)}
+              onClick={() => grant && mutation.mutate({ grantId: grant.id, workspaceId: workspaceToRevoke?.id })}
             >
-              {mutation.isPending ? t('common.loading') : t('settings.oauthApps.revokeAccess')}
+              {mutation.isPending
+                ? t('common.loading')
+                : workspaceToRevoke
+                  ? t('settings.oauthApps.revokeAccess')
+                  : revokeAppLabel}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -175,7 +241,7 @@ function OAuthGrantDetailsSheet({ grant, onClose }: { grant: OAuthGrant | null; 
 
 export function OAuthGrants() {
   const { t } = useTranslation()
-  const [selectedGrant, setSelectedGrant] = useState<OAuthGrant | null>(null)
+  const [selectedGrantId, setSelectedGrantId] = useState<string | null>(null)
   const query = useQuery({ queryKey: ['oauth-grants'], queryFn: listOAuthGrants })
   const grants = query.data?.items ?? []
 
@@ -240,7 +306,7 @@ export function OAuthGrants() {
                       variant="outline"
                       size="sm"
                       className="size-8 px-0 sm:w-auto sm:px-3"
-                      onClick={() => setSelectedGrant(grant)}
+                      onClick={() => setSelectedGrantId(grant.id)}
                     >
                       <PanelRightOpen className="size-4" aria-hidden="true" />
                       <span className="sr-only sm:not-sr-only">{t('settings.oauthApps.viewDetails')}</span>
@@ -252,7 +318,10 @@ export function OAuthGrants() {
           </Table>
         )}
       </CardContent>
-      <OAuthGrantDetailsSheet grant={selectedGrant} onClose={() => setSelectedGrant(null)} />
+      <OAuthGrantDetailsSheet
+        grant={grants.find((grant) => grant.id === selectedGrantId) ?? null}
+        onClose={() => setSelectedGrantId(null)}
+      />
     </Card>
   )
 }

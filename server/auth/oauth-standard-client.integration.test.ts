@@ -127,8 +127,8 @@ async function consent(ctx: TestCtx, cookie: string, location: string, workspace
   })
 }
 
-async function exchangeCode(ctx: TestCtx, client: Client, callbackUrl: string, verifier: string) {
-  const response = await ctx.app.request(TOKEN_ENDPOINT, {
+function redeemCode(ctx: TestCtx, client: Client, callbackUrl: string, verifier: string) {
+  return ctx.app.request(TOKEN_ENDPOINT, {
     method: 'POST',
     headers: { Authorization: client.basic, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -138,6 +138,10 @@ async function exchangeCode(ctx: TestCtx, client: Client, callbackUrl: string, v
       code_verifier: verifier,
     }).toString(),
   })
+}
+
+async function exchangeCode(ctx: TestCtx, client: Client, callbackUrl: string, verifier: string) {
+  const response = await redeemCode(ctx, client, callbackUrl, verifier)
   const body = (await response.json()) as TokenResponse
   expect(response.status, JSON.stringify(body)).toBe(200)
   return body
@@ -346,6 +350,84 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     ])
   })
 
+  it('revokes one workspace and keeps the other connection working [spec: oauth-server/revoke-one-workspace]', async () => {
+    const ctx = await createTestApp()
+    await insertStorage(ctx)
+    const { user, client, tokens: first } = await connectStandardClient(ctx)
+    const team = await createTeamWorkspace(ctx, user.cookie, 'Keep This Connection')
+    const headers = { Cookie: user.cookie, Origin: ORIGIN }
+    const scope = `openid offline_access ${API_SCOPES}`
+
+    async function issueCode(workspaceId: string) {
+      const { verifier, location } = await authorize(ctx, client, user.cookie, { scope })
+      const consented = await consent(ctx, user.cookie, location, [workspaceId])
+      expect(consented.status).toBe(200)
+      const { url } = (await consented.json()) as { url: string }
+      return [url, verifier] as const
+    }
+
+    async function grants() {
+      const response = await ctx.app.request(`${API}/oauth-grants`, { headers })
+      expect(response.status).toBe(200)
+      return oauthGrantListSchema.parse(await response.json()).items
+    }
+
+    async function expectInvalidGrant(response: Response) {
+      expect(response.status).toBe(400)
+      await expect(response.json()).resolves.toMatchObject({ error: 'invalid_grant' })
+    }
+
+    const second = await exchangeCode(ctx, client, ...(await issueCode(team)))
+    const pendingFirst = await issueCode(user.workspaceId)
+    const pendingSecond = await issueCode(team)
+    const rotatedFirst = await refresh(ctx, client, first.refresh_token!)
+    expect(rotatedFirst.status).toBe(200)
+    const latestFirst = (await rotatedFirst.json()) as TokenResponse
+    const [grant] = await grants()
+    expect(grant.canRevokeWorkspaces).toBe(true)
+    expect(grant.workspaces.map(({ id }) => id)).toEqual(expect.arrayContaining([user.workspaceId, team]))
+
+    const grantUrl = `${API}/oauth-grants/${grant.id}`
+    const workspaceUrl = `${grantUrl}/workspaces/${user.workspaceId}`
+    const otherUser = await signUpUser(ctx, 'not-the-grant-owner@example.com')
+    expect(
+      (await ctx.app.request(workspaceUrl, { method: 'DELETE', headers: { ...headers, Cookie: otherUser.cookie } }))
+        .status,
+    ).toBe(404)
+    expect((await ctx.app.request(workspaceUrl, { method: 'DELETE', headers })).status).toBe(204)
+    expect(await grants()).toMatchObject([{ id: grant.id, workspaces: [{ id: team }] }])
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(first.access_token) })).status).toBe(401)
+    await expectInvalidGrant(await refresh(ctx, client, first.refresh_token!))
+    await expectInvalidGrant(await refresh(ctx, client, latestFirst.refresh_token!))
+
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(second.access_token) })).status).toBe(200)
+    const refreshedSecond = await refresh(ctx, client, second.refresh_token!)
+    expect(refreshedSecond.status).toBe(200)
+    const latestSecond = (await refreshedSecond.json()) as TokenResponse
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(latestSecond.access_token) })).status).toBe(200)
+    await exchangeCode(ctx, client, ...pendingSecond)
+
+    const reconnected = await exchangeCode(ctx, client, ...(await issueCode(user.workspaceId)))
+    expect(decodeJwt(reconnected.access_token).zpan_workspace_connection).not.toBe(
+      decodeJwt(first.access_token).zpan_workspace_connection,
+    )
+    await expectInvalidGrant(await redeemCode(ctx, client, ...pendingFirst))
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(first.access_token) })).status).toBe(401)
+    expect((await ctx.app.request(`${API}/objects`, { headers: bearer(reconnected.access_token) })).status).toBe(200)
+
+    const pendingWholeApp = [await issueCode(team), await issueCode(user.workspaceId)]
+    expect((await ctx.app.request(grantUrl, { method: 'DELETE', headers })).status).toBe(204)
+    expect(await grants()).toEqual([])
+    await expectInvalidGrant(await refresh(ctx, client, second.refresh_token!))
+    for (const connection of [latestSecond, reconnected]) {
+      expect((await ctx.app.request(`${API}/objects`, { headers: bearer(connection.access_token) })).status).toBe(401)
+      await expectInvalidGrant(await refresh(ctx, client, connection.refresh_token!))
+    }
+    for (const code of pendingWholeApp) {
+      await expectInvalidGrant(await redeemCode(ctx, client, ...code))
+    }
+  })
+
   describe('reuse of a spent refresh token', () => {
     async function connectTwoWorkspaces(ctx: TestCtx) {
       await insertStorage(ctx)
@@ -509,6 +591,17 @@ describe('Standard OAuth clients call the API with Bearer tokens', () => {
     const body = (await consented.json()) as { url: string }
     expect(consented.status, JSON.stringify(body)).toBe(200)
     expect(body.url).toContain('code=')
+    const headers = { Cookie: user.cookie, Origin: ORIGIN }
+    const listed = await ctx.app.request(`${API}/oauth-grants`, { headers })
+    const [grant] = oauthGrantListSchema.parse(await listed.json()).items
+    expect(grant.canRevokeWorkspaces).toBeUndefined()
+    const partial = await ctx.app.request(`${API}/oauth-grants/${grant.id}/workspaces/${team}`, {
+      method: 'DELETE',
+      headers,
+    })
+    expect(partial.status).toBe(404)
+    const after = await ctx.app.request(`${API}/oauth-grants`, { headers })
+    expect(oauthGrantListSchema.parse(await after.json()).items[0].workspaces).toHaveLength(2)
   })
 
   it('refuses a broker token without an actor at the API [spec: oauth-server/broker-multi-workspace]', async () => {

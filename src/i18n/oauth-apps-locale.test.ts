@@ -28,16 +28,19 @@ const OAUTH_APPS_UI_KEYS = [
   'settings.oauthApps.statusActive',
   'settings.oauthApps.signInOnly',
   'settings.oauthApps.revokeAccess',
+  'settings.oauthApps.revokeAppAccess',
+  'settings.oauthApps.revokeWorkspaceNamed',
   'settings.oauthApps.oauthGrantRevokeTitle',
   'settings.oauthApps.oauthGrantRevokeConfirm',
+  'settings.oauthApps.oauthWorkspaceRevokeConfirm',
   'settings.oauthApps.oauthSignInRevokeConfirm',
 ]
 
 describe('OAuth apps locale coverage', () => {
   for (const key of OAUTH_APPS_UI_KEYS) {
     it(`provides non-empty English and Chinese values for ${key}`, () => {
-      expect(enLocale[key]?.trim()).not.toBe('')
-      expect(zhLocale[key]?.trim()).not.toBe('')
+      expect(enLocale[key]?.trim()).toBeTruthy()
+      expect(zhLocale[key]?.trim()).toBeTruthy()
     })
   }
 })

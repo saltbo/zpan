@@ -35,12 +35,12 @@ function isOAuthGrantScope(scope: string): scope is OAuthGrantScope {
 export async function revokeOAuthGrant(
   deps: Pick<Deps, 'oauth'>,
   db: Database,
-  input: { userId: string; grantId: string; now?: Date },
+  input: { userId: string; grantId: string; workspaceId?: string; now?: Date },
 ): Promise<void> {
+  const { now = new Date(), ...target } = input
   const revoked = await deps.oauth.revokeGrant(db, {
-    userId: input.userId,
-    grantId: input.grantId,
-    now: input.now ?? new Date(),
+    ...target,
+    now,
   })
   if (!revoked) throw notFound('OAuth grant not found')
 }

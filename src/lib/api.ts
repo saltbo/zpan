@@ -1320,6 +1320,14 @@ export function revokeOAuthGrant(grantId: string) {
   return discard(oauthGrantsApi['oauth-grants'][':grantId'].$delete({ param: { grantId } }))
 }
 
+export function revokeOAuthGrantWorkspace(grantId: string, workspaceId: string) {
+  return discard(
+    oauthGrantsApi['oauth-grants'][':grantId'].workspaces[':workspaceId'].$delete({
+      param: { grantId, workspaceId },
+    }),
+  )
+}
+
 // Image Host API Keys (via better-auth apiKey plugin)
 
 export interface IhostApiKey {
