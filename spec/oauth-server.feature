@@ -42,6 +42,18 @@ Feature: OAuth server
     And pending codes for other applications or users remain valid
     And the application can receive new codes after the user approves it again
 
+  @oauth-server/revoke-one-workspace @api @ui
+  Scenario: A user revokes one workspace of an ordinary OAuth application
+    Given an ordinary application is connected to two of the user's workspaces
+    And the application has an unused authorization code for each workspace
+    When the user revokes the connection to one workspace in Settings → OAuth apps
+    Then that workspace disappears from the application's grant
+    And its access token, refresh tokens and pending authorization code stop working
+    And the other connection can still refresh, use its authorization code and call the API
+    And reconnecting the revoked workspace does not restore the previous connection's credentials
+    When the user revokes the whole application
+    Then every remaining connection and its pending codes stop working
+
   @oauth-server/standard-client-one-workspace @api @ui
   Scenario: An ordinary application is granted exactly one workspace
     Given an application without the token-exchange grant asks for API access

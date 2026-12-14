@@ -218,7 +218,7 @@ describe('createOAuthProviderOptions', () => {
 
     await expect(
       createOptions().authorizationDetails?.persist?.({ clientId: 'client-1', previous, granted }),
-    ).resolves.toEqual([workspace('org-1'), workspace('org-2'), workspace('org-3')])
+    ).resolves.toEqual([...previous, { ...workspace('org-3'), connectionId: expect.any(String) }])
     await expect(
       createOptions({ grantTypes: BROKER_GRANT_TYPES }).authorizationDetails?.persist?.({
         clientId: 'client-1',

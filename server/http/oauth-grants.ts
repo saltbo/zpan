@@ -82,6 +82,22 @@ const revokeRoute = authRoute(
   },
 )
 
+const revokeWorkspaceRoute = authRoute(
+  { scopes: [AuthorizationScope.OAUTH_GRANTS_DELETE] },
+  {
+    operationId: 'deleteOAuthGrantWorkspace',
+    summary: 'Revoke one workspace of an OAuth grant',
+    tags: ['OAuth Apps'],
+    method: 'delete',
+    path: '/oauth-grants/{grantId}/workspaces/{workspaceId}',
+    request: { params: paramsSchema.extend({ workspaceId: opaqueIdSchema }) },
+    responses: {
+      204: { description: 'Workspace access revoked' },
+      404: errorResponse('OAuth grant or revocable workspace not found'),
+    },
+  },
+)
+
 export const oauthGrants = createRouter()
   .openapi(consentContextRoute, async (c) => {
     const { oauthQuery } = c.req.valid('query')
@@ -137,6 +153,13 @@ export const oauthGrants = createRouter()
     await revokeOAuthGrant(c.get('deps'), c.get('platform').db, {
       userId: c.get('userId')!,
       grantId,
+    })
+    return c.body(null, 204)
+  })
+  .openapi(revokeWorkspaceRoute, async (c) => {
+    await revokeOAuthGrant(c.get('deps'), c.get('platform').db, {
+      userId: c.get('userId')!,
+      ...c.req.valid('param'),
     })
     return c.body(null, 204)
   })

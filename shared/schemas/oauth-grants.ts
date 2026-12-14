@@ -12,6 +12,7 @@ export const oauthGrantSchema = z.object({
   clientName: z.string(),
   userId: opaqueIdSchema,
   workspaces: z.array(z.object({ id: opaqueIdSchema, name: z.string().nullable() })),
+  canRevokeWorkspaces: z.boolean().optional(),
   scopes: z.array(oauthGrantScopeSchema),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),

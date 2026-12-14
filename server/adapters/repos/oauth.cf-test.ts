@@ -8,7 +8,7 @@ import { oauthClient, oauthConsent, user, verification } from '../../db/auth-sch
 import { createCloudflarePlatform } from '../../platform/cloudflare'
 import { createOAuthGateway } from './oauth'
 
-it('discards pending authorization codes for the revoked user and client [spec: oauth-server/revoke-pending-codes]', async () => {
+it('discards only the pending codes in the revoked scope [spec: oauth-server/revoke-pending-codes] [spec: oauth-server/revoke-one-workspace]', async () => {
   const { db } = createCloudflarePlatform(env)
   const userId = generateId()
   const otherUserId = generateId()
@@ -17,12 +17,14 @@ it('discards pending authorization codes for the revoked user and client [spec: 
   const grantId = generateId()
   const now = new Date('2026-08-30T12:00:00.000Z')
   const expiresAt = new Date('2026-08-30T12:05:00.000Z')
+  const firstWorkspace = { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: generateId() }
+  const secondWorkspace = { type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: generateId() }
   const grant = {
     id: grantId,
     clientId,
     userId,
     scopes: JSON.stringify([AuthorizationScope.OBJECTS_READ, AuthorizationScope.QUOTA_READ]),
-    authorizationDetails: [{ type: WORKSPACE_AUTHORIZATION_DETAIL_TYPE, identifier: generateId() }],
+    authorizationDetails: [firstWorkspace, secondWorkspace],
   }
 
   await db.insert(user).values([
@@ -38,21 +40,37 @@ it('discards pending authorization codes for the revoked user and client [spec: 
     return { id, identifier: id, value, expiresAt, createdAt: now, updatedAt: now }
   }
 
-  function codeRow(owner: string, client: string) {
-    return verificationRow(JSON.stringify({ type: 'authorization_code', userId: owner, query: { client_id: client } }))
+  function codeRow(owner: string, client: string, workspace = secondWorkspace) {
+    return verificationRow(
+      JSON.stringify({
+        type: 'authorization_code',
+        userId: owner,
+        query: { client_id: client, authorization_details: JSON.stringify([workspace]) },
+      }),
+    )
   }
 
-  const revokedCodes = [codeRow(userId, clientId), codeRow(userId, clientId)]
+  const scopedCode = codeRow(userId, clientId, firstWorkspace)
+  const wholeAppCode = codeRow(userId, clientId)
   const remainingRows = [
     codeRow(otherUserId, clientId),
     codeRow(userId, otherClientId),
     verificationRow(JSON.stringify({ type: 'other_verification', userId, query: { client_id: clientId } })),
     verificationRow('plain-text verification value'),
   ]
-  const fixtures = [...revokedCodes, ...remainingRows]
+  const fixtures = [scopedCode, wholeAppCode, ...remainingRows]
   await db.insert(verification).values(fixtures)
 
   const gateway = createOAuthGateway()
+  await expect(gateway.revokeGrant(db, { userId, grantId, workspaceId: firstWorkspace.identifier, now })).resolves.toBe(
+    true,
+  )
+  await expect(gateway.listGrants(db, userId)).resolves.toMatchObject([{ workspaceIds: [secondWorkspace.identifier] }])
+  const pending = await db
+    .select({ id: verification.id })
+    .from(verification)
+    .where(inArray(verification.id, [scopedCode.id, wholeAppCode.id]))
+  expect(pending).toEqual([{ id: wholeAppCode.id }])
   await expect(gateway.revokeGrant(db, { userId, grantId, now })).resolves.toBe(true)
   await db.insert(oauthConsent).values({
     ...grant,

@@ -23,8 +23,8 @@ import {
   TOKEN_EXCHANGE_GRANT_TYPE,
   WORKSPACE_AUTHORIZATION_DETAIL_TYPE,
 } from '../../shared/oauth'
-import { workspaceAuthorizationDetailSchema } from '../../shared/schemas'
-import { createOAuthGateway } from '../adapters/repos/oauth'
+import { workspaceAuthorizationDetailSchema, workspaceConnectionDetailSchema } from '../../shared/schemas'
+import { activeWorkspaceGrantIds, createOAuthGateway } from '../adapters/repos/oauth'
 import { createOrgRepo } from '../adapters/repos/org'
 import type { Database } from '../platform/interface'
 import type { OAuthGateway } from '../usecases/ports'
@@ -86,8 +86,8 @@ export function createOAuthProviderOptions(input: {
     advertisedMetadata: { scopes_supported: [...OAUTH_SCOPES] },
     authorizationDetails: {
       typesSupported: [WORKSPACE_AUTHORIZATION_DETAIL_TYPE],
-      validate: async ({ details, phase, requested, user, clientId }) => {
-        const workspaces = details.map(parseWorkspaceAuthorizationDetail)
+      validate: async ({ details, phase, requested, user, clientId, client, grantType }) => {
+        const workspaces = details.map((detail) => parseWorkspaceAuthorizationDetail(detail, phase === 'token'))
         if (phase === 'request') {
           // A request without workspace details is sign-in only: API requests get a default entry before this runs.
           assertUniqueWorkspaceIdentifiers(workspaces)
@@ -95,7 +95,7 @@ export function createOAuthProviderOptions(input: {
         }
         if (phase === 'consent') {
           if (!user?.id) throw oauthError('access_denied', 'Authentication is required')
-          const original = (requested ?? []).map(parseWorkspaceAuthorizationDetail)
+          const original = (requested ?? []).map((detail) => parseWorkspaceAuthorizationDetail(detail))
           if (original.length === 0 && workspaces.length === 0) return []
           if (original.length === 0 || workspaces.length === 0) {
             throw oauthError('invalid_authorization_details', 'At least one workspace is required')
@@ -124,22 +124,52 @@ export function createOAuthProviderOptions(input: {
           return workspaces
         }
         assertUniqueWorkspaceIdentifiers(workspaces)
+        if (
+          user &&
+          client &&
+          !isOAuthBrokerClient(client.grantTypes ?? []) &&
+          (grantType === 'authorization_code' || grantType === 'refresh_token')
+        ) {
+          for (const workspace of workspaces) {
+            const active =
+              workspace.identifier &&
+              (await activeWorkspaceGrantIds(input.db, {
+                clientId: client.clientId,
+                userId: user.id,
+                workspaceId: workspace.identifier,
+                connectionId: workspace.connectionId,
+              }))
+            if (!active || active.length === 0) throw oauthError('invalid_grant', 'Workspace authorization has ended')
+          }
+        }
         return workspaces
       },
       isSubset: ({ requested, granted }) => workspaceAuthorizationDetailsCovered(requested, granted),
-      resolve: ({ requested, granted }) =>
-        requested.every((detail) => parseWorkspaceAuthorizationDetail(detail).identifier) ? requested : granted,
-      // A broker's consent is its whole workspace set, so a new consent replaces it. Any other client holds one
-      // connection per workspace, so consenting to another workspace adds it and keeps earlier connections working.
+      resolve: ({ requested, granted }) => {
+        if (!requested.every((detail) => parseWorkspaceAuthorizationDetail(detail).identifier)) return granted
+        const workspaceIds = new Set(requested.map((detail) => detail.identifier))
+        return granted.filter((detail) => workspaceIds.has(detail.identifier))
+      },
       persist: async ({ clientId, previous, granted }) => {
         const client = await clients.findClient(input.db, clientId)
         if (client && isOAuthBrokerClient(client.grantTypes)) return granted
-        const identifiers = new Set(granted.map((detail) => parseWorkspaceAuthorizationDetail(detail).identifier))
+        const existing = new Set(previous.map((detail) => detail.identifier))
         return [
-          ...previous.filter((detail) => !identifiers.has(parseWorkspaceAuthorizationDetail(detail).identifier)),
-          ...granted,
+          ...previous,
+          ...granted
+            .filter((detail) => !existing.has(detail.identifier))
+            .map((detail) => ({
+              ...detail,
+              connectionId: crypto.randomUUID(),
+            })),
         ]
       },
+      serialize: (details) => ({
+        details: details.map(({ connectionId, ...detail }) => detail),
+        ...(details.length === 1 && typeof details[0].connectionId === 'string'
+          ? { claims: { zpan_workspace_connection: details[0].connectionId } }
+          : {}),
+      }),
     },
     requestUriResolver: resolvePushedAuthorizationRequest,
     customAccessTokenClaims: async ({ user }) => (user?.id ? { zpan_actor: 'oauth' } : {}),
@@ -235,8 +265,11 @@ function externalResourceGrantExtension(resourceAudience: string): OAuthProvider
   }
 }
 
-function parseWorkspaceAuthorizationDetail(detail: AuthorizationDetail) {
-  const parsed = workspaceAuthorizationDetailSchema.safeParse(detail)
+function parseWorkspaceAuthorizationDetail(
+  detail: AuthorizationDetail,
+  stored = false,
+): ReturnType<typeof workspaceConnectionDetailSchema.parse> {
+  const parsed = (stored ? workspaceConnectionDetailSchema : workspaceAuthorizationDetailSchema).safeParse(detail)
   if (!parsed.success) throw oauthError('invalid_authorization_details', 'Invalid workspace authorization detail')
   return parsed.data
 }
@@ -253,10 +286,12 @@ function workspaceAuthorizationDetailsCovered(
   granted: AuthorizationDetail[],
 ): boolean {
   const grantedIds = new Set(
-    granted.map(parseWorkspaceAuthorizationDetail).flatMap((detail) => (detail.identifier ? [detail.identifier] : [])),
+    granted
+      .map((detail) => parseWorkspaceAuthorizationDetail(detail, true))
+      .flatMap((detail) => (detail.identifier ? [detail.identifier] : [])),
   )
   return requested
-    .map(parseWorkspaceAuthorizationDetail)
+    .map((detail) => parseWorkspaceAuthorizationDetail(detail, true))
     .every((detail) => (detail.identifier ? grantedIds.has(detail.identifier) : grantedIds.size > 0))
 }
 

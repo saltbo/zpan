@@ -1,5 +1,5 @@
 diff --git a/dist/authorize-K1WHCNih.mjs b/dist/authorize-K1WHCNih.mjs
-index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa234fade90 100644
+index 892e39ff5f37078ee30b8c950be5f12adf96262e..fac8a63e060c4a327b28754227c52a1efcdb69b0 100644
 --- a/dist/authorize-K1WHCNih.mjs
 +++ b/dist/authorize-K1WHCNih.mjs
 @@ -22,6 +22,46 @@ import { getJwks, stripAccessTokenAuthorizationScheme } from "better-auth/oauth2
@@ -71,39 +71,56 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  	const referenceId = await opts.postLogin?.consentReferenceId?.({
  		user: session?.user,
  		session: session?.session,
-@@ -96,8 +144,14 @@ async function consentEndpoint(ctx, opts, authorize) {
+@@ -96,27 +144,44 @@ async function consentEndpoint(ctx, opts, authorize) {
  		createdAt: /* @__PURE__ */ new Date(iat * 1e3),
  		updatedAt: /* @__PURE__ */ new Date(iat * 1e3),
  		resources: resource.length ? resource : void 0,
 +		authorizationDetails: authorizationDetails.length ? authorizationDetails : void 0,
  		referenceId
  	};
-+	const persistedAuthorizationDetails = foundConsent?.id && opts.authorizationDetails?.persist ? await opts.authorizationDetails.persist({
+-	foundConsent?.id ? await ctx.context.adapter.update({
++	const persistedAuthorizationDetails = opts.authorizationDetails?.persist ? await opts.authorizationDetails.persist({
 +		clientId,
-+		previous: parseAuthorizationDetails(foundConsent.authorizationDetails),
++		previous: parseAuthorizationDetails(foundConsent?.authorizationDetails),
 +		granted: authorizationDetails
 +	}) : authorizationDetails;
- 	foundConsent?.id ? await ctx.context.adapter.update({
++	const savedConsent = foundConsent?.id ? await ctx.context.adapter.update({
  		model: "oauthConsent",
  		where: [{
-@@ -106,6 +160,7 @@ async function consentEndpoint(ctx, opts, authorize) {
- 		}],
+ 			field: "id",
+ 			value: foundConsent.id
+-		}],
++		}, ...opts.authorizationDetails?.persist ? [{
++			field: "updatedAt",
++			value: foundConsent.updatedAt
++		}] : []],
  		update: {
  			resources: consent.resources,
 +			authorizationDetails: persistedAuthorizationDetails.length ? persistedAuthorizationDetails : void 0,
  			scopes: consent.scopes,
  			requestedUserInfoClaims: consent.requestedUserInfoClaims,
- 			updatedAt: /* @__PURE__ */ new Date(iat * 1e3)
-@@ -117,6 +172,8 @@ async function consentEndpoint(ctx, opts, authorize) {
- 			scopes: consent.scopes
+-			updatedAt: /* @__PURE__ */ new Date(iat * 1e3)
++			updatedAt: opts.authorizationDetails?.persist ? new Date(Math.max(Date.now(), new Date(foundConsent.updatedAt).getTime() + 1)) : new Date(iat * 1e3)
+ 		}
+ 	}) : await ctx.context.adapter.create({
+ 		model: "oauthConsent",
+ 		data: {
+ 			...consent,
+-			scopes: consent.scopes
++			scopes: consent.scopes,
++			authorizationDetails: persistedAuthorizationDetails.length ? persistedAuthorizationDetails : void 0
  		}
  	});
++	if (!savedConsent) throw new APIError("BAD_REQUEST", {
++		error: "invalid_request",
++		error_description: "Consent changed. Restart authorization."
++	});
 +	if (authorizationDetails.length) query.set("authorization_details", JSON.stringify(authorizationDetails));
 +	else query.delete("authorization_details");
  	if (requestedScopes) query.set("scope", consent.scopes.join(" "));
  	if (acceptedClaims !== void 0) {
  		const claimsRequest = filterClaimsRequestUserInfoClaims(query.get("claims"), acceptedUserInfoClaims);
-@@ -757,7 +814,9 @@ function oauthAuthorizationServerMetadata(ctx, opts) {
+@@ -757,7 +822,9 @@ function oauthAuthorizationServerMetadata(ctx, opts) {
  	const { clientDiscoveries, authMetadata } = buildAuthServerMetadata(ctx, opts);
  	return applyOAuthProviderMetadataExtensions(ctx, opts, "oauth-authorization-server", {
  		...mergeDiscoveryMetadata(clientDiscoveries),
@@ -114,7 +131,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  	});
  }
  function oidcServerMetadata(ctx, opts) {
-@@ -765,6 +824,7 @@ function oidcServerMetadata(ctx, opts) {
+@@ -765,6 +832,7 @@ function oidcServerMetadata(ctx, opts) {
  	const { jwtPluginOptions, clientDiscoveries, authMetadata } = buildAuthServerMetadata(ctx, opts);
  	const metadata = {
  		...authMetadata,
@@ -122,7 +139,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		claims_supported: getSupportedClaims(opts),
  		claims_parameter_supported: true,
  		userinfo_endpoint: `${baseURL}/oauth2/userinfo`,
-@@ -778,7 +838,7 @@ function oidcServerMetadata(ctx, opts) {
+@@ -778,7 +846,7 @@ function oidcServerMetadata(ctx, opts) {
  		})(),
  		end_session_endpoint: `${baseURL}/oauth2/end-session`,
  		request_parameter_supported: false,
@@ -131,7 +148,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		prompt_values_supported: [
  			"login",
  			"consent",
-@@ -1235,7 +1295,9 @@ function isPrivateHostname(hostname) {
+@@ -1235,7 +1303,9 @@ function isPrivateHostname(hostname) {
  }
  function validateJwksUri(ctx, jwksUri, clientIdUrlOrigin) {
  	const parsed = new URL(jwksUri);
@@ -142,7 +159,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		error_description: "jwks_uri must use HTTPS",
  		error: "invalid_client"
  	});
-@@ -1247,7 +1309,7 @@ function validateJwksUri(ctx, jwksUri, clientIdUrlOrigin) {
+@@ -1247,7 +1317,7 @@ function validateJwksUri(ctx, jwksUri, clientIdUrlOrigin) {
  		error_description: "jwks_uri must not include a fragment component",
  		error: "invalid_client"
  	});
@@ -151,7 +168,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		error_description: "jwks_uri must not point to a private or reserved address",
  		error: "invalid_client"
  	});
-@@ -1764,6 +1826,13 @@ async function checkOAuthClient(client, opts, settings) {
+@@ -1764,6 +1834,13 @@ async function checkOAuthClient(client, opts, settings) {
  		error: "invalid_client_metadata",
  		error_description: "dpop_bound_access_tokens must be a boolean"
  	});
@@ -165,7 +182,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  	const grantTypes = clientWithDefaults.grant_types ?? [];
  	const responseTypes = clientWithDefaults.response_types;
  	const applicationType = clientWithDefaults.application_type;
-@@ -1831,7 +1900,9 @@ async function checkOAuthClient(client, opts, settings) {
+@@ -1831,7 +1908,9 @@ async function checkOAuthClient(client, opts, settings) {
  		});
  		if (clientWithDefaults.jwks_uri) try {
  			const uri = new URL(clientWithDefaults.jwks_uri);
@@ -176,7 +193,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  				error: "invalid_client_metadata",
  				error_description: "jwks_uri must use HTTPS"
  			});
-@@ -1843,7 +1914,7 @@ async function checkOAuthClient(client, opts, settings) {
+@@ -1843,7 +1922,7 @@ async function checkOAuthClient(client, opts, settings) {
  				error: "invalid_client_metadata",
  				error_description: "jwks_uri must not include a fragment component"
  			});
@@ -185,7 +202,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  				error: "invalid_client_metadata",
  				error_description: "jwks_uri must not point to a private or reserved address"
  			});
-@@ -2187,11 +2258,14 @@ async function createOAuthClientEndpoint(ctx, opts, settings) {
+@@ -2187,11 +2266,14 @@ async function createOAuthClientEndpoint(ctx, opts, settings) {
  	return ctx.json(responseBody);
  }
  function oauthToSchema(input) {
@@ -202,7 +219,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  	const metadata = metadataObj && Object.keys(metadataObj).length ? JSON.stringify(metadataObj) : void 0;
  	return {
  		clientId,
-@@ -3442,7 +3516,7 @@ async function revokeJwtAccessToken(ctx, opts, token) {
+@@ -3442,7 +3524,7 @@ async function revokeJwtAccessToken(ctx, opts, token) {
  		if (!verified.payload.azp || !await isAudienceClaimAllowed(ctx, opts, verified.payload.aud, [userInfoAudience])) return null;
  	} catch (error) {
  		if (error instanceof Error) {
@@ -211,7 +228,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  				error_description: "invalid JWT signature",
  				error: "invalid_request"
  			});
-@@ -3509,7 +3583,7 @@ async function revokeRefreshToken(ctx, opts, token, clientId) {
+@@ -3509,7 +3591,7 @@ async function revokeRefreshToken(ctx, opts, token, clientId) {
  		error: "invalid_request"
  	});
  	if (refreshToken.revoked) {
@@ -220,7 +237,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		throw new APIError$1("BAD_REQUEST", {
  			error_description: "refresh token revoked",
  			error: "invalid_request"
-@@ -3530,7 +3604,7 @@ async function revokeRefreshToken(ctx, opts, token, clientId) {
+@@ -3530,7 +3612,7 @@ async function revokeRefreshToken(ctx, opts, token, clientId) {
  		increment: {},
  		set: { revoked: /* @__PURE__ */ new Date(iat * 1e3) }
  	})) {
@@ -229,7 +246,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		throw new APIError$1("BAD_REQUEST", {
  			error_description: "refresh token revoked",
  			error: "invalid_request"
-@@ -3957,6 +4031,10 @@ const schema = {
+@@ -3957,6 +4039,10 @@ const schema = {
  			type: "string[]",
  			required: false
  		},
@@ -240,7 +257,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  		expiresAt: { type: "date" },
  		createdAt: { type: "date" },
  		revoked: {
-@@ -4052,6 +4130,10 @@ const schema = {
+@@ -4052,6 +4138,10 @@ const schema = {
  				type: "string[]",
  				required: false
  			},
@@ -251,7 +268,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  			refreshId: {
  				type: "string",
  				required: false,
-@@ -4110,6 +4192,10 @@ const schema = {
+@@ -4110,6 +4200,10 @@ const schema = {
  				type: "string[]",
  				required: false
  			},
@@ -262,7 +279,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  			scopes: {
  				type: "string[]",
  				required: true
-@@ -4531,6 +4617,7 @@ const oauthProvider = (options) => {
+@@ -4531,6 +4625,7 @@ const oauthProvider = (options) => {
  					accept: z.boolean().meta({ description: "Accept or deny user consent for a set of scopes" }),
  					scope: z.string().optional().meta({ description: "List of accept of accepted space-separated scopes. If none is provided, then all originally requested scopes are accepted." }),
  					claims: claimsRequestParameterSchema.optional().meta({ description: "Accepted OIDC claims request object. If none is provided, then all originally requested claims are accepted." }),
@@ -270,7 +287,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  					oauth_query: z.string().optional().meta({ description: "The redirected page's query parameters" })
  				}),
  				use: [sessionMiddleware],
-@@ -5582,6 +5669,14 @@ async function authorizeEndpoint(ctx, opts, settings) {
+@@ -5582,6 +5677,14 @@ async function authorizeEndpoint(ctx, opts, settings) {
  		else if (!opts.validateRedirectUri) isValidRedirectUri = defaultResult;
  	}
  	if (!isValidRedirectUri) return handleRedirect(ctx, getErrorURL(ctx, "invalid_redirect", "invalid redirect uri"));
@@ -285,7 +302,7 @@ index 892e39ff5f37078ee30b8c950be5f12adf96262e..61263737de0ebd2a4763c4c17d15faa2
  	let requestedScopes = query.scope?.split(" ").filter((s) => s);
  	if (requestedScopes) {
  		const validScopes = new Set(client.scopes ?? opts.scopes);
-@@ -5712,6 +5807,18 @@ async function authorizeEndpoint(ctx, opts, settings) {
+@@ -5712,6 +5815,18 @@ async function authorizeEndpoint(ctx, opts, settings) {
  		if (promptNone) return redirectWithPromptNoneError(ctx, opts, query, "consent_required", "End-User consent is required");
  		return redirectWithPromptCode(ctx, opts, "consent", { sessionId: session.session.id });
  	}
@@ -323,7 +340,7 @@ index 81f9b83748f6cc21a145d364039fa618648bea05..2a26fd4a816f213a1210fdc1ecb34bfe
 +export { ActiveAccessTokenPayload, AuthMethod, AuthServerMetadata, AuthorizationDetail, AuthorizePrompt, BearerMethodsSupported, ClientDiscovery, ClientMetadataResourceFetch, ClientRegistrationRequest, Confirmation, DEFAULT_OAUTH_SCOPES, DEVICE_CODE_GRANT_TYPE, GrantType, InitialAccessTokenAuthorization, OAuthAuthenticatedClient, OAuthAuthorizationQuery, OAuthClaimExtensionInput, type OAuthClient, OAuthClientAdministrativeResponse, OAuthClientAuthenticationInput, OAuthClientAuthenticationRequest, OAuthClientAuthenticationResult, OAuthClientAuthenticationStrategy, type OAuthClientMetadata, OAuthClientRegistrationResponse, OAuthClientResource, OAuthConsent, type OAuthDeviceAuthorizationOptions, type OAuthEndpointErrorResult, type OAuthEndpointRedirectContext, type OAuthErrorCode, OAuthExtensionGrantHandler, OAuthExtensionGrantHandlerInput, type OAuthFieldErrorCode, type OAuthFieldErrorCodeMap, OAuthMetadataExtensionInput, OAuthOpaqueAccessToken, OAuthOptions, OAuthProviderApi, OAuthProviderExtension, type OAuthRedirectOnError, OAuthRefreshToken, OAuthResource, OAuthResourceInput, OAuthTokenIssueParams, OAuthTokenResponse, OAuthUserInfoExtensionInput, OIDCMetadata, Prompt, type ResourceServerMetadata, ResourceUriSchema, SchemaClient, Scope, StoreTokenType, StoredAuthorizationQuery, TokenEndpointAuthMethod, TokenType, VerificationValue, authServerMetadata, consumeClientAssertion, createResourceServerChallenge, extendOAuthProvider, getIssuer, getOAuthProviderApi, getOAuthProviderState, metadataResponse, oauthAuthorizationServerMetadata, oauthClientMetadataSchema, oauthDeviceAuthorization, oauthProvider, oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata, oidcServerMetadata, verifyOAuthQueryParams };
 \ No newline at end of file
 diff --git a/dist/introspect-CNR06Oy3.mjs b/dist/introspect-CNR06Oy3.mjs
-index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533cbd9689b 100644
+index e633e0e33a23a0c41537d099585ddb4138a6b5fa..ba779b24b2fbde5f3a760c53f4d94fc23c5941a2 100644
 --- a/dist/introspect-CNR06Oy3.mjs
 +++ b/dist/introspect-CNR06Oy3.mjs
 @@ -9,6 +9,40 @@ import { createDpopReplayStore, enforceDpopBinding, generateCodeChallenge, getCo
@@ -489,11 +506,12 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  		scopes,
  		resources,
  		createdAt: /* @__PURE__ */ new Date(iat * 1e3),
-@@ -1830,11 +1871,12 @@ async function createUserTokens(ctx, opts, params) {
+@@ -1830,11 +1871,13 @@ async function createUserTokens(ctx, opts, params) {
  		refreshToken: existingRefreshToken
  	});
  	const requestedUserInfoClaims = params.requestedUserInfoClaims ?? existingRefreshToken?.requestedUserInfoClaims ?? [];
 +	const authorizationDetails = await validateAuthorizationDetails(ctx, opts, parseAuthorizationDetails(params.authorizationDetails ?? existingRefreshToken?.authorizationDetails), "token", { client, user, grantType });
++	const serializedDetails = opts.authorizationDetails?.serialize?.(authorizationDetails) ?? { details: authorizationDetails };
  	const earlyRefreshToken = isRefreshToken && user && !isJwtAccessToken ? await createRefreshToken(ctx, opts, user, referenceId, params.authorizationCodeId, client, effectiveScopes, {
  		iat,
  		exp: refreshTokenExp,
@@ -503,11 +521,13 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  	const accessTokenClaims = isJwtAccessToken ? await resolveAccessTokenClaims({
  		ctx,
  		opts,
-@@ -1856,16 +1898,17 @@ async function createUserTokens(ctx, opts, params) {
+@@ -1855,17 +1898,18 @@ async function createUserTokens(ctx, opts, params) {
+ 		sid: sessionId,
  		signingAlgorithm: grantIssuance.signingAlgorithm,
  		signingKeyId: grantIssuance.signingKeyId,
- 		accessTokenClaims,
-+		authorizationDetails,
+-		accessTokenClaims,
++		accessTokenClaims: { ...accessTokenClaims, ...serializedDetails.claims },
++		authorizationDetails: serializedDetails.details,
  		confirmation
  	}) : createOpaqueAccessToken(ctx, opts, user, client, effectiveScopes, {
  		iat,
@@ -523,15 +543,15 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  	const idToken = isIdToken ? await createIdToken(ctx, opts, user, client, effectiveScopes, nonce, sessionId, authTime, accessToken, additionalIdTokenClaims) : void 0;
  	const responseBody = {
  		...customFields,
-@@ -1876,6 +1919,7 @@ async function createUserTokens(ctx, opts, params) {
+@@ -1876,6 +1920,7 @@ async function createUserTokens(ctx, opts, params) {
  		token_type: confirmationTokenType(confirmation),
  		refresh_token: refreshToken?.token,
  		scope: effectiveScopes.join(" "),
-+		...authorizationDetails.length ? { authorization_details: authorizationDetails } : {},
++		...serializedDetails.details.length ? { authorization_details: serializedDetails.details } : {},
  		id_token: idToken
  	};
  	if (existingRefreshToken?.id && refreshToken?.id) try {
-@@ -2043,6 +2087,7 @@ async function handleAuthorizationCodeGrant(ctx, opts) {
+@@ -2043,6 +2088,7 @@ async function handleAuthorizationCodeGrant(ctx, opts) {
  		authTime,
  		verificationValue,
  		authorizationCodeId,
@@ -539,7 +559,7 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  		requestedUserInfoClaims,
  		resources: effectiveResources,
  		originalResources: authorizedResources
-@@ -2157,7 +2202,7 @@ async function handleRefreshTokenGrant(ctx, opts) {
+@@ -2157,7 +2203,7 @@ async function handleRefreshTokenGrant(ctx, opts) {
  				error: "invalid_grant"
  			});
  		}
@@ -548,7 +568,7 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  		throw new APIError("BAD_REQUEST", {
  			error_description: "invalid refresh token",
  			error: "invalid_grant"
-@@ -2369,6 +2414,7 @@ async function validateOpaqueAccessToken(ctx, opts, token, clientId) {
+@@ -2369,6 +2415,7 @@ async function validateOpaqueAccessToken(ctx, opts, token, clientId) {
  			exp: Math.floor(new Date(accessToken.expiresAt).getTime() / 1e3),
  			iat: Math.floor(new Date(accessToken.createdAt).getTime() / 1e3),
  			scope: accessToken.scopes?.join(" "),
@@ -556,7 +576,7 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  			token_type: confirmationTokenType(accessToken.confirmation),
  			...accessToken.confirmation ? { cnf: accessToken.confirmation } : {}
  		},
-@@ -2417,6 +2463,7 @@ async function validateRefreshToken(ctx, opts, token, clientId) {
+@@ -2417,6 +2464,7 @@ async function validateRefreshToken(ctx, opts, token, clientId) {
  		exp: Math.floor(new Date(refreshToken.expiresAt).getTime() / 1e3),
  		iat: Math.floor(new Date(refreshToken.createdAt).getTime() / 1e3),
  		scope: refreshToken.scopes?.join(" "),
@@ -565,7 +585,7 @@ index e633e0e33a23a0c41537d099585ddb4138a6b5fa..fc67e15a372818af1181a0283b050533
  		...refreshToken.confirmation ? { cnf: refreshToken.confirmation } : {}
  	};
 diff --git a/dist/oauth-C_7TvkRL.d.mts b/dist/oauth-C_7TvkRL.d.mts
-index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c74199eaa 100644
+index 11279b41bb6ce329ef73263e935d2a257df9ac02..ace5b6362e8adb797b80b8457879757e79f019f9 100644
 --- a/dist/oauth-C_7TvkRL.d.mts
 +++ b/dist/oauth-C_7TvkRL.d.mts
 @@ -345,6 +345,10 @@ declare const schema: {
@@ -626,7 +646,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
    id_token: string | undefined;
    [key: string]: unknown;
  }
-@@ -1079,6 +1095,25 @@ interface OAuthOptions<Scopes extends readonly Scope[] = InternallySupportedScop
+@@ -1079,6 +1095,27 @@ interface OAuthOptions<Scopes extends readonly Scope[] = InternallySupportedScop
     * Custom schema definitions
     */
    schema?: InferOptionSchema<typeof schema>;
@@ -646,13 +666,15 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
 +    }) => Awaitable<AuthorizationDetail[]>;
 +    isSubset?: (input: { requested: AuthorizationDetail[]; granted: AuthorizationDetail[] }) => boolean;
 +    resolve?: (input: { requested: AuthorizationDetail[]; granted: AuthorizationDetail[] }) => Awaitable<AuthorizationDetail[]>;
-+    /** The details stored on an existing consent when the user consents again; defaults to the new details. */
++    /** Public token details and private JWT claims derived from the stored details. */
++    serialize?: (details: AuthorizationDetail[]) => { details: AuthorizationDetail[]; claims?: Record<string, unknown> };
++    /** The details stored on consent; defaults to the new details. */
 +    persist?: (input: { clientId: string; previous: AuthorizationDetail[]; granted: AuthorizationDetail[] }) => Awaitable<AuthorizationDetail[]>;
 +  };
    /**
     * The scopes that the client is allowed to request.
     * Must contain "openid" to be considered an OIDC server,
-@@ -2026,6 +2061,8 @@ interface OAuthAuthorizationQuery {
+@@ -2026,6 +2063,8 @@ interface OAuthAuthorizationQuery {
     * - "offline_access" is required for requests that require a refresh token.
     */
    scope?: string;
@@ -661,7 +683,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
    /**
     * Opaque value used to maintain state between the request and the callback. Typically,
     * Cross-Site Request Forgery (CSRF, XSRF) mitigation is done by cryptographically binding the
-@@ -2245,6 +2282,11 @@ interface VerificationValue {
+@@ -2245,6 +2284,11 @@ interface VerificationValue {
    referenceId?: string;
    authTime?: number;
  }
@@ -673,7 +695,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
  /**
   * Client registered values as used within the plugin
   */
-@@ -2445,6 +2487,7 @@ interface OAuthOpaqueAccessToken<Scopes extends readonly Scope[] = InternallySup
+@@ -2445,6 +2489,7 @@ interface OAuthOpaqueAccessToken<Scopes extends readonly Scope[] = InternallySup
     * `claims.userinfo` object.
     */
    requestedUserInfoClaims?: string[];
@@ -681,7 +703,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
    /**
     * RFC 7800 `cnf` confirmation that sender-constrains this access token (for
     * example DPoP `{ jkt }`). Surfaced as the `cnf` claim at introspection.
-@@ -2503,6 +2546,7 @@ interface OAuthRefreshToken<Scopes extends readonly Scope[] = InternallySupporte
+@@ -2503,6 +2548,7 @@ interface OAuthRefreshToken<Scopes extends readonly Scope[] = InternallySupporte
     * `claims.userinfo` object. Carried forward on rotation.
     */
    requestedUserInfoClaims?: string[];
@@ -689,7 +711,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
    /**
     * RFC 7800 `cnf` confirmation that sender-constrains this refresh-token
     * family (for example DPoP `{ jkt }`). Carried forward on rotation.
-@@ -2523,6 +2567,7 @@ type OAuthConsent<Scopes extends readonly Scope[] = InternallySupportedScopes[]>
+@@ -2523,6 +2569,7 @@ type OAuthConsent<Scopes extends readonly Scope[] = InternallySupportedScopes[]>
     * `claims.userinfo` object.
     */
    requestedUserInfoClaims?: string[];
@@ -697,7 +719,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
    scopes: Scopes;
    createdAt: Date;
    updatedAt: Date;
-@@ -2604,6 +2649,7 @@ interface AuthServerMetadata {
+@@ -2604,6 +2651,7 @@ interface AuthServerMetadata {
     * Supported scopes.
     */
    scopes_supported?: string[];
@@ -705,7 +727,7 @@ index 11279b41bb6ce329ef73263e935d2a257df9ac02..046020720709fe7d5be8c5c25060769c
    /**
     * Supported response types. (for /authorize endpoint)
     */
-@@ -2969,4 +3015,4 @@ interface ResourceServerMetadata {
+@@ -2969,4 +3017,4 @@ interface ResourceServerMetadata {
    dpop_bound_access_tokens_required?: boolean;
  }
  //#endregion
