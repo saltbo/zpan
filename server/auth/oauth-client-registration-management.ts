@@ -330,6 +330,10 @@ async function updateClient(
   if (metadata.token_endpoint_auth_method !== current.tokenEndpointAuthMethod) {
     return invalidClientMetadata('token_endpoint_auth_method cannot be changed without rotating client credentials')
   }
+  const currentGrantTypes = parseArray(current.grantTypes) ?? ['authorization_code']
+  if (!sameStringSet(metadata.grant_types, currentGrantTypes)) {
+    return invalidClientMetadata('grant_types cannot be changed after registration')
+  }
   const validationError = validateMetadata(metadata, url)
   if (validationError) return invalidClientMetadata(validationError)
   for (const resourceId of metadata.resources ?? []) {
@@ -366,7 +370,7 @@ async function updateClient(
       backchannelLogoutSessionRequired: metadata.backchannel_logout_session_required ?? null,
       jwks: metadata.jwks ? JSON.stringify(normalizeJwks(metadata.jwks)) : null,
       jwksUri: metadata.jwks_uri ?? null,
-      grantTypes: JSON.stringify(metadata.grant_types),
+      grantTypes: JSON.stringify(currentGrantTypes),
       responseTypes: json(metadata.response_types),
       applicationType: metadata.application_type ?? null,
       requirePKCE: metadata.require_pkce ?? null,
@@ -514,6 +518,12 @@ function base64Url(bytes: Uint8Array): string {
 
 function uniqueWords(value: string): string[] {
   return [...new Set(value.split(/\s+/).filter(Boolean))]
+}
+
+function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
+  const leftSet = new Set(left)
+  const rightSet = new Set(right)
+  return leftSet.size === rightSet.size && [...leftSet].every((value) => rightSet.has(value))
 }
 
 function json(value: unknown[] | undefined): string | null {
