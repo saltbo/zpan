@@ -1,3 +1,14 @@
+## v2.10.2 — 2026-12-14
+
+### Fixes
+- Settings → OAuth Apps lists apps you approved only for sign-in, and you can
+  revoke them there.
+- The PicGo and uPic setup fields in Image Hosting are translated.
+- Updated `pion/dtls` to 3.1.14 in the downloader and CLI for its session
+  resumption fixes.
+
+[Full release notes ↗](https://github.com/saltbo/zpan/releases/tag/v2.10.2)
+
 ## v2.10.1 — 2026-12-07
 
 ### Fixes
