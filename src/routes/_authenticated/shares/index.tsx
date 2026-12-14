@@ -23,6 +23,7 @@ import { useInfiniteScroll } from '@/hooks/useInfiniteScroll'
 import { useServerEventSubscription } from '@/hooks/useServerEvents'
 import { listReceivedShares, listShares, revokeShare, type ShareListItem, setSharePrivacy } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { computeDisplayStatus, type ShareDisplayStatus } from './-share-status'
 
 export const Route = createFileRoute('/_authenticated/shares/')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -32,21 +33,15 @@ export const Route = createFileRoute('/_authenticated/shares/')({
   component: SharesPage,
 })
 
-type StatusFilter = 'all' | 'active' | 'revoked' | 'expired'
+type StatusFilter = 'all' | ShareDisplayStatus
 type ShareBox = 'sent' | 'received'
 
 const PAGE_SIZE = 20
 
 function getBackendStatus(filter: StatusFilter): 'active' | 'revoked' | undefined {
-  if (filter === 'active' || filter === 'expired') return 'active'
+  if (filter === 'active' || filter === 'expired' || filter === 'exhausted') return 'active'
   if (filter === 'revoked') return 'revoked'
   return undefined
-}
-
-function computeDisplayStatus(share: ShareListItem): 'active' | 'revoked' | 'expired' {
-  if (share.status === 'revoked') return 'revoked'
-  if (share.expiresAt && new Date(share.expiresAt) < new Date()) return 'expired'
-  return 'active'
 }
 
 function canChangePrivacy(share: ShareListItem): boolean {
@@ -74,7 +69,7 @@ export function SharesPage() {
     queryFn: async ({ pageParam }) => {
       if (box === 'received') return listReceivedShares(pageParam, PAGE_SIZE)
       const page = await listShares(pageParam, PAGE_SIZE, backendStatus)
-      if (statusFilter !== 'active' && statusFilter !== 'expired') return page
+      if (statusFilter === 'all' || statusFilter === 'revoked') return page
       return { ...page, items: page.items.filter((s) => computeDisplayStatus(s) === statusFilter) }
     },
     initialPageParam: undefined as string | undefined,
@@ -129,6 +124,7 @@ export function SharesPage() {
     active: t('shares.filterActive'),
     revoked: t('shares.filterRevoked'),
     expired: t('shares.filterExpired'),
+    exhausted: t('shares.filterExhausted'),
   }[statusFilter]
 
   if (sharesQuery.isLoading) {
@@ -186,7 +182,7 @@ export function SharesPage() {
                 <DropdownMenuContent align="start">
                   <DropdownMenuLabel>{t('shares.colStatus')}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {(['all', 'active', 'revoked', 'expired'] as const).map((key) => (
+                  {(['all', 'active', 'revoked', 'expired', 'exhausted'] as const).map((key) => (
                     <DropdownMenuCheckboxItem
                       key={key}
                       checked={statusFilter === key}
@@ -198,6 +194,7 @@ export function SharesPage() {
                           active: t('shares.filterActive'),
                           revoked: t('shares.filterRevoked'),
                           expired: t('shares.filterExpired'),
+                          exhausted: t('shares.filterExhausted'),
                         }[key]
                       }
                     </DropdownMenuCheckboxItem>
@@ -354,7 +351,7 @@ function ShareTableRow({
   privacyPending,
 }: {
   share: ShareListItem
-  displayStatus: 'active' | 'revoked' | 'expired'
+  displayStatus: ShareDisplayStatus
   onRowClick: () => void
   onCopyUrl: () => void
   onRevoke: () => void
@@ -372,12 +369,14 @@ function ShareTableRow({
     active: 'bg-green-500/10 text-green-700 dark:text-green-400',
     revoked: 'bg-muted text-muted-foreground',
     expired: 'bg-destructive/10 text-destructive',
+    exhausted: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
   }[displayStatus]
 
   const statusLabel = {
     active: t('shares.statusActive'),
     revoked: t('shares.statusRevoked'),
     expired: t('shares.statusExpired'),
+    exhausted: t('shares.statusExhausted'),
   }[displayStatus]
 
   const typeLabel =
