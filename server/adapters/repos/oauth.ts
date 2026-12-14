@@ -1,7 +1,7 @@
 import { type AuthorizationScope, isAuthorizationScope } from '@shared/authorization'
 import { OAUTH_STANDARD_SCOPES } from '@shared/oauth'
 import { parseWorkspaceAuthorizationDetails } from '@shared/schemas'
-import { and, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { decodeJwt } from 'jose'
 import {
   oauthAccessToken,
@@ -9,6 +9,7 @@ import {
   oauthConsent,
   oauthJwtRevocation,
   oauthRefreshToken,
+  verification,
 } from '../../db/auth-schema'
 import { executeWriteTransaction } from '../../db/transaction'
 import type { OAuthClient, OAuthGateway } from '../../usecases/ports'
@@ -212,6 +213,14 @@ export function createOAuthGateway(): OAuthGateway {
         )
       const refreshIds = refreshRows.map((row) => row.id)
       await executeWriteTransaction(db, [
+        // Better Auth stores authorization codes as JSON in the shared verification table.
+        db.delete(verification).where(sql`
+          case when json_valid(${verification.value}) then
+            json_extract(${verification.value}, '$.type') = 'authorization_code'
+            and json_extract(${verification.value}, '$.query.client_id') = ${grant.clientId}
+            and json_extract(${verification.value}, '$.userId') = ${grant.userId}
+          end
+        `),
         db
           .delete(oauthAccessToken)
           .where(and(eq(oauthAccessToken.clientId, grant.clientId), eq(oauthAccessToken.userId, grant.userId))),
