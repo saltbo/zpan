@@ -266,3 +266,19 @@ Feature: Shares
     Given a revoked share addressed to the user
     When the received list is requested
     Then it is excluded
+
+  @shares/exhausted-status @web
+  Scenario: An exhausted share is shown apart from active shares
+    Given an owner's share whose downloads reached its limit
+    When the owner views My Shares
+    Then it shows as Limit reached
+    And the Active filter leaves it out
+    And the Limit reached filter includes it
+
+  @shares/status-precedence @web
+  Scenario: Revoked and expired statuses take precedence over an exhausted limit
+    Given an owner's share that is both expired and exhausted
+    And an owner's share that is both revoked and exhausted
+    When the owner views My Shares
+    Then the expired share shows as Expired
+    And the revoked share shows as Revoked
