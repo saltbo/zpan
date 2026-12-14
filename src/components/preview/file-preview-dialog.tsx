@@ -10,7 +10,7 @@ import { getPreviewType, type PreviewType } from '@/lib/file-types'
 import { formatSize } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ExternalPlayerMenu } from './external-player-menu'
-import { FilePreviewContent, PreviewDownloadButton, type PreviewFile } from './file-preview-content'
+import { FilePreviewContent, PreviewDownloadButton, type PreviewFile, previewSource } from './file-preview-content'
 import { ImagePreview } from './image-preview'
 
 interface FilePreviewDialogProps {
@@ -190,7 +190,9 @@ export function FilePreviewDialog({ file, open, onOpenChange }: FilePreviewDialo
   const previewType = file ? getPreviewType(file.name, file.type) : 'unsupported'
 
   if (previewType === 'image' && file) {
-    return <ImagePreview url={file.downloadUrl} filename={file.name} open={open} onClose={() => onOpenChange(false)} />
+    return (
+      <ImagePreview url={previewSource(file)} filename={file.name} open={open} onClose={() => onOpenChange(false)} />
+    )
   }
 
   if (!file) return null

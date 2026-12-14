@@ -4,6 +4,7 @@ import { Music } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { previewSource } from '@/components/preview/file-preview-content'
 import { mimeFromExt } from '@/components/preview/media-preview'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -116,7 +117,10 @@ export function MusicPlayerButton() {
                 title={currentTrack.name}
                 artist={currentTrack.artist}
                 artwork={currentTrack.coverUrl ? [{ src: currentTrack.coverUrl }] : null}
-                src={{ src: currentTrack.downloadUrl, type: mimeFromExt(currentTrack.name, 'audio') as 'audio/mpeg' }}
+                src={{
+                  src: previewSource(currentTrack),
+                  type: mimeFromExt(currentTrack.name, 'audio') as 'audio/mpeg',
+                }}
                 viewType="audio"
                 autoPlay
                 crossOrigin

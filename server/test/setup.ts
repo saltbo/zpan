@@ -673,6 +673,7 @@ const APP_SCHEMA_SQL = `
     download_limit INTEGER,
     views INTEGER NOT NULL DEFAULT 0,
     downloads INTEGER NOT NULL DEFAULT 0,
+    previews INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'active',
     private INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL

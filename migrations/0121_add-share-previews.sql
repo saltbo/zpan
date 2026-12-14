@@ -1,0 +1,1 @@
+ALTER TABLE `shares` ADD `previews` integer DEFAULT 0 NOT NULL;

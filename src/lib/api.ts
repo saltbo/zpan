@@ -1221,6 +1221,19 @@ export function buildShareObjectUrl(token: string, ref: string): string {
   return `/api/shares/${token}/objects/${ref}`
 }
 
+// The share page's inline preview. It asks for a preview, which does not count
+// against the share's download limit, and resolves to a presigned URL once so
+// the preview's own range requests never return to the server.
+export async function resolveSharePreviewUrl(token: string, ref: string): Promise<string> {
+  const body = await unwrap<{ downloadUrl: string }>(
+    fetch(`${buildShareObjectUrl(token, ref)}?purpose=preview&downloadUrl=1`, {
+      credentials: 'include',
+      headers: requestLanguageHeaders(),
+    }),
+  )
+  return body.downloadUrl
+}
+
 export interface SaveShareInput {
   targetOrgId: string
   targetParent: string

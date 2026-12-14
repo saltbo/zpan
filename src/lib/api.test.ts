@@ -144,6 +144,7 @@ import {
   replaceTorrentSettings,
   resendSiteInvitation,
   resetBrandingField,
+  resolveSharePreviewUrl,
   restoreObject,
   retryBackgroundJob,
   revokeIhostApiKey,
@@ -382,6 +383,40 @@ describe('api', () => {
       vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ error: 'not found' }, false, 404))
 
       await expect(getObject('missing')).rejects.toThrow('not found')
+    })
+  })
+
+  describe('resolveSharePreviewUrl', () => {
+    it('asks for a preview grant, not a counted download', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ downloadUrl: 'https://s3/photo.png?sig=1' }))
+
+      await expect(resolveSharePreviewUrl('sTok', 'ref1')).resolves.toBe('https://s3/photo.png?sig=1')
+
+      const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit]
+      expect(url).toBe('/api/shares/sTok/objects/ref1?purpose=preview&downloadUrl=1')
+      expect(init.credentials).toBe('include')
+    })
+
+    it('throws the server reason when the preview is refused', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        makeResponse(
+          {
+            error: {
+              code: 429,
+              message: 'Preview limit reached. Download the file to view it.',
+              status: 'RESOURCE_EXHAUSTED',
+              details: [{ reason: 'PREVIEW_LIMIT_REACHED' }],
+            },
+          },
+          false,
+          429,
+        ),
+      )
+
+      await expect(resolveSharePreviewUrl('sTok', 'ref1')).rejects.toMatchObject({
+        status: 429,
+        reason: 'PREVIEW_LIMIT_REACHED',
+      })
     })
   })
 

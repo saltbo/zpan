@@ -12,7 +12,14 @@ export interface PreviewFile {
   type: string
   size: number
   downloadUrl: string
+  // Where a preview reads the file, when that differs from the download link: a
+  // share previews through a grant that does not count against its download limit.
+  previewUrl?: string
   subtitles?: SidecarSubtitle[]
+}
+
+export function previewSource(file: PreviewFile): string {
+  return file.previewUrl ?? file.downloadUrl
 }
 
 const PdfPreview = lazy(() => import('./pdf-preview').then((m) => ({ default: m.PdfPreview })))
@@ -47,25 +54,27 @@ export function PreviewDownloadButton({ url, filename, compact }: PreviewDownloa
 
 function FilePreviewContentInner({ file, previewType }: { file: PreviewFile; previewType: PreviewType }) {
   const { t } = useTranslation()
+  const url = previewSource(file)
 
   switch (previewType) {
     case 'image':
-      return <img src={file.downloadUrl} alt={file.name} className="max-h-full w-full rounded-md object-contain" />
+      return <img src={url} alt={file.name} className="max-h-full w-full rounded-md object-contain" />
     case 'pdf':
-      return <PdfPreview url={file.downloadUrl} />
+      return <PdfPreview url={url} />
     case 'office':
-      return <OfficePreview url={file.downloadUrl} filename={file.name} />
+      return <OfficePreview url={url} filename={file.name} />
     case 'markdown':
     case 'code':
     case 'text':
-      return <TextPreview url={file.downloadUrl} filename={file.name} previewType={previewType} />
+      return <TextPreview url={url} filename={file.name} previewType={previewType} />
     case 'nfo':
-      return <NfoPreview url={file.downloadUrl} />
+      return <NfoPreview url={url} />
     case 'audio':
     case 'video':
       return (
         <MediaPreview
-          url={file.downloadUrl}
+          url={url}
+          downloadUrl={file.downloadUrl}
           filename={file.name}
           previewType={previewType}
           subtitles={file.subtitles}

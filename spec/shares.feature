@@ -69,6 +69,42 @@ Feature: Shares
     When the share is created
     Then the limit is stored
 
+  @shares/preview-not-counted @api
+  Scenario: Previewing a shared file does not use up its downloads
+    Given a landing share with a download limit
+    When a visitor previews its file
+    Then its download count is unchanged
+
+  @shares/download-counted @api
+  Scenario: Each download counts against the share's limit
+    Given a landing share limited to one download
+    When a visitor downloads its file twice
+    Then the first download counts and the second is refused
+
+  @shares/preview-exhausted @api
+  Scenario: A share out of downloads offers no preview
+    Given a landing share whose downloads are used up
+    When a visitor asks for a preview
+    Then it is refused as out of downloads
+
+  @shares/preview-bounded @api
+  Scenario: A limited share serves a bounded number of previews
+    Given a landing share with a download limit
+    When it has served ten previews for each download it allows
+    Then further previews are refused and downloads stay available
+
+  @shares/preview-refused-explained @web
+  Scenario: The share page explains a refused preview
+    Given a share that refuses a preview
+    When a visitor opens its page
+    Then the page shows the reason in place of the preview
+
+  @shares/page-open-keeps-downloads @e2e
+  Scenario: Opening a share page leaves its downloads untouched
+    Given a share of a text file limited to one download
+    When a signed-out visitor opens and reloads its page
+    Then the preview shows each time and the file can still be downloaded once
+
   @shares/create-public @api
   Scenario: An eligible landing share is public by default
     Given an authenticated user creating an untargeted landing share

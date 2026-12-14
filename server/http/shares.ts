@@ -15,7 +15,7 @@ import {
 import { transferAuditActor } from '../middleware/audit-transfers'
 import { authzActorIdentity, boundWorkspaceOrgId, type Env } from '../middleware/platform'
 import type { Matter, ShareListItem } from '../usecases/ports'
-import { notFound } from '../usecases/ports'
+import { badRequest, notFound } from '../usecases/ports'
 import {
   createShare,
   downloadShareObject,
@@ -276,17 +276,21 @@ const readShareReadmeRoute = authRoute(
 const pub = createRouter()
 
 // GET /{token}/objects/{ref} resolves a download to a 302 redirect (or a presigned
-// URL when ?downloadUrl=1). It is a redirect endpoint, not a JSON resource, so it
-// stays a plain route, excluded from the OpenAPI document.
+// URL when ?downloadUrl=1). ?purpose=preview asks for the landing page's inline
+// preview, which does not count a download. It is a redirect endpoint, not a JSON
+// resource, so it stays a plain route, excluded from the OpenAPI document.
 pub.get('/:token/objects/:ref', async (c) => {
   const token = c.req.param('token')
   if (!shareTokenSchema.safeParse(token).success) throw notFound()
   const ref = c.req.param('ref')
   const returnUrl = c.req.query('downloadUrl') === '1'
+  const purpose = c.req.query('purpose') ?? 'download'
+  if (purpose !== 'download' && purpose !== 'preview') throw badRequest('Invalid purpose')
   const viewerId = await readUserId(c)
 
   const out = await downloadShareObject(c.get('deps'), {
     token,
+    purpose,
     matterId: decodeChildRef(token, ref),
     viewerId,
     accessCookie: getCookie(c, cookieName(token)),
@@ -310,6 +314,7 @@ pub.get('/:token/objects/:ref', async (c) => {
           anonymous: !c.get('principal'),
           matterId: out.receipt.matterId,
           storageId: out.receipt.storageId,
+          purpose: out.receipt.purpose,
         },
       },
       out.receipt.trafficEventId,

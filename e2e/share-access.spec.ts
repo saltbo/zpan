@@ -105,8 +105,19 @@ async function mockFileShare(page: Page) {
     return route.fulfill({ json: fileShare })
   })
 
-  await page.route(`**/api/shares/${fileShare.token}/objects/${fileShare.rootRef}`, (route) =>
-    route.fulfill({ path: path.join(fixturesDir, 'sample.txt'), contentType: 'text/plain' }),
+  // The page previews through a preview grant: a presigned URL, served here from the fixture.
+  const previewGrantUrl = 'https://files.example.test/Brief.txt'
+  await page.route(`**/api/shares/${fileShare.token}/objects/${fileShare.rootRef}?*`, (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get('purpose') !== 'preview') return route.fulfill({ status: 400 })
+    return route.fulfill({ json: { downloadUrl: previewGrantUrl } })
+  })
+  await page.route(previewGrantUrl, (route) =>
+    route.fulfill({
+      path: path.join(fixturesDir, 'sample.txt'),
+      contentType: 'text/plain',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    }),
   )
 }
 

@@ -2077,6 +2077,122 @@ describe('Public share routes', () => {
 
   // ─── GET /api/shares/:token/objects — list folder children ───────────────────
 
+  describe('GET /api/shares/:token/objects/:ref — preview', () => {
+    async function seedLimitedShare(id: string, downloadLimit: number | undefined) {
+      const ctx = await createTestApp()
+      await authedHeaders(ctx.app)
+      await insertStorage(ctx.db)
+      const orgId = await getOrgId(ctx.db)
+      const creatorId = await getUserId(ctx.db)
+      await insertFile(ctx.db, orgId, { id, name: 'notes.txt' })
+      const share = await createShareRepo(ctx.db).create({
+        matterId: id,
+        orgId,
+        creatorId,
+        kind: 'landing',
+        downloadLimit,
+      })
+      const rootRef = await fetchRootRef(ctx.app, share.token)
+      const counts = async () =>
+        (
+          await ctx.db.all<{ downloads: number; previews: number }>(
+            sql`SELECT downloads, previews FROM shares WHERE id = ${share.id}`,
+          )
+        )[0]
+      const preview = () =>
+        ctx.app.request(`/api/shares/${share.token}/objects/${rootRef}?purpose=preview&downloadUrl=1`)
+      const download = () => ctx.app.request(`/api/shares/${share.token}/objects/${rootRef}`, { redirect: 'manual' })
+      return { ...ctx, share, orgId, counts, preview, download }
+    }
+
+    it('serves previews without counting a download [spec: shares/preview-not-counted]', async () => {
+      const { counts, preview } = await seedLimitedShare('Pvfree', 1)
+
+      for (let i = 0; i < 3; i++) {
+        const res = await preview()
+        expect(res.status).toBe(200)
+        expect(res.headers.get('cache-control')).toBe('no-store')
+        await expect(res.json()).resolves.toEqual({ downloadUrl: MOCK_PRESIGN_URL })
+      }
+
+      expect(await counts()).toEqual({ downloads: 0, previews: 3 })
+    })
+
+    it('counts each download and refuses one past the limit [spec: shares/download-counted]', async () => {
+      const { counts, preview, download } = await seedLimitedShare('Pvdl', 1)
+      expect((await preview()).status).toBe(200)
+
+      expect((await download()).status).toBe(302)
+      expect((await counts()).downloads).toBe(1)
+      expect((await download()).status).toBe(410)
+      expect((await counts()).downloads).toBe(1)
+    })
+
+    it('refuses to preview a share whose downloads are used up [spec: shares/preview-exhausted]', async () => {
+      const { db, share, counts, preview } = await seedLimitedShare('Pvgone', 2)
+      await db.run(sql`UPDATE shares SET downloads = 2 WHERE id = ${share.id}`)
+
+      const res = await preview()
+      expect(res.status).toBe(410)
+      await expect(res.json()).resolves.toMatchObject({ error: { message: 'Download limit exceeded' } })
+      expect(await counts()).toEqual({ downloads: 2, previews: 0 })
+    })
+
+    it('stops previews at ten per allowed download and keeps downloads open [spec: shares/preview-bounded]', async () => {
+      const { db, share, counts, preview, download } = await seedLimitedShare('Pvcap', 2)
+      await db.run(sql`UPDATE shares SET previews = 19 WHERE id = ${share.id}`)
+
+      expect((await preview()).status).toBe(200)
+      const refused = await preview()
+      expect(refused.status).toBe(429)
+      await expect(refused.json()).resolves.toMatchObject({
+        error: {
+          message: 'Preview limit reached. Download the file to view it.',
+          details: [expect.objectContaining({ reason: 'PREVIEW_LIMIT_REACHED' })],
+        },
+      })
+      expect(await counts()).toEqual({ downloads: 0, previews: 20 })
+
+      expect((await download()).status).toBe(302)
+      expect(await counts()).toEqual({ downloads: 1, previews: 20 })
+    })
+
+    it('does not cap previews of a share without a download limit', async () => {
+      const { db, share, counts, preview } = await seedLimitedShare('Pvnolimit', undefined)
+      await db.run(sql`UPDATE shares SET previews = 1000 WHERE id = ${share.id}`)
+
+      expect((await preview()).status).toBe(200)
+      expect(await counts()).toEqual({ downloads: 0, previews: 1001 })
+    })
+
+    it('refunds the preview and its traffic when signing fails', async () => {
+      const { db, orgId, counts, preview } = await seedLimitedShare('Pvsignfail', 1)
+      await db.run(sql`
+        UPDATE org_quotas
+        SET traffic_quota = 2048, traffic_used = 256, traffic_period = ${currentTrafficPeriod()}
+        WHERE org_id = ${orgId}
+      `)
+      vi.mocked(S3Service.prototype.presignDownload).mockRejectedValueOnce(new Error('sign failed'))
+
+      expect((await preview()).status).toBe(500)
+
+      expect(await counts()).toEqual({ downloads: 0, previews: 0 })
+      const traffic = await db.all<{ trafficUsed: number }>(
+        sql`SELECT traffic_used AS trafficUsed FROM org_quotas WHERE org_id = ${orgId}`,
+      )
+      expect(traffic[0].trafficUsed).toBe(256)
+    })
+
+    it('rejects an unknown purpose', async () => {
+      const { app, share, counts } = await seedLimitedShare('Pvbad', 1)
+      const rootRef = await fetchRootRef(app, share.token)
+
+      const res = await app.request(`/api/shares/${share.token}/objects/${rootRef}?purpose=thumbnail`)
+      expect(res.status).toBe(400)
+      expect(await counts()).toEqual({ downloads: 0, previews: 0 })
+    })
+  })
+
   describe('GET /api/shares/:token/objects', () => {
     it('returns 404 for an unknown valid token', async () => {
       const { app } = await createTestApp()

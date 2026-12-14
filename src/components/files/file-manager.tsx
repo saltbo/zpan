@@ -14,7 +14,7 @@ import { ChevronDown, Clock3, FolderOpen, FolderPlus, FolderUp, FolderX, Upload 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { LoadErrorAlert } from '@/components/errors/load-error-alert'
+import { LoadErrorAlert, loadErrorMessage } from '@/components/errors/load-error-alert'
 import { PageHeader, type PageHeaderItem } from '@/components/layout/page-header'
 import { MediaMatchDialog, type MediaMatchTarget, mediaMatchTargetFor } from '@/components/media/media-match-dialog'
 import { isMusicPreviewFile } from '@/components/music/music-player-model'
@@ -413,8 +413,8 @@ export function FileManager({
         }
         setPreviewFile(subtitles.length > 0 ? { ...file, subtitles } : file)
         setPreviewOpen(true)
-      } catch {
-        toast.error(t('common.error'))
+      } catch (error) {
+        toast.error(loadErrorMessage(error, t('common.error')))
       }
     },
     [currentPath, dataSource, items, musicPlayer, navigateToPath, t],

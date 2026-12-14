@@ -718,6 +718,8 @@ export const shares = sqliteTable(
     downloadLimit: integer('download_limit'),
     views: integer('views').notNull().default(0),
     downloads: integer('downloads').notNull().default(0),
+    // Inline previews served from the landing page; bounded per allowed download.
+    previews: integer('previews').notNull().default(0),
     status: text('status').notNull().default('active'), // 'active' | 'revoked'
     private: integer('private', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),

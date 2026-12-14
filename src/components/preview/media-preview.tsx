@@ -16,6 +16,8 @@ import { SubtitleTracks } from './subtitle-tracks'
 
 interface MediaPreviewProps {
   url: string
+  /** What the fallback's download link opens; defaults to `url`. */
+  downloadUrl?: string
   filename: string
   previewType: PreviewType
   /** Subtitle files found next to a video. */
@@ -58,23 +60,31 @@ export function mimeFromExt(filename: string, previewType: PreviewType): string 
   return map[ext] ?? 'video/mp4'
 }
 
-export function MediaPreview({ url, filename, previewType, subtitles = NO_SUBTITLES }: MediaPreviewProps) {
-  if (previewType === 'audio') return <AudioPreview url={url} filename={filename} />
-  return <VideoPreview url={url} filename={filename} subtitles={subtitles} />
+export function MediaPreview({
+  url,
+  downloadUrl = url,
+  filename,
+  previewType,
+  subtitles = NO_SUBTITLES,
+}: MediaPreviewProps) {
+  if (previewType === 'audio') return <AudioPreview url={url} downloadUrl={downloadUrl} filename={filename} />
+  return <VideoPreview url={url} downloadUrl={downloadUrl} filename={filename} subtitles={subtitles} />
 }
 
-function AudioPreview({ url, filename }: { url: string; filename: string }) {
+function AudioPreview({ url, downloadUrl, filename }: { url: string; downloadUrl: string; filename: string }) {
   const [failed, setFailed] = useState(false)
-  if (failed) return <PlaybackUnavailable url={url} filename={filename} message="preview.audioUnsupported" />
+  if (failed) return <PlaybackUnavailable url={downloadUrl} filename={filename} message="preview.audioUnsupported" />
   return <Player src={url} title={filename} viewType="audio" onFailure={() => setFailed(true)} />
 }
 
 function VideoPreview({
   url,
+  downloadUrl,
   filename,
   subtitles,
 }: {
   url: string
+  downloadUrl: string
   filename: string
   subtitles: readonly SidecarSubtitle[]
 }) {
@@ -125,7 +135,7 @@ function VideoPreview({
   }
 
   if (source.kind === 'unsupported') {
-    return <PlaybackUnavailable url={url} filename={filename} message={unsupportedMessage(source.reason)} />
+    return <PlaybackUnavailable url={downloadUrl} filename={filename} message={unsupportedMessage(source.reason)} />
   }
 
   const src: MediaSrc =

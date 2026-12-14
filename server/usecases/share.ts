@@ -321,8 +321,20 @@ export async function readShareReadme(deps: ShareDeps, params: ReadShareReadmePa
 
 // ─── GET /:token/objects/:ref — download (orchestration + metering) ──────────
 
+// A preview is the landing page showing the file inline. It never counts a
+// download, so the limit is held another way: a share out of downloads serves no
+// preview, and a share with a download limit serves at most this many previews
+// for each download it allows. Previews of a share without a limit are uncapped.
+export const PREVIEWS_PER_DOWNLOAD = 10
+
+export type ShareObjectPurpose = 'download' | 'preview'
+
+const previewLimitReached = () =>
+  new AppError(429, 'Preview limit reached. Download the file to view it.', { reason: 'PREVIEW_LIMIT_REACHED' })
+
 export type DownloadShareObjectParams = {
   token: string
+  purpose: ShareObjectPurpose
   // The decoded matter id of the requested ref (null when the ref signature
   // failed to verify); the handler decodes/validates via the pure ref helpers.
   matterId: string | null
@@ -344,6 +356,7 @@ export type DownloadShareObjectOutcome =
         storageId: string
         bytes: number
         trafficEventId: string
+        purpose: ShareObjectPurpose
       }
     }
   | { ok: false; error: AppError }
@@ -352,7 +365,7 @@ export async function downloadShareObject(
   deps: ShareDeps,
   params: DownloadShareObjectParams,
 ): Promise<DownloadShareObjectOutcome> {
-  const { token, matterId, viewerId, accessCookie, cloudBaseUrl } = params
+  const { token, purpose, matterId, viewerId, accessCookie, cloudBaseUrl } = params
 
   const resolved = await deps.share.resolveByToken(token)
   if (resolved.status !== 'ok') {
@@ -386,8 +399,13 @@ export async function downloadShareObject(
   const storage = await deps.storages.get(targetMatter.storageId)
   if (!storage) return { ok: false, error: storageNotFound() }
 
-  const { ok: incremented } = await deps.share.incrementDownloadsAtomic(share.id)
-  if (!incremented) return { ok: false, error: expiredError('Download limit exceeded') }
+  const isPreview = purpose === 'preview'
+  const reserved = isPreview
+    ? await deps.share.incrementPreviewsAtomic(share.id, PREVIEWS_PER_DOWNLOAD)
+    : (await deps.share.incrementDownloadsAtomic(share.id)).ok
+  if (!reserved)
+    return { ok: false, error: isPreview ? previewLimitReached() : expiredError('Download limit exceeded') }
+  const release = () => (isPreview ? deps.share.decrementPreviews(share.id) : deps.share.decrementDownloads(share.id))
 
   const bytes = targetMatter.size ?? 0
   const trafficEventId = createTrafficEventId()
@@ -399,7 +417,7 @@ export async function downloadShareObject(
     source: 'landing_share',
     sourceId: share.id,
     eventId: trafficEventId,
-    onRejected: () => deps.share.decrementDownloads(share.id),
+    onRejected: release,
   })
   if (!metered.ok) {
     return {
@@ -412,15 +430,16 @@ export async function downloadShareObject(
   }
 
   // Presign. On failure the metering already succeeded, so roll it back
-  // ourselves: refund the consumed traffic and the download count, then rethrow.
+  // ourselves: refund the consumed traffic and the reserved count, then rethrow.
   let url: string
   try {
-    url = await deps.s3.presignDownload(storage, targetMatter.object, targetMatter.name, PRESIGN_TTL_SECS)
+    const ttl = isPreview ? PREVIEW_PRESIGN_TTL_SECS : PRESIGN_TTL_SECS
+    url = await deps.s3.presignDownload(storage, targetMatter.object, targetMatter.name, ttl)
   } catch (e) {
     try {
       await reverseDownloadTraffic(deps, { orgId: share.orgId, bytes, eventId: trafficEventId })
     } finally {
-      await deps.share.decrementDownloads(share.id)
+      await release()
     }
     throw e
   }
@@ -431,7 +450,7 @@ export async function downloadShareObject(
     try {
       await reverseDownloadTraffic(deps, { orgId: share.orgId, bytes, eventId: trafficEventId })
     } finally {
-      await deps.share.decrementDownloads(share.id)
+      await release()
     }
     throw error
   }
@@ -448,6 +467,7 @@ export async function downloadShareObject(
       storageId: storage.id,
       bytes,
       trafficEventId,
+      purpose,
     },
   }
 }
@@ -768,6 +788,9 @@ export async function dispatchShareCreated(
 // usecases may import it; http/share-utils re-exports it for the handlers.
 
 export const PRESIGN_TTL_SECS = 5 * 60
+// A preview grant outlives a download's so a video keeps seeking within one
+// viewing; it matches the drive's own preview links.
+export const PREVIEW_PRESIGN_TTL_SECS = 60 * 60
 
 export function encodeChildRef(shareToken: string, matterId: string): string {
   const sig = createHmac('sha256', shareToken).update(matterId).digest('hex').slice(0, 16)
