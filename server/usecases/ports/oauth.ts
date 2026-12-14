@@ -7,6 +7,7 @@ export interface OAuthGrant {
   clientName: string
   userId: string
   workspaceIds: string[]
+  canRevokeWorkspaces?: boolean
   scopes: AuthorizationScope[]
   createdAt: string
   lastUsedAt: string | null
@@ -47,8 +48,11 @@ export interface OAuthGateway {
   isJwtAccessTokenRevoked(db: Database, tokenId: string): Promise<boolean>
   recordGrantUsage(
     db: Database,
-    input: { clientId: string; userId: string; workspaceId: string; issuedAt: Date; now: Date },
+    input: { clientId: string; userId: string; workspaceId: string; connectionId?: string; issuedAt: Date; now: Date },
   ): Promise<boolean>
   listGrants(db: Database, userId: string): Promise<OAuthGrant[]>
-  revokeGrant(db: Database, input: { userId: string; grantId: string; now: Date }): Promise<boolean>
+  revokeGrant(
+    db: Database,
+    input: { userId: string; grantId: string; workspaceId?: string; now: Date },
+  ): Promise<boolean>
 }

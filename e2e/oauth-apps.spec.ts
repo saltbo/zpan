@@ -111,14 +111,17 @@ test.describe('OAuth Apps UI', () => {
     expect(submitted).toEqual({ accept: true, oauthQuery, workspaceIds: ['org-team'] })
   })
 
-  test('lists and revokes delegated grants in settings @desktop', async ({ page }) => {
+  test('revokes individual workspace connections and whole apps in settings @desktop', async ({ page }) => {
     await signUpAndGoToFiles(page)
     const workspaceGrant = {
       id: 'grant-e2e',
       clientId: 'dynamic-client',
       clientName: 'FlareAuth',
       userId: 'user-e2e',
-      workspaces: [{ id: 'org-e2e', name: 'Personal' }],
+      workspaces: [
+        { id: 'org-e2e', name: 'Personal' },
+        { id: 'org-team', name: 'Team' },
+      ],
       scopes: ['objects:read', 'shares:create'],
       createdAt: '2026-07-29T12:00:00.000Z',
       lastUsedAt: null,
@@ -139,13 +142,20 @@ test.describe('OAuth Apps UI', () => {
       await route.fulfill({
         contentType: 'application/json',
         body: JSON.stringify({
-          items: [workspaceGrant, signInGrant].filter((grant) => !revoked.has(grant.id)),
+          items: [{ ...workspaceGrant, canRevokeWorkspaces: workspaceGrant.workspaces.length > 1 }, signInGrant].filter(
+            (grant) => !revoked.has(grant.id),
+          ),
         }),
       })
     })
     await page.route('**/api/oauth-grants/grant-*', async (route) => {
       expect(route.request().method()).toBe('DELETE')
       revoked.add(new URL(route.request().url()).pathname.split('/').at(-1)!)
+      await route.fulfill({ status: 204 })
+    })
+    await page.route('**/api/oauth-grants/grant-e2e/workspaces/org-team', async (route) => {
+      expect(route.request().method()).toBe('DELETE')
+      workspaceGrant.workspaces = workspaceGrant.workspaces.filter(({ id }) => id !== 'org-team')
       await route.fulfill({ status: 204 })
     })
 
@@ -158,9 +168,9 @@ test.describe('OAuth Apps UI', () => {
     const signInSheet = page.getByRole('dialog', { name: 'Test Sign-In App' })
     await expect(signInSheet.getByText('Sign-in only')).toBeVisible()
     await signInSheet.getByRole('button', { name: 'Revoke access' }).click()
-    const confirm = page.getByRole('dialog', { name: 'Revoke OAuth Grant' })
-    await expect(confirm.getByText('Revoke sign-in access for Test Sign-In App?')).toBeVisible()
-    await confirm.getByRole('button', { name: 'Revoke access' }).click()
+    const signInConfirm = page.getByRole('dialog', { name: 'Revoke access for Test Sign-In App' })
+    await expect(signInConfirm.getByText('Revoke sign-in access for Test Sign-In App?')).toBeVisible()
+    await signInConfirm.getByRole('button', { name: 'Revoke access' }).click()
     await expect(signInRow).toHaveCount(0)
 
     await expect(page.getByRole('cell', { name: 'FlareAuth' })).toBeVisible()
@@ -170,9 +180,19 @@ test.describe('OAuth Apps UI', () => {
     const sheet = page.getByRole('dialog', { name: 'FlareAuth' })
     await expect(sheet.getByText('List, inspect, and download objects')).toBeVisible()
     await expect(sheet.getByText('Create public shares')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Revoke app access' })).toBeVisible()
+    await sheet.getByRole('button', { name: 'Revoke access to Team' }).click()
+    const workspaceConfirm = page.getByRole('dialog', { name: 'Revoke access to Team' })
+    await expect(
+      workspaceConfirm.getByText('Its other workspace connections will stay active.', { exact: false }),
+    ).toBeVisible()
+    await workspaceConfirm.getByRole('button', { name: 'Revoke access' }).click()
+    await expect(sheet.getByText('Team', { exact: true })).toHaveCount(0)
+    await expect(sheet.getByText('Personal', { exact: true })).toBeVisible()
     await sheet.getByRole('button', { name: 'Revoke access' }).click()
-    await expect(confirm).toBeVisible()
-    await confirm.getByRole('button', { name: 'Revoke access' }).click()
+    const appConfirm = page.getByRole('dialog', { name: 'Revoke access for FlareAuth' })
+    await expect(appConfirm).toBeVisible()
+    await appConfirm.getByRole('button', { name: 'Revoke access' }).click()
     await expect(page.getByText('No authorized OAuth apps yet')).toBeVisible()
   })
 

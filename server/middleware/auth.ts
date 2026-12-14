@@ -243,6 +243,9 @@ async function authenticateOauthAccessToken(c: Context<Env>, authMethod: OauthAu
     clientId,
     userId,
     workspaceId: orgId,
+    ...(typeof payload.zpan_workspace_connection === 'string'
+      ? { connectionId: payload.zpan_workspace_connection }
+      : {}),
     issuedAt: new Date(payload.iat * 1000),
     now: new Date(),
   })
