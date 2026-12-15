@@ -1,5 +1,6 @@
 import { z } from '@hono/zod-openapi'
 import { AuthorizationScope } from '@shared/authorization'
+import { IMAGE_UPLOAD_FORMATS, IMAGE_UPLOAD_TYPE_MESSAGE } from '@shared/image-hosting'
 import { imageTokenSchema, opaqueIdSchema } from '@shared/schemas'
 import { generateToken } from '../../../shared/ids'
 import {
@@ -26,6 +27,7 @@ import {
   AppError,
   badRequest,
   type ImageHostingRecord,
+  msg,
   notFound,
   textMessage,
   unauthorized,
@@ -38,7 +40,7 @@ import {
   encodeNextPageToken,
   pageQueryFingerprint,
 } from '../page-token'
-import { createRouter } from '../router'
+import { createRouter, validationError } from '../router'
 
 // The stored image's wire shape — timestamps as ISO strings (the record carries
 // them as Date).
@@ -328,25 +330,39 @@ app.post('/images', authorize({ scopes: [AuthorizationScope.IMAGES_UPLOAD] }), a
 })
 
 const ihost = app
-  .openapi(presignRoute, async (c) => {
-    const orgId = c.get('orgId')
-    if (!orgId) throw badRequest('No active organization')
-    const enabled = await requireImageHostingEnabled(c.get('deps'), orgId)
-    if (!enabled.ok) throw enabled.error
+  .openapi(
+    presignRoute,
+    async (c) => {
+      const orgId = c.get('orgId')
+      if (!orgId) throw badRequest('No active organization')
+      const enabled = await requireImageHostingEnabled(c.get('deps'), orgId)
+      if (!enabled.ok) throw enabled.error
 
-    const { path: requestedPath, mime, size } = c.req.valid('json')
-    if (size > MAX_IMAGE_SIZE)
-      throw new AppError(413, 'File exceeds the maximum allowed size', {
-        reason: ErrorReason.PAYLOAD_TOO_LARGE,
-        metadata: { maxBytes: String(MAX_IMAGE_SIZE) },
-      })
-    const pathErr = validatePath(requestedPath)
-    if (pathErr) throw badRequest(textMessage(`${pathErr.error}: ${pathErr.detail}`))
+      const { path: requestedPath, mime, size } = c.req.valid('json')
+      if (size > MAX_IMAGE_SIZE)
+        throw new AppError(413, 'File exceeds the maximum allowed size', {
+          reason: ErrorReason.PAYLOAD_TOO_LARGE,
+          metadata: { maxBytes: String(MAX_IMAGE_SIZE) },
+        })
+      const pathErr = validatePath(requestedPath)
+      if (pathErr) throw badRequest(textMessage(`${pathErr.error}: ${pathErr.detail}`))
 
-    const result = await presignImageHostingUpload(c.get('deps'), { orgId, path: requestedPath, mime, size })
-    if (!result.ok) throw result.error
-    return c.json(result.result, 201)
-  })
+      const result = await presignImageHostingUpload(c.get('deps'), { orgId, path: requestedPath, mime, size })
+      if (!result.ok) throw result.error
+      return c.json(result.result, 201)
+    },
+    (result) => {
+      if (result.success) return undefined
+
+      const error = validationError(result.error.issues)
+      if (result.error.issues[0]?.path[0] !== 'mime') throw error
+      throw new AppError(
+        error.httpStatus,
+        msg(IMAGE_UPLOAD_TYPE_MESSAGE.en, { formats: IMAGE_UPLOAD_FORMATS }),
+        error.meta,
+      )
+    },
+  )
   .openapi(listRoute, async (c) => {
     const orgId = c.get('orgId')
     if (!orgId) throw badRequest('No active organization')

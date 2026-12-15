@@ -1,3 +1,5 @@
+import { IMAGE_UPLOAD_TYPE_MESSAGE } from '@shared/image-hosting'
+
 // The user-facing text of every API error, in each language the product ships.
 // English is the key: call sites write the English text (`notFound('Team not found')`),
 // and the factories only accept a key of this catalog, so a message without its
@@ -14,6 +16,7 @@ export const ZH_ERROR_MESSAGES = {
   'Internal Server Error': '服务器内部错误',
   'Payload too large': '内容过大',
   'Unsupported media type': '不支持的媒体类型',
+  [IMAGE_UPLOAD_TYPE_MESSAGE.en]: IMAGE_UPLOAD_TYPE_MESSAGE.zh,
   'Background jobs are unavailable in this environment': '当前环境不支持后台任务',
   'No storage configured': '尚未配置存储',
   'Quota exceeded': '超出配额',

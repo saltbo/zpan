@@ -367,6 +367,27 @@ describe('POST /api/image-hosting/images/presign (JSON two-stage)', () => {
     expect(res.status).toBe(400)
   })
 
+  it.each([
+    ['en', 'Only images are accepted. Supported formats: PNG, JPEG, GIF, WEBP.'],
+    ['zh-CN', '仅支持上传图片。支持的格式：PNG, JPEG, GIF, WEBP。'],
+  ])('explains which formats are accepted in %s [spec: image-hosting/presign-unsupported-format]', async (language, message) => {
+    const { app, db } = await createTestApp()
+    await insertStorage(db)
+    const headers = await authedHeaders(app)
+    const orgId = await getOrgId(db)
+    await insertImageHostingConfig(db, orgId)
+
+    const res = await app.request('/api/image-hosting/images/presign', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json', 'Accept-Language': language },
+      body: JSON.stringify({ path: 'notes.txt', mime: 'text/plain', size: 10 }),
+    })
+
+    expect(res.status).toBe(400)
+    expect(res.headers.get('Vary')).toContain('Accept-Language')
+    expect(await res.json()).toMatchObject({ error: { message } })
+  })
+
   it('returns 400 for disallowed mime (application/pdf)', async () => {
     // zValidator rejects disallowed mimes with 400 (Zod enum check)
     const { app, db } = await createTestApp()
