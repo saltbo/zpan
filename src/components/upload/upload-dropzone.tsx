@@ -2,7 +2,7 @@ import { DirType } from '@shared/constants'
 import i18next from 'i18next'
 import { Upload } from 'lucide-react'
 import { forwardRef, useCallback, useImperativeHandle } from 'react'
-import { useDropzone } from 'react-dropzone'
+import { type DropzoneOptions, useDropzone } from 'react-dropzone'
 import { useTranslation } from 'react-i18next'
 import type { Prompt } from '@/components/files/hooks/use-conflict-resolver'
 import { withConflictRetry } from '@/components/files/hooks/use-conflict-resolver'
@@ -13,6 +13,8 @@ import { type UploadRunnerContext, useUploadQueue } from './upload-queue'
 type DirectoryFile = File & {
   webkitRelativePath?: string
 }
+
+export type UploadFileFilter = Required<Pick<DropzoneOptions, 'accept' | 'onDropRejected'>>
 
 interface UploadDropzoneProps {
   parent: string
@@ -27,6 +29,7 @@ interface UploadDropzoneProps {
    * Used by Image Host to upload via /api/ihost/images.
    */
   uploadFn?: (file: File, ctx: UploadRunnerContext) => Promise<void>
+  fileFilter?: UploadFileFilter
   children: React.ReactNode
 }
 
@@ -203,7 +206,7 @@ function makeQueuedPrompt(prompt: Prompt): Prompt {
 }
 
 export const UploadDropzone = forwardRef<UploadDropzoneHandle, UploadDropzoneProps>(
-  ({ parent, onUploadComplete, conflictPrompt, onConflictBatchStart, uploadFn, children }, ref) => {
+  ({ parent, onUploadComplete, conflictPrompt, onConflictBatchStart, uploadFn, fileFilter, children }, ref) => {
     const { t } = useTranslation()
     const uploadQueue = useUploadQueue()
 
@@ -263,6 +266,7 @@ export const UploadDropzone = forwardRef<UploadDropzoneHandle, UploadDropzonePro
     }, [onDrop])
 
     const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+      ...fileFilter,
       onDrop,
       multiple: true,
       noClick: true,

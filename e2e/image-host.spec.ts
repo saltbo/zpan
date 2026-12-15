@@ -94,6 +94,36 @@ test.describe('Image Host gallery golden path', () => {
     await expect(page.getByText(/drag and drop|no image/i)).toBeVisible({ timeout: 10000 })
   }
 
+  test('rejects a text file from the picker and drop zone [spec: image-hosting/gallery-unsupported-format] @desktop @critical', async ({
+    page,
+  }) => {
+    await setupImageHost(page)
+    const fileInput = page.locator('input[type="file"]')
+    const message = 'Only images are accepted. Supported formats: PNG, JPEG, GIF, WEBP.'
+    const rejected = page.getByText(message, { exact: true })
+    const uploadRequests: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/image-hosting/images')) {
+        uploadRequests.push(request.url())
+      }
+    })
+
+    await expect(fileInput).toHaveAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp')
+    await fileInput.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') })
+    await expect(rejected).toBeVisible()
+    await page.reload()
+    await expect(fileInput).toBeAttached()
+
+    const dataTransfer = await page.evaluateHandle(() => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File(['notes'], 'notes.txt', { type: 'text/plain' }))
+      return transfer
+    })
+    await fileInput.locator('..').dispatchEvent('drop', { dataTransfer })
+    await expect(rejected).toBeVisible()
+    expect(uploadRequests).toEqual([])
+  })
+
   test('upload → switch between list and grid views @desktop @tablet @critical', async ({ page }) => {
     await setupImageHost(page)
 
