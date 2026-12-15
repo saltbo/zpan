@@ -1,17 +1,20 @@
+import { ALLOWED_IMAGE_MIMES, IMAGE_UPLOAD_FORMATS, IMAGE_UPLOAD_TYPE_MESSAGE } from '@shared/image-hosting'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { FileManager } from '@/components/files/file-manager'
 import { useClipboard } from '@/hooks/use-clipboard'
+import { languageCode } from '@/i18n/languages'
 import { deleteIhostImage } from '@/lib/api'
 import { deleteImageHostItems, imageHostCopyText } from './image-host-actions'
 import { imageHostDataSource } from './image-host-data-source'
 
 const IHOST_VIEW_MODE_KEY = 'zpan-ihost-view-mode'
+const IMAGE_UPLOAD_ACCEPT = Object.fromEntries(ALLOWED_IMAGE_MIMES.map((mime) => [mime, []]))
 
 export function ImageHostView() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const { copy } = useClipboard()
   // Store pending delete timeouts: id → timeoutId
@@ -38,6 +41,13 @@ export function ImageHostView() {
     <FileManager
       rootName={t('ihost.title')}
       dataSource={imageHostDataSource}
+      uploadFileFilter={{
+        accept: IMAGE_UPLOAD_ACCEPT,
+        onDropRejected: () => {
+          const language = languageCode(i18n.resolvedLanguage)
+          toast.error(IMAGE_UPLOAD_TYPE_MESSAGE[language].replace('{formats}', IMAGE_UPLOAD_FORMATS))
+        },
+      }}
       capabilities={{
         upload: true,
         delete: true,

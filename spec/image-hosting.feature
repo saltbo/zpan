@@ -81,6 +81,20 @@ Feature: Image hosting
     When it is presigned
     Then the API responds 400
 
+  @image-hosting/presign-unsupported-format @api
+  Scenario: An unsupported file type gets an actionable presign error
+    Given an authenticated user requests a presigned upload for a text file
+    When the request is rejected
+    Then the API responds 400 and lists the supported image formats in the requested language
+
+  @image-hosting/gallery-unsupported-format @e2e
+  Scenario: The image gallery only accepts supported image formats
+    Given a workspace with image hosting enabled
+    When a user opens the upload picker
+    Then the picker filters to the supported image formats
+    When the user chooses or drops a text file
+    Then the gallery explains which image formats are supported without starting an upload
+
   @image-hosting/size-limit @api
   Scenario: Oversized uploads are rejected
     Given a file larger than 20 MB

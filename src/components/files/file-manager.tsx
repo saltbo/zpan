@@ -24,7 +24,7 @@ import { FilePreviewDialog } from '@/components/preview/file-preview-dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { UploadDropzone, type UploadDropzoneHandle } from '@/components/upload/upload-dropzone'
+import { UploadDropzone, type UploadDropzoneHandle, type UploadFileFilter } from '@/components/upload/upload-dropzone'
 import type { UploadRunnerContext } from '@/components/upload/upload-queue'
 import { useSiteConfig } from '@/hooks/use-site-config'
 import { useWorkspaceRoleAtLeast } from '@/hooks/use-workspace-role'
@@ -147,6 +147,7 @@ interface FileManagerProps {
   onRevealed?: () => void
   rootName?: string
   onNavigatePath?: (path: string) => void
+  uploadFileFilter?: UploadFileFilter
   dataSource?: {
     queryKeyPrefix: readonly unknown[]
     resourceTypes: string[]
@@ -192,6 +193,7 @@ export function FileManager({
   onRevealed,
   rootName,
   onNavigatePath,
+  uploadFileFilter,
   dataSource,
   capabilities,
   emptyStateLabel,
@@ -943,6 +945,7 @@ export function FileManager({
     <UploadDropzone
       ref={dropzoneRef}
       parent={currentPath}
+      fileFilter={uploadFileFilter}
       onUploadComplete={dataSource?.upload ? () => query.refetch() : () => mutations.invalidate()}
       uploadFn={dataSource?.upload ? (file, ctx) => dataSource.upload!(file, ctx) : undefined}
       conflictPrompt={dataSource?.upload ? undefined : conflict.prompt}

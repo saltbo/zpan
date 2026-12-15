@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ALLOWED_IMAGE_MIMES } from '../image-hosting'
 import { opaqueIdSchema } from './id'
 import { objectNameSchema } from './object-name'
 
@@ -525,8 +526,7 @@ export type PutIhostConfigInput = z.infer<typeof putIhostConfigSchema>
 // ─── Image Hosting ────────────────────────────────────────────────────────────
 
 export const MAX_IMAGE_SIZE = 20 * 1024 * 1024
-export const ALLOWED_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
-export type AllowedImageMime = (typeof ALLOWED_IMAGE_MIMES)[number]
+export { ALLOWED_IMAGE_MIMES, type AllowedImageMime } from '../image-hosting'
 
 export const createIhostImageSchema = z.object({
   path: z.string().min(1).max(256),
