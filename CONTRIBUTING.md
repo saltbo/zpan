@@ -21,7 +21,9 @@ pnpm dev:node         # Node.js mode with HMR (SQLite, reads .dev.vars)
 
 ## Quality Gates
 
-Every commit and PR must pass these checks. Husky enforces them on pre-commit.
+CI runs every check below on each PR. The pre-commit hook runs the lint and typecheck
+checks but no tests, so while iterating run only the tests your change affects
+(`bstack-lint --affected` lists them) and leave the full suites to CI.
 
 ```sh
 pnpm lint             # Biome — lint + format check
