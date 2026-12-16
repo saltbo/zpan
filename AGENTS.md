@@ -18,8 +18,8 @@ One package holds the Hono API in `server/`, the React SPA in `src/`, and the ty
 
 ## Handbook
 
-Types: cf-workers, docker-service, go-cli
+Types: cf-workers, docker-service
 Stage: live
-Facts: production https://drive.zpan.space; D1 database zpan-db (staging zpan-db-preview, shared by every preview); downloader agent and CLI in `cmd/`
+Facts: production https://drive.zpan.space; D1 database zpan-db (staging zpan-db-preview, shared by every preview); downloader agent and CLI in `cmd/`, shipped only as the `-cli` Docker image; no standalone CLI release, since the downloader is to be retired into Airtrove's downloader
 Preview: each PR gets https://<branch>-zpan.saltbo.workers.dev, posted on the PR by Cloudflare Workers Builds
 Exceptions: none
