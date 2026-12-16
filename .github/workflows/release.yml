@@ -115,22 +115,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: cmd/go.mod
-          cache-dependency-path: cmd/go.sum
-
-      - name: Build CLI release archives
-        uses: goreleaser/goreleaser-action@v7
-        with:
-          version: v2.20.2
-          args: release --config cmd/.goreleaser.yaml --clean --skip=publish
-
-      - name: Generate Homebrew formula
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: python3 scripts/generate-homebrew-formula.py "$RELEASE_TAG" cmd/dist/checksums.txt > cmd/dist/zpan.rb
-
       - name: Generate changelog
         id: changelog
         uses: requarks/changelog-action@v1
@@ -142,16 +126,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
-          files: |
-            cmd/dist/zpan_*.tar.gz
-            cmd/dist/zpan_*.zip
-            cmd/dist/checksums.txt
-          fail_on_unmatched_files: true
           body: |
             ${{ steps.changelog.outputs.changes }}
-
-            ### CLI
-            Download the archive for your operating system and architecture and verify its SHA-256 against `checksums.txt`.
 
             ### Docker
             ```bash
@@ -159,26 +135,3 @@ jobs:
             docker pull ghcr.io/${{ github.repository }}:${{ needs.docker.outputs.version }}-cli
             ```
           generate_release_notes: false
-
-      - name: Check out Homebrew tap
-        uses: actions/checkout@v6
-        with:
-          repository: saltbo/homebrew-tap
-          ref: master
-          path: homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-
-      - name: Publish Homebrew formula
-        working-directory: homebrew-tap
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          install -m 644 ../cmd/dist/zpan.rb Formula/zpan.rb
-          git add Formula/zpan.rb
-          if git diff --cached --quiet; then
-            exit 0
-          fi
-          git -c user.name='github-actions[bot]' \
-              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Brew formula update for zpan version $RELEASE_TAG"
-          git push origin HEAD:master
