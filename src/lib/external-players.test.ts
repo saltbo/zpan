@@ -25,9 +25,9 @@ describe('detectPlatform', () => {
 describe('playersForPlatform', () => {
   it('offers platform-native players only', () => {
     expect(playersForPlatform('windows').map((p) => p.id)).toEqual(['potplayer', 'vlc'])
-    expect(playersForPlatform('macos').map((p) => p.id)).toEqual(['iina', 'vlc', 'infuse'])
-    expect(playersForPlatform('ios').map((p) => p.id)).toEqual(['vlc-ios', 'infuse', 'nplayer'])
-    expect(playersForPlatform('android').map((p) => p.id)).toEqual(['vlc-android', 'mxplayer'])
+    expect(playersForPlatform('macos').map((p) => p.id)).toEqual(['iina', 'vlc', 'infuse', 'movento'])
+    expect(playersForPlatform('ios').map((p) => p.id)).toEqual(['vlc-ios', 'infuse', 'movento', 'nplayer'])
+    expect(playersForPlatform('android').map((p) => p.id)).toEqual(['vlc-android', 'mxplayer', 'movento-android'])
     expect(playersForPlatform('linux').map((p) => p.id)).toEqual(['vlc'])
   })
 })
@@ -44,6 +44,7 @@ describe('player URLs', () => {
     expect(player('iina').buildUrl(MEDIA_URL)).toBe(`iina://weblink?url=${encoded}`)
     expect(player('vlc-ios').buildUrl(MEDIA_URL)).toBe(`vlc-x-callback://x-callback-url/stream?url=${encoded}`)
     expect(player('infuse').buildUrl(MEDIA_URL)).toBe(`infuse://x-callback-url/play?url=${encoded}`)
+    expect(player('movento').buildUrl(MEDIA_URL)).toBe(`movento://x-callback-url/play?url=${encoded}`)
   })
 
   it('builds Android intents that keep the original scheme', () => {
@@ -53,6 +54,9 @@ describe('player URLs', () => {
     )
     expect(player('mxplayer').buildUrl('http://localhost:8787/x.mp4')).toBe(
       'intent://localhost:8787/x.mp4#Intent;scheme=http;type=video/*;package=com.mxtech.videoplayer.ad;end',
+    )
+    expect(player('movento-android').buildUrl(MEDIA_URL)).toBe(
+      `intent://${rest}#Intent;scheme=https;type=video/*;package=com.apexsolutionslab.movento;end`,
     )
   })
 })
