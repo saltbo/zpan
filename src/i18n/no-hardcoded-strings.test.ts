@@ -1,10 +1,15 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
-const BIOME = join(process.cwd(), 'node_modules', '.bin', 'biome')
+// Run the package's own Node launcher instead of the node_modules/.bin shim:
+// on Windows the shim has no extension (spawnSync fails with ENOENT) and the
+// .CMD variants need a shell on Node >= 20.12. The launcher locates the
+// platform binary itself and forwards its exit code, on every platform.
+const BIOME = createRequire(import.meta.url).resolve('@biomejs/biome/bin/biome')
 // Fixtures live under src/ so biome.json's includes and plugins apply to them.
 const FIXTURES = mkdtempSync(join(process.cwd(), 'src', 'i18n', 'lint-fixture-'))
 
@@ -15,7 +20,7 @@ let fixtureCount = 0
 function lint(source: string, suffix = '.tsx') {
   const file = join(FIXTURES, `fixture-${fixtureCount++}${suffix}`)
   writeFileSync(file, source)
-  const result = spawnSync(BIOME, ['lint', file], { encoding: 'utf8' })
+  const result = spawnSync(process.execPath, [BIOME, 'lint', file], { encoding: 'utf8' })
   return { failed: result.status !== 0, output: `${result.stdout}${result.stderr}` }
 }
 
