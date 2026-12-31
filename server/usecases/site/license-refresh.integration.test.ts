@@ -182,14 +182,35 @@ describe('performRefresh', () => {
     expect(state.cachedExpiresAt).toBe(expiresAt)
   })
 
-  it('clears binding on CloudUnboundError (401)', async () => {
+  it('keeps credentials on a legacy ambiguous 401 [spec: licensing/refresh-retry]', async () => {
     const db = makeDb()
     await seedBinding(db)
 
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: false,
       status: 401,
-      json: async () => ({}),
+      json: async () => ({ error: { code: 'unbound' } }),
+      text: async () => '',
+    } as unknown as Response)
+
+    const outcome = await performRefresh(
+      { licensingCloud: createLicensingCloudGateway(), licenseBinding: createLicenseBindingRepo(db) },
+      'https://cloud.zpan.space',
+    )
+
+    expect(outcome).toMatchObject({ status: 'error' })
+    const state = await createLicenseBindingRepo(db).loadLicenseState()
+    expect(state.refreshToken).toBe('old-rt')
+  })
+
+  it('clears binding on CloudUnboundError (401) [spec: licensing/refresh-revoked]', async () => {
+    const db = makeDb()
+    await seedBinding(db)
+
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: { code: 'binding_revoked' } }),
       text: async () => '',
     } as unknown as Response)
 
@@ -219,7 +240,12 @@ describe('performRefresh', () => {
         cachedExpiresAt: nowSec() + 3600,
         lastRefreshAt: nowSec(),
       })
-      return { ok: false, status: 401, json: async () => ({}), text: async () => '' } as unknown as Response
+      return {
+        ok: false,
+        status: 401,
+        json: async () => ({ error: { code: 'binding_revoked' } }),
+        text: async () => '',
+      } as unknown as Response
     })
 
     const outcome = await performRefresh(

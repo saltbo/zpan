@@ -311,7 +311,7 @@ export async function performRefresh(
   if (!state.refreshToken || !state.instanceId) return { status: 'unbound' }
 
   try {
-    const data = await deps.licensingCloud.refreshEntitlement(baseUrl, state.refreshToken, instance)
+    const data = await deps.licensingCloud.refreshEntitlement(baseUrl, state.refreshToken, instance, state.cachedCert)
     const { cert, certificateExpiresAt } = normaliseCert(data.certificate, {
       instanceId: state.instanceId,
       cloudBaseUrl: baseUrl,

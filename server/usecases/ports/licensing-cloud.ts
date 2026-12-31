@@ -76,11 +76,12 @@ export class CloudNetworkError extends Error {
 export interface LicensingCloudGateway {
   createPairing(baseUrl: string, instance: CloudInstanceInfo): Promise<PairingResponse>
   pollPairing(baseUrl: string, code: string): Promise<PairingPollResponse>
-  // Throws CloudUnboundError on 401, CloudNetworkError on network failure.
+  // Throws CloudUnboundError on explicit revocation, CloudNetworkError on network failure.
   refreshEntitlement(
     baseUrl: string,
     refreshToken: string,
     instance?: CloudInstanceInfo,
+    cachedCert?: string | null,
   ): Promise<EntitlementRefreshResponse>
   unbindCloudLicense(baseUrl: string, licenseId: string, refreshToken: string): Promise<void>
   confirmCloudLicense(baseUrl: string, licenseId: string, refreshToken: string): Promise<void>

@@ -8,7 +8,21 @@ import { decodeJwt, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { S3Service } from '../adapters/gateways/s3.js'
 import * as authSchema from '../db/auth-schema.js'
-import { createTestApp } from '../test/setup.js'
+import { createTestApp as createIsolatedApp } from '../test/setup.js'
+
+// All these databases serve one issuer URL. Keep its signing keys stable across
+// cases because the resource server caches the public key set by URL.
+let issuerKeys: (typeof authSchema.jwks.$inferSelect)[] | undefined
+async function createTestApp() {
+  const ctx = await createIsolatedApp()
+  if (!issuerKeys) {
+    await ctx.auth.api.getJwks()
+    issuerKeys = await ctx.db.select().from(authSchema.jwks)
+  } else {
+    await ctx.db.insert(authSchema.jwks).values(issuerKeys)
+  }
+  return ctx
+}
 
 type TestCtx = Awaited<ReturnType<typeof createTestApp>>
 
