@@ -182,7 +182,7 @@ describe('performRefresh', () => {
     expect(state.cachedExpiresAt).toBe(expiresAt)
   })
 
-  it('keeps credentials on a legacy ambiguous 401', async () => {
+  it('keeps credentials on a legacy ambiguous 401 [spec: licensing/refresh-retry]', async () => {
     const db = makeDb()
     await seedBinding(db)
 
@@ -203,7 +203,7 @@ describe('performRefresh', () => {
     expect(state.refreshToken).toBe('old-rt')
   })
 
-  it('clears binding on CloudUnboundError (401)', async () => {
+  it('clears binding on CloudUnboundError (401) [spec: licensing/refresh-revoked]', async () => {
     const db = makeDb()
     await seedBinding(db)
 

@@ -100,3 +100,15 @@ Feature: Licensing
     Given the traffic sync run resource
     When a run is created without the scheduler bearer token
     Then the API responds 401
+
+  @licensing/refresh-retry @api
+  Scenario: An interrupted renewal preserves pairing
+    Given a paired site whose renewal response was lost
+    When the cloud rejects a retry without confirming revocation
+    Then the site keeps its credentials for another attempt
+
+  @licensing/refresh-revoked @api
+  Scenario: A confirmed revocation disconnects the site
+    Given a paired site
+    When the cloud explicitly revokes the binding during renewal
+    Then the site clears its credentials
