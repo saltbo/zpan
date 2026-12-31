@@ -9,6 +9,9 @@ import { type ErrorLanguage, localizeMessage, msg, textMessage } from '../usecas
 // code and are translated by text from the server catalog instead.
 export const ZH_AUTH_ERROR_MESSAGES: Record<string, string> = {
   // Accounts, sign-in and sign-up
+  YOU_ARE_NOT_ALLOWED_TO_SET_USERS_PHONE_NUMBER: '你无权设置用户的手机号',
+  USER_ID_CANNOT_BE_UPDATED: '无法更改用户 ID',
+  YOU_ARE_NOT_ALLOWED_TO_LIST_INVITATIONS: '你无权查看邀请列表',
   USER_NOT_FOUND: '未找到用户',
   FAILED_TO_CREATE_USER: '创建用户失败',
   FAILED_TO_CREATE_SESSION: '创建会话失败',
