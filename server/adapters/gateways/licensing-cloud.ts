@@ -115,20 +115,35 @@ export async function pollPairing(baseUrl: string, code: string): Promise<Pairin
   return unwrapCloudData<PairingPollResponse>(await res.json())
 }
 
-// Throws CloudUnboundError on 401 (instance was unbound from cloud side).
+// Only an explicit unbind response is authoritative.
 // Throws CloudNetworkError on network failure.
 export async function refreshEntitlement(
   baseUrl: string,
   refreshToken: string,
   instance?: CloudInstanceInfo,
+  cachedCert?: string | null,
 ): Promise<EntitlementRefreshResponse> {
-  const client = createBoundCloudClient(baseUrl, refreshToken)
+  // The certificate and token change together on a successful local commit.
+  // Across a timeout or restart the same pair reproduces the same retry key.
+  const headers: Record<string, string> = { ...JSON_HEADERS }
+  if (cachedCert) {
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify([refreshToken, cachedCert])),
+    )
+    headers['Idempotency-Key'] = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(
+      '',
+    )
+  }
+  const client = createCloudClient({ baseUrl: cloudApiBaseUrl(baseUrl), token: refreshToken, headers })
   const res = await cloudResponse(
     instance ? client.entitlements.$post({ json: { instance } }) : client.entitlements.$post({ json: undefined }),
   )
 
   if ((res.status as number) === 401) {
-    throw new CloudUnboundError()
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null
+    if (body?.error?.code === 'binding_revoked') throw new CloudUnboundError()
+    throw new Error('cloud_refresh_unauthorized')
   }
 
   if (!res.ok) {

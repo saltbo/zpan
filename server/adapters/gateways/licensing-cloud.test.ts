@@ -168,8 +168,20 @@ describe('licensing-cloud', () => {
       })
     })
 
-    it('throws CloudUnboundError on 401', async () => {
-      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ error: 'Unbound' }, 401))
+    it('keeps the retry key stable after an ambiguous 401', async () => {
+      vi.mocked(fetch).mockResolvedValue(makeResponse({}, 401))
+      for (let i = 0; i < 2; i++) {
+        await expect(refreshEntitlement(BASE_URL, 'rt', undefined, 'cert')).rejects.toThrow(
+          'cloud_refresh_unauthorized',
+        )
+      }
+      const keys = vi.mocked(fetch).mock.calls.map(([, init]) => headerValue(init?.headers, 'Idempotency-Key'))
+      expect(keys[0]).toMatch(/^[a-f0-9]{64}$/)
+      expect(keys[1]).toBe(keys[0])
+    })
+
+    it('throws CloudUnboundError on explicit unbind', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(makeResponse({ error: { code: 'binding_revoked' } }, 401))
 
       await expect(refreshEntitlement(BASE_URL, 'old-rt')).rejects.toThrow(CloudUnboundError)
     })
