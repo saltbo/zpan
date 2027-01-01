@@ -52,6 +52,12 @@ export const EXTERNAL_PLAYERS: readonly ExternalPlayer[] = [
     buildUrl: (u) => `infuse://x-callback-url/play?url=${encodeURIComponent(u)}`,
   },
   {
+    id: 'movento',
+    name: 'Movento',
+    platforms: ['macos', 'ios'],
+    buildUrl: (u) => `movento://x-callback-url/play?url=${encodeURIComponent(u)}`,
+  },
+  {
     id: 'nplayer',
     name: 'nPlayer',
     platforms: ['ios'],
@@ -62,6 +68,12 @@ export const EXTERNAL_PLAYERS: readonly ExternalPlayer[] = [
     name: 'MX Player',
     platforms: ['android'],
     buildUrl: (u) => androidIntent(u, 'com.mxtech.videoplayer.ad'),
+  },
+  {
+    id: 'movento-android',
+    name: 'Movento',
+    platforms: ['android'],
+    buildUrl: (u) => androidIntent(u, 'com.apexsolutionslab.movento'),
   },
 ]
 
