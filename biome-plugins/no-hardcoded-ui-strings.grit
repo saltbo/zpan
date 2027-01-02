@@ -36,8 +36,10 @@ or {
   },
   `new Error($msg)` as $call where {
     $filename <: not r".*\.test\.tsx?",
-    $filename <: r".*/src/.*",
-    $filename <: not r".*/src/lib/(?:media-pipeline|subtitles)/.*",
+    // Accept both path separators: biome hands $filename the path as the CLI
+    // saw it, which uses backslashes on Windows.
+    $filename <: r".*[\\/]src[\\/].*",
+    $filename <: not r".*[\\/]src[\\/]lib[\\/](?:media-pipeline|subtitles)[\\/].*",
     $msg <: r"(?s)(?:.*(?:\?\?|\|\|)\s*)?['\"`][^'\"`]*[A-Za-z]{2,}\s+[A-Za-z]{2,}[^'\"`]*['\"`]",
     $msg <: not r"(?s).*must be used within.*",
     register_diagnostic(
