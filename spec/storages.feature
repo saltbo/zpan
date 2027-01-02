@@ -85,3 +85,9 @@ Feature: Storages
     Given a workspace with files and hosted images that existed before the usage breakdown table
     When the database migrations run
     Then the workspace has a breakdown row per category matching its files, and rerunning changes nothing
+
+  @storages/usage-display @web
+  Scenario: Storage usage stays readable when used space is far below capacity
+    Given an admin views a storage whose capacity is much larger than its used space
+    Then the card shows the used space in its own unit
+    And a nonzero usage below one percent is shown as less than one percent
