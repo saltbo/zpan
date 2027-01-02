@@ -244,6 +244,31 @@ describe('StoragesPage connection test action', () => {
     expect(detail.classList.contains('whitespace-nowrap')).toBe(true)
   })
 
+  it('shows used and capacity in their own units and keeps tiny nonzero usage visible [spec: storages/usage-display]', async () => {
+    vi.mocked(listStorages).mockResolvedValue({
+      items: [{ ...storage, capacity: 5 * 1024 ** 4, used: 3.5 * 1024 ** 3 }],
+      total: 1,
+    })
+
+    const view = renderStoragesPage()
+    const detail = await view.findByTestId('storage-usage-detail')
+
+    expect(detail.textContent).toBe('3.5 GB / 5 TB')
+    expect(await view.findByText('<1%')).toBeTruthy()
+  })
+
+  it('still shows zero percent when nothing is used', async () => {
+    vi.mocked(listStorages).mockResolvedValue({
+      items: [{ ...storage, capacity: 5 * 1024 ** 4, used: 0 }],
+      total: 1,
+    })
+
+    const view = renderStoragesPage()
+
+    expect(await view.findByTestId('storage-usage-detail')).toHaveProperty('textContent', '0 / 5 TB')
+    expect(await view.findByText('0%')).toBeTruthy()
+  })
+
   it('keeps editing out of the overflow menu and exposes capacity billing', async () => {
     vi.mocked(listStorages).mockResolvedValue({ items: [storage], total: 1 })
 

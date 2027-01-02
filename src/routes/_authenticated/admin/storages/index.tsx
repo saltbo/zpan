@@ -125,18 +125,22 @@ function readableError(error: unknown) {
   return String(error)
 }
 
-function formatCapacityPair(used: number, capacity: number) {
-  const unitIndex = Math.min(
-    DISPLAY_DATA_UNITS.length - 1,
-    Math.max(0, Math.floor(Math.log(Math.max(capacity, 1)) / Math.log(1024))),
-  )
-  const divisor = 1024 ** unitIndex
-  const usedValue = used / divisor
-  const capacityValue = capacity / divisor
-  const fractionDigits = unitIndex === 0 ? 0 : usedValue > 0 && usedValue < 0.1 ? 2 : 1
-  const formatValue = (value: number) => value.toFixed(fractionDigits).replace(/\.0+$|(\.\d*[1-9])0+$/, '$1')
+function displayUnitIndex(bytes: number) {
+  return Math.min(DISPLAY_DATA_UNITS.length - 1, Math.max(0, Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024))))
+}
 
-  return `${formatValue(usedValue)} / ${formatValue(capacityValue)} ${DISPLAY_DATA_UNITS[unitIndex]}`
+function formatDisplayValue(bytes: number, unitIndex: number) {
+  const fractionDigits = unitIndex === 0 ? 0 : 1
+  return (bytes / 1024 ** unitIndex).toFixed(fractionDigits).replace(/\.0+$|(\.\d*[1-9])0+$/, '$1')
+}
+
+function formatCapacityPair(used: number, capacity: number) {
+  const capacityUnitIndex = displayUnitIndex(capacity)
+  const usedUnitIndex = used > 0 ? displayUnitIndex(used) : capacityUnitIndex
+  if (usedUnitIndex === capacityUnitIndex) {
+    return `${formatDisplayValue(used, capacityUnitIndex)} / ${formatDisplayValue(capacity, capacityUnitIndex)} ${DISPLAY_DATA_UNITS[capacityUnitIndex]}`
+  }
+  return `${formatDisplayValue(used, usedUnitIndex)} ${DISPLAY_DATA_UNITS[usedUnitIndex]} / ${formatDisplayValue(capacity, capacityUnitIndex)} ${DISPLAY_DATA_UNITS[capacityUnitIndex]}`
 }
 
 export function StoragesPage() {
@@ -593,6 +597,7 @@ function StorageCard({
   const { t } = useTranslation()
   const usage = storageUsage(storage)
   const percent = usage < 0 ? null : Math.round(usage * 100)
+  const displayPercent = percent === 0 && storage.used > 0 ? '<1' : percent === null ? null : String(percent)
   const visiblePercent = Math.min(100, Math.max(0, percent ?? 0))
   const available = storage.capacity > 0 ? Math.max(0, storage.capacity - storage.used) : null
   const visualStatus = storageVisualStatus(storage)
@@ -655,13 +660,14 @@ function StorageCard({
         <StorageUsageRing
           className={ringClassName}
           percent={percent}
+          displayPercent={displayPercent}
           visiblePercent={visiblePercent}
           used={storage.used}
           capacity={storage.capacity}
           ariaLabel={
             percent === null
               ? t('admin.storages.capacityUnbounded')
-              : t('admin.storages.capacityAria', { percent, used: formatSize(storage.used) })
+              : t('admin.storages.capacityAria', { percent: displayPercent ?? '', used: formatSize(storage.used) })
           }
         />
 
@@ -724,6 +730,7 @@ function StorageCard({
 function StorageUsageRing({
   className,
   percent,
+  displayPercent,
   visiblePercent,
   used,
   capacity,
@@ -731,6 +738,7 @@ function StorageUsageRing({
 }: {
   className: string
   percent: number | null
+  displayPercent: string | null
   visiblePercent: number
   used: number
   capacity: number
@@ -767,7 +775,7 @@ function StorageUsageRing({
         <strong
           className={`max-w-[96px] whitespace-nowrap leading-none font-semibold tracking-tight tabular-nums ${valueClassName}`}
         >
-          {percent === null ? formatSize(used) : `${percent}%`}
+          {displayPercent === null ? formatSize(used) : `${displayPercent}%`}
         </strong>
         {percent === null ? (
           <span className="mt-1.5 whitespace-nowrap text-[9px] leading-none text-muted-foreground">
